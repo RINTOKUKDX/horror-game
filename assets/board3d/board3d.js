@@ -11,6 +11,8 @@
 //   b.setStage({ cols:10, rows:8, cells:{ key:種類番号 }, obs:OBS })   key＝r*100+c（戦闘盤と同じ）
 //   b.addUnit({ id:'a1', side:'ally', c:2, r:6, dir:270, light:'torch' })   dir＝向き（度、0＝右、90＝下）
 //   b.moveUnit('a1', c, r, 秒)  → Promise（着いたら終わる）。向きも進む方へなめらかに回る
+//   addUnit に model:'GLBのURL', height:背の高さ を付けると、3Dキャラ（Chara3D）を盤の中に立たせる（歩くと歩きの動き）
+//   b.chara('a1') → そのキャラの Chara3D（setMode('battle') や play('slash') を頼める）
 //   b.faceUnit('a1', 度)  b.setLight('a1', 'torch'|'broken'|'lamp'|'none')  b.removeUnit('a1')
 //   b.follow('a1')  カメラが追う   b.view({ tilt, yaw, dist })  画角（なめらかに変わる）
 //   b.setShadows(true/false)  影のオン・オフ（重い時用）   b.dispose()
@@ -19,15 +21,16 @@
 
 import * as THREE from 'three';
 
-var VERSION = '0.1.0';
+var VERSION = '0.2.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
-  hemi: [0x5a6a8a, 0x1a1008, 0.55],   // 周りのうす明かり（暗い所も家具や床がうっすら見える）
-  torch: { color:0xffe2b0, power:42, dist:8.5, angle:38, penumbra:0.55, height:1.15, sway:1.6 },   // 懐中電灯（angle＝片側の角度）
-  broken:{ color:0xffd29a, power:24, dist:5.5, angle:34, penumbra:0.6 },                          // 壊れかけ（チカチカ）
-  lamp:  { color:0xfff0d0, power:9, dist:12, height:2.4 },                                         // 電気（周り全部）
-  self:  { color:0xffd8a0, power:1.6, dist:2.2 },   // 自分の足元のほのかな明かり
+  exposure: 1.35,        // 全体の明るさ
+  hemi: [0x6a7a9a, 0x2a1c10, 1.1],   // 周りのうす明かり（暗い所も家具や床がうっすら見える）
+  torch: { color:0xffe2b0, power:65, dist:8.5, angle:38, penumbra:0.55, height:1.15, sway:1.6 },   // 懐中電灯（angle＝片側の角度）
+  broken:{ color:0xffd29a, power:38, dist:5.5, angle:34, penumbra:0.6 },                          // 壊れかけ（チカチカ）
+  lamp:  { color:0xfff0d0, power:14, dist:12, height:2.4 },                                         // 電気（周り全部）
+  self:  { color:0xffd8a0, power:3, dist:2.8 },   // 自分の足元のほのかな明かり
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
   cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:18, minTilt:20, maxTilt:85, ease:4.5, follow:5 },
   walk: 0.32,            // 1マス歩く秒数
@@ -106,7 +109,7 @@ function create(opt){
   var R = new THREE.WebGLRenderer({ canvas:cv, antialias:true });
   R.setPixelRatio(Math.min(window.devicePixelRatio || 1, DEFAULTS.maxRatio));
   R.outputColorSpace = THREE.SRGBColorSpace;
-  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+  R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = DEFAULTS.exposure;
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   R.setClearColor(DEFAULTS.bg, 1);
 
@@ -172,7 +175,7 @@ function create(opt){
     cam.gx = cam.tx = 0; cam.gz = cam.tz = 0;
   }
 
-  // ===== キャラ（今は仮の駒。②で3Dキャラに差し替える）=====
+  // ===== キャラ（model があれば3Dキャラ、なければ仮の駒）=====
   function makeLight(kind){
     if (kind==='torch' || kind==='broken'){
       var P = DEFAULTS[kind], s = new THREE.SpotLight(P.color, P.power, P.dist, P.angle*Math.PI/180, P.penumbra, 2);
@@ -193,13 +196,16 @@ function create(opt){
     var ring = new THREE.Mesh(new THREE.RingGeometry(.34, .42, 28), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.55, depthWrite:false }));
     ring.rotation.x = -Math.PI/2; ring.position.y = .015; g.add(ring);
     var foot = new THREE.PointLight(DEFAULTS.self.color, u.side==='ally' ? DEFAULTS.self.power : 0, DEFAULTS.self.dist, 2); foot.position.y = .9; g.add(foot);
-    var U = { id:u.id, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
+    var k3 = null;
+    if (u.model && window.Chara3D){ var hold = new THREE.Group(); g.add(hold);
+      k3 = window.Chara3D.create({ url:u.model, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height }); }
+    var U = { id:u.id, k3:k3, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
       mv:null, light:null, lkind:'none', target:new THREE.Object3D(), t:Math.random()*10 };
     g.position.set(U.x, 0, U.z); scene.add(g); scene.add(U.target);
     units[u.id] = U; setLight(u.id, u.light || (u.side==='ally' ? 'torch' : 'none'));
     return U;
   }
-  function removeUnit(id){ var U = units[id]; if (!U) return; if (U.light) scene.remove(U.light); scene.remove(U.g); scene.remove(U.target); delete units[id]; }
+  function removeUnit(id){ var U = units[id]; if (!U) return; if (U.k3) U.k3.dispose(); if (U.light) scene.remove(U.light); scene.remove(U.g); scene.remove(U.target); delete units[id]; }
   function setLight(id, kind){
     var U = units[id]; if (!U) return; if (U.light){ scene.remove(U.light); U.light.dispose && U.light.dispose(); }
     U.lkind = kind; U.light = makeLight(kind);
@@ -210,6 +216,7 @@ function create(opt){
     var U = units[id]; if (!U) return Promise.resolve();
     var dx = c - U.c, dz = r - U.r; if (dx || dz) U.dir = Math.atan2(dz, dx)*180/Math.PI;
     var n = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
+    if (U.k3) U.k3.play('walk');
     return new Promise(function(ok){
       U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), t:0, d:(sec!=null ? sec : DEFAULTS.walk*n), ok:ok };
       U.c = c; U.r = r;
@@ -235,7 +242,9 @@ function create(opt){
       if (U.mv){ var m = U.mv; m.t += dt; var k = Math.min(1, m.t/m.d), s = k*k*(3-2*k);
         U.x = m.x0 + (m.x1-m.x0)*s; U.z = m.z0 + (m.z1-m.z0)*s;
         U.g.position.y = Math.abs(Math.sin(k*Math.PI*Math.max(1, Math.round(m.d/DEFAULTS.walk))))*.05;
-        if (k>=1){ U.mv = null; U.g.position.y = 0; m.ok(); } }
+        if (U.k3) U.g.position.y = 0;   // 3Dキャラは歩きの動きがあるので弾ませない
+        if (k>=1){ U.mv = null; U.g.position.y = 0; if (U.k3) setTimeout(function(){ if (!U.mv) U.k3.play('idle'); }, 60); m.ok(); } }
+      if (U.k3 && U.k3.ready && U.body.visible){ U.body.visible = U.nose.visible = false; }
       U.face += angDiff(U.face, U.dir) * (1 - Math.exp(-DEFAULTS.turn*dt));
       U.g.position.x = U.x; U.g.position.z = U.z;
       var a = U.face*Math.PI/180; U.g.rotation.y = Math.PI/2 - a;
@@ -301,7 +310,7 @@ function create(opt){
 
   return { setStage:setStage, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, view:view, setShadows:setShadows, pick:pick, dispose:dispose,
-    isBlocked:function(c, r){ return !!blocked[r*100+c]; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
+    isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, THREE:THREE };
 }
 
