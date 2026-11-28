@@ -9,6 +9,7 @@
 //
 //   var k = Chara3D.create({ url:'../assets/model3d/investigator_purple.glb', canvas:cv });
 //   k.view(仰角, 向き)   仰角＝見下ろす角度(度)、向き＝キャラが画面の手前から何度回っているか(度)
+//   k.setMode('battle')  待機を戦闘の構えに（'normal' で普段の可愛い揺れ）。DEFAULTS.newIdle=false で前の待機に戻る
 //   k.play('walk')       ループする動き。一回だけの動きは k.play('slash') → 終わると待機へ戻る
 //   k.dispose()          消す
 //
@@ -18,7 +19,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.0.2';
+var VERSION = '1.1.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -26,7 +27,11 @@ var DEFAULTS = {
   frameH: 2.8,      // 映す範囲の高さ（画面上、マス）
   footPad: 0.1,     // 足元の余白（マス）
   fade: 0.2,        // 動きの切り替え（秒）
-  breath: 0.025,    // 待機の呼吸の大きさ
+  breath: 0.025,    // 待機の呼吸の大きさ（旧い待機）
+  newIdle: true,    // true＝新しい待機（普段は可愛い揺れ・戦闘は構え）、false＝前の待機（呼吸だけ）に戻す
+  idleFade: 4,      // 待機の動きの切り替わる速さ（大きいほど速い）
+  cute: { sway:2.5, tilt:7, arm:4, speed:1 },              // 普段：体の左右の揺れ・首かしげ・腕の揺れ（度）・速さ
+  ready: { lean:12, arm:50, fore:65, close:6, twist:10, bob:1.5, speed:1 },  // 構え：前かがみ・腕を前へ・肘を曲げる・脇を締める・体のひねり・弾み（度）
   ambient: 2.4,     // 周りの明るさ
   sun: 2.0,         // 上からの光
   maxPx: 560        // canvas の最大の大きさ（重さ対策）
@@ -94,6 +99,49 @@ function bone(root, name){
   return b;
 }
 
+// 骨を名前どおりに探す（Spine と Spine2 を取り違えない）
+function boneExact(root, name){
+  var b = null, want = name.toLowerCase();
+  root.traverse(function(o){ if (!b && o.isBone && o.name.replace(/^.*:/,'').replace(/mixamorig/i,'').replace(/[^A-Za-z0-9]/g,'').toLowerCase() === want) b = o; });
+  return b;
+}
+// ===== 待機の動き（骨を少しずつ回す。毎回元に戻してから回すので、ずれがたまらない）=====
+var _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _mq = new THREE.Quaternion(), _ax = new THREE.Vector3();
+var AX = { x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1) };   // キャラから見て x＝左、y＝上、z＝前
+var DEG = Math.PI/180;
+function rotM(self, b, axis, deg){   // キャラの向きを基準にした軸で回す
+  if (!b || !deg) return;
+  self.model.getWorldQuaternion(_mq); b.parent.getWorldQuaternion(_pq);
+  _ax.copy(AX[axis]).applyQuaternion(_mq).applyQuaternion(_pq.invert());
+  b.quaternion.premultiply(_q.setFromAxisAngle(_ax, deg*DEG)); b.updateMatrixWorld(true);
+}
+function savePose(self){ var sv = self.saved = []; Object.keys(self.B).forEach(function(k){ var b = self.B[k]; if (b) sv.push([b, b.quaternion.clone()]); }); }
+function undoPose(self){ if (self.saved){ self.saved.forEach(function(e){ e[0].quaternion.copy(e[1]); }); self.saved = null; } }
+var POSE = {
+  // 普段：体をゆらゆら左右に、首をゆっくりかしげる、腕も少し揺れる
+  cute: function(self, t, w){
+    var P = DEFAULTS.cute, B = self.B, a = t*2.6*P.speed, s = Math.sin(a);
+    rotM(self, B.Hips, 'z', s*P.sway*w);
+    rotM(self, B.Spine2, 'z', -s*P.sway*.6*w);
+    rotM(self, B.Spine1, 'x', Math.sin(a*2)*1.2*w);   // 呼吸
+    rotM(self, B.Head, 'z', Math.sin(t*1.3*P.speed)*P.tilt*w);
+    rotM(self, B.Head, 'x', Math.sin(a*2+1)*1.5*w);
+    rotM(self, B.LeftArm, 'x', s*P.arm*w); rotM(self, B.RightArm, 'x', -s*P.arm*w);
+  },
+  // 戦闘：前かがみで拳を前に構え、小さく弾む
+  ready: function(self, t, w){
+    var P = DEFAULTS.ready, B = self.B, a = t*3.2*P.speed, s = Math.sin(a);
+    rotM(self, B.Hips, 'y', P.twist*w);
+    rotM(self, B.Spine, 'x', (P.lean + s*P.bob)*w);
+    rotM(self, B.Spine2, 'y', -P.twist*.5*w);
+    rotM(self, B.Head, 'x', (-P.lean*.6 - s*P.bob*.5)*w);
+    rotM(self, B.LeftArm, 'x', -P.arm*w); rotM(self, B.LeftArm, 'z', -P.close*w);
+    rotM(self, B.RightArm, 'x', -P.arm*w); rotM(self, B.RightArm, 'z', P.close*w);
+    rotM(self, B.LeftForeArm, 'x', (-P.fore + s*3)*w); rotM(self, B.RightForeArm, 'x', (-P.fore - s*3)*w);
+    rotM(self, B.Hips, 'z', Math.sin(a*.5)*1.5*w);
+  }
+};
+
 function Inst(opt){
   var self = this;
   this.canvas = opt.canvas;
@@ -101,6 +149,7 @@ function Inst(opt){
   this.elev = 35; this.azim = 0; this.light = 1;
   this.ready = false; this.want = 'idle'; this.cur = null; this.curName = '';
   this.t = Math.random()*10;
+  this.mode = 'normal'; this.pw = { cute:0, ready:0 };   // 待機の動きの重み（切り替えをなめらかに）
   this.scene = new THREE.Scene();
   this.amb = new THREE.AmbientLight(0xffffff, DEFAULTS.ambient); this.scene.add(this.amb);
   this.sun = new THREE.DirectionalLight(0xfff2dd, DEFAULTS.sun); this.sun.position.set(-1.5, 3, 2); this.scene.add(this.sun);
@@ -120,6 +169,7 @@ function Inst(opt){
     self.mixer = new THREE.AnimationMixer(m);
     self.clips = {}; g.animations.forEach(function(c){ self.clips[c.name] = c; });
     self.spine = bone(m, 'Spine2'); self.head = bone(m, 'Head');
+    self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftArm','LeftForeArm','RightArm','RightForeArm'].forEach(function(n){ self.B[n] = boneExact(m, n); });
     self.idleT = findIdle(self, g);
     self.mixer.addEventListener('finished', function(e){
       if (e.action === self.cur && !STAY[self.curName]) self.play(self.after || 'idle');
@@ -174,6 +224,8 @@ Inst.prototype.play = function(name, opt){
   this.cur = a; this.curName = name;
 };
 // 映す角度。elev＝見下ろす角度（0＝真横、90＝真上）、azim＝キャラの向き（0＝こちらを向く、90＝画面の右を向く）
+// 待機の種類：'normal'＝普段（可愛い揺れ）、'battle'＝戦闘（構え）
+Inst.prototype.setMode = function(m){ this.mode = m === 'battle' ? 'battle' : 'normal'; };
 Inst.prototype.view = function(elev, azim){ this.elev = elev; this.azim = azim; };
 Inst.prototype.setLight = function(v){ this.light = v; };
 Inst.prototype.dispose = function(){ this.dead = true; var i = list.indexOf(this); if (i>=0) list.splice(i,1); };
@@ -183,12 +235,18 @@ Inst.prototype.draw = function(dt){
   var cv = this.canvas;
   if (!cv.isConnected){ return; }
   var r = cv.getBoundingClientRect(); if (!r.width) return;
+  undoPose(this);   // 前の回で足した分を戻してから動かす
   this.mixer.update(dt);
   this.t += dt;
-  if (this.curName === 'idle'){   // 呼吸
-    var b = Math.sin(this.t*2.2)*DEFAULTS.breath;
-    if (this.spine) this.spine.rotation.x += b;
-    if (this.head) this.head.rotation.x -= b*.6;
+  var idle = this.curName === 'idle';
+  if (DEFAULTS.newIdle){
+    var want = this.mode === 'battle' ? 'ready' : 'cute', k = Math.min(1, dt*DEFAULTS.idleFade), self = this, any = false;
+    Object.keys(this.pw).forEach(function(n){ self.pw[n] += ((idle && n===want ? 1 : 0) - self.pw[n])*k; if (self.pw[n] > .002) any = true; });
+    if (any){ savePose(this); this.model.updateMatrixWorld(true); Object.keys(this.pw).forEach(function(n){ if (self.pw[n] > .002) POSE[n](self, self.t, self.pw[n]); }); }
+  } else if (idle && this.B.Head){   // 前の待機（呼吸だけ）
+    savePose(this); this.model.updateMatrixWorld(true);
+    var b = Math.sin(this.t*2.2)*DEFAULTS.breath/DEG;
+    rotM(this, this.B.Spine2, 'x', b); rotM(this, this.B.Head, 'x', -b*.6);
   }
   this.holder.rotation.y = this.azim*Math.PI/180;
   // 画面上の見た目の大きさに合わせて canvas の大きさを決める（縦横比は映す範囲と同じ）
