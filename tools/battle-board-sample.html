@@ -226,7 +226,7 @@
 <div id="app">
   <div id="stage">
     <div id="bgimg"></div><div id="bgshade"></div>
-    <div id="ver">戦闘盤 見本 v2.13</div><div id="act3d"></div>
+    <div id="ver">戦闘盤 見本 v2.14</div><div id="act3d"></div>
     <button id="bMenu">☰ 設定</button>
     <button id="bMode"></button>
     <div id="field"><div id="board"><div id="grid"></div></div></div>
@@ -289,7 +289,7 @@
 <script src="../assets/board/view-control.js"></script>
 <script>
 (function(){
-  var VER = 'v2.13';
+  var VER = 'v2.14';
   Array.prototype.forEach.call(document.querySelectorAll('.vv'), function(e){ e.textContent = '戦闘盤 見本 ' + VER; });
   var BGS = ['corridor','factory','hospital','mansion','prison','sewage','lab','parking'];
   var TILT = 55, MAXC = 40;   // マスの上限（横・縦）
@@ -591,11 +591,12 @@
     k.setMode && k.setMode(camExplore() ? 'normal' : 'battle');   // 戦闘中は構え、普段は可愛い待機
     face3d(u);
   }
-  // 向き：歩いている間は進む方向、止まったら一番近い敵の方向
+  // 向き：歩いている間は進む方向。止まったら、戦闘は一番近い敵の方向、探索は最後に進んだ方向のまま
   function face3d(u){
     var k = C3[u.id]; if (!k) return;
     var dc, dr;
-    if (u._mv){ dc = u._mv[0]; dr = u._mv[1]; }
+    if (u._mv){ dc = u._mv[0]; dr = u._mv[1]; u._last = [dc, dr]; }
+    else if (camExplore() && u._last){ dc = u._last[0]; dr = u._last[1]; }
     else {
       var best = null, bd = 1e9;
       S.units.forEach(function(o){ if (o.side===u.side) return; var a = o.c+usize(o)/2-u.c-usize(u)/2, b = o.r+usize(o)/2-u.r-usize(u)/2, d = a*a+b*b; if (d<bd){ bd = d; best = [a,b]; } });
