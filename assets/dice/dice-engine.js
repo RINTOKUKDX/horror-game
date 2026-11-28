@@ -1,5 +1,5 @@
 /* ============================================================================
-   ダイス部品（HorrorDice） v1.8.0
+   ダイス部品（HorrorDice） v1.8.1
    ※この部品を直したら、読み込む側（index.html・tools/dice-sample.html）の ?v= も同じ番号に上げる
    ----------------------------------------------------------------------------
    ゲーム本編・ダイス見本・戦闘盤など、どの画面からも同じダイスを呼ぶための部品。
@@ -39,7 +39,7 @@
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.8.0';
+  var VERSION='1.8.1';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
@@ -735,7 +735,7 @@
         var ok=v<=c.target, crit=ok&&v<=critMax, fum=!ok&&v>=fumbleMin;
         anyOk=anyOk||ok; anyCrit=anyCrit||crit; anyFum=anyFum||fum;
         results.push({total:v,target:c.target,hue:c.hue,outcome:crit?'critical':ok?'success':fum?'fumble':'fail',success:ok});
-        listLine(i,c.hue,(i+1)+'回目',v,ok?(crit?'大成功':'成功'):(fum?'大失敗':'失敗'),(ok?'ok':'ng')+(crit?' crit':''),c.virtual?'外':'');
+        listLine(i,c.hue,(i+1)+'回目',v,ok?(crit?'大成功':'成功'):(fum?'大失敗':'失敗'),(ok?'ok':'ng')+(crit?' crit':''),'');
       });
       var n=results.filter(function(r){ return r.success; }).length;
       var sm2=document.createElement('div'); sm2.className='sum'; sm2.innerHTML='<span>成功</span><b>'+n+' / '+results.length+'</b>'; l.appendChild(sm2);
