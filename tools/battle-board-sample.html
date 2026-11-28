@@ -226,7 +226,7 @@
 <div id="app">
   <div id="stage">
     <div id="bgimg"></div><div id="bgshade"></div>
-    <div id="ver">戦闘盤 見本 v2.12</div><div id="act3d"></div>
+    <div id="ver">戦闘盤 見本 v2.13</div><div id="act3d"></div>
     <button id="bMenu">☰ 設定</button>
     <button id="bMode"></button>
     <div id="field"><div id="board"><div id="grid"></div></div></div>
@@ -289,7 +289,7 @@
 <script src="../assets/board/view-control.js"></script>
 <script>
 (function(){
-  var VER = 'v2.12';
+  var VER = 'v2.13';
   Array.prototype.forEach.call(document.querySelectorAll('.vv'), function(e){ e.textContent = '戦闘盤 見本 ' + VER; });
   var BGS = ['corridor','factory','hospital','mansion','prison','sewage','lab','parking'];
   var TILT = 55, MAXC = 40;   // マスの上限（横・縦）
@@ -569,7 +569,9 @@
   var C3 = {}, LASTPOS = {};
   function use3d(u){ return u.side==='ally' && !!window.Chara3D; }
   function is3d(u){ return !!(u.el && u.el.firstChild && u.el.firstChild.tagName==='CANVAS'); }
-  window.addEventListener('chara3d-ready', function(){ render(); });
+  function idlePref(){ try{ var v = localStorage.getItem('c3dNewIdle'); if (v!=null && window.Chara3D) window.Chara3D.DEFAULTS.newIdle = v==='1'; }catch(_){} }
+  idlePref();
+  window.addEventListener('chara3d-ready', function(){ idlePref(); render(); });
   function add3d(u, el, n){
     var k = C3[u.id];
     if (!k){ var cv = document.createElement('canvas'); cv.className = 'c3d'; k = C3[u.id] = window.Chara3D.create({ url:C3URL, canvas:cv }); }
@@ -586,6 +588,7 @@
       el.style.left = to.l; el.style.top = to.t;
     }
     LASTPOS[u.id] = to;
+    k.setMode && k.setMode(camExplore() ? 'normal' : 'battle');   // 戦闘中は構え、普段は可愛い待機
     face3d(u);
   }
   // 向き：歩いている間は進む方向、止まったら一番近い敵の方向
@@ -613,6 +616,12 @@
       x.onclick = function(e){ e.stopPropagation(); var s = selected; if (!s) return; anim3d(s, a[0], { restart:true }); };
       b.appendChild(x);
     });
+    if (!b.querySelector('.idlesw')){   // 新しい待機⇔前の待機（すぐ戻せるように）
+      var sw = document.createElement('button'); sw.className = 'idlesw';
+      var lbl = function(){ sw.textContent = window.Chara3D.DEFAULTS.newIdle ? '待機：新' : '待機：前'; };
+      sw.onclick = function(e){ e.stopPropagation(); var D = window.Chara3D.DEFAULTS; D.newIdle = !D.newIdle; try{ localStorage.setItem('c3dNewIdle', D.newIdle ? '1' : '0'); }catch(_){} lbl(); };
+      lbl(); b.appendChild(sw);
+    }
     b.classList.add('on');
   }
 
