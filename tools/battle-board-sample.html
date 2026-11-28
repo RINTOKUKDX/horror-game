@@ -233,7 +233,7 @@
 <div id="app">
   <div id="stage">
     <div id="bgimg"></div><div id="bgshade"></div>
-    <div id="ver">戦闘盤 見本 v2.16</div><div id="act3d"></div>
+    <div id="ver">戦闘盤 見本 v2.17</div><div id="act3d"></div>
     <button id="bMenu">☰ 設定</button>
     <button id="bMode"></button>
     <div id="field"><div id="board"><div id="grid"></div></div></div>
@@ -302,7 +302,7 @@
 <script src="../assets/fx/float-text.js"></script>
 <script>
 (function(){
-  var VER = 'v2.16';
+  var VER = 'v2.17';
   Array.prototype.forEach.call(document.querySelectorAll('.vv'), function(e){ e.textContent = '戦闘盤 見本 ' + VER; });
   var BGS = ['corridor','factory','hospital','mansion','prison','sewage','lab','parking'];
   var TILT = 55, MAXC = 40;   // マスの上限（横・縦）
@@ -1478,7 +1478,7 @@
     if (it.id==='skill'){
       TB.mode = 'skill';
       SkillTable.open({ parent:stage, skills:SKILLS, points:TB.pts,
-        pick: function(sk, n){ if (sk.dmg){ TB.mode = 'target'; TB.pend = { s:sk, n:n }; bar2(true, false); cam('bat'); say(sk.name+'×'+n+'：狙う敵をタップ'); } else useSkill(u, sk, n, null); },
+        pick: function(sk, n){ if (sk.dmg){ TB.mode = 'target'; TB.pend = { s:sk, n:n }; bar2(true, false); say(sk.name+'×'+n+'：狙う敵をタップ'); } else useSkill(u, sk, n, null); },
         close: function(){ backToRing(); } });
       return;
     }
