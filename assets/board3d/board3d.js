@@ -21,7 +21,7 @@
 
 import * as THREE from 'three';
 
-var VERSION = '0.2.0';
+var VERSION = '0.2.1';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -30,7 +30,8 @@ var DEFAULTS = {
   torch: { color:0xffe2b0, power:65, dist:8.5, angle:38, penumbra:0.55, height:1.15, sway:1.6 },   // 懐中電灯（angle＝片側の角度）
   broken:{ color:0xffd29a, power:38, dist:5.5, angle:34, penumbra:0.6 },                          // 壊れかけ（チカチカ）
   lamp:  { color:0xfff0d0, power:14, dist:12, height:2.4 },                                         // 電気（周り全部）
-  self:  { color:0xffd8a0, power:3, dist:2.8 },   // 自分の足元のほのかな明かり
+  self:  { color:0xffd8a0, power:3, dist:2.8 },
+  face:  { color:0xfff1e0, power:1.2, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）   // 自分の足元のほのかな明かり
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
   cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:18, minTilt:20, maxTilt:85, ease:4.5, follow:5 },
   walk: 0.32,            // 1マス歩く秒数
@@ -179,7 +180,7 @@ function create(opt){
   function makeLight(kind){
     if (kind==='torch' || kind==='broken'){
       var P = DEFAULTS[kind], s = new THREE.SpotLight(P.color, P.power, P.dist, P.angle*Math.PI/180, P.penumbra, 2);
-      s.castShadow = shadows; s.shadow.mapSize.set(DEFAULTS.shadow, DEFAULTS.shadow); s.shadow.bias = -0.0006; s.shadow.camera.near = .2;
+      s.castShadow = shadows; s.shadow.mapSize.set(DEFAULTS.shadow, DEFAULTS.shadow); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03; s.shadow.camera.near = .2;
       return s;
     }
     if (kind==='lamp'){ var p = new THREE.PointLight(DEFAULTS.lamp.color, DEFAULTS.lamp.power, DEFAULTS.lamp.dist, 2);
@@ -199,13 +200,14 @@ function create(opt){
     var k3 = null;
     if (u.model && window.Chara3D){ var hold = new THREE.Group(); g.add(hold);
       k3 = window.Chara3D.create({ url:u.model, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height }); }
-    var U = { id:u.id, k3:k3, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
+    var fl = new THREE.PointLight(DEFAULTS.face.color, DEFAULTS.face.power, DEFAULTS.face.dist, 2); scene.add(fl);
+    var U = { id:u.id, k3:k3, fl:fl, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
       mv:null, light:null, lkind:'none', target:new THREE.Object3D(), t:Math.random()*10 };
     g.position.set(U.x, 0, U.z); scene.add(g); scene.add(U.target);
     units[u.id] = U; setLight(u.id, u.light || (u.side==='ally' ? 'torch' : 'none'));
     return U;
   }
-  function removeUnit(id){ var U = units[id]; if (!U) return; if (U.k3) U.k3.dispose(); if (U.light) scene.remove(U.light); scene.remove(U.g); scene.remove(U.target); delete units[id]; }
+  function removeUnit(id){ var U = units[id]; if (!U) return; if (U.k3) U.k3.dispose(); scene.remove(U.fl); if (U.light) scene.remove(U.light); scene.remove(U.g); scene.remove(U.target); delete units[id]; }
   function setLight(id, kind){
     var U = units[id]; if (!U) return; if (U.light){ scene.remove(U.light); U.light.dispose && U.light.dispose(); }
     U.lkind = kind; U.light = makeLight(kind);
@@ -248,6 +250,8 @@ function create(opt){
       U.face += angDiff(U.face, U.dir) * (1 - Math.exp(-DEFAULTS.turn*dt));
       U.g.position.x = U.x; U.g.position.z = U.z;
       var a = U.face*Math.PI/180; U.g.rotation.y = Math.PI/2 - a;
+      var FL = DEFAULTS.face, ca = Math.atan2(camera.position.x - U.x, camera.position.z - U.z);
+      U.fl.position.set(U.x + Math.sin(ca)*FL.toCam, FL.height, U.z + Math.cos(ca)*FL.toCam);
       if (U.light){
         var P = DEFAULTS[U.lkind] || {}, h = (P.height || DEFAULTS.torch.height);
         U.light.position.set(U.x + Math.cos(a)*.15, h, U.z + Math.sin(a)*.15);

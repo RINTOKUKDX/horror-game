@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.2.0';
+var VERSION = '1.2.1';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -169,7 +169,7 @@ function Inst(opt){
     var hi = top ? top.getWorldPosition(v).y : lo + (mx-lo)*1.12;   // 頭のてっぺんの骨がないモデル（Mixamo以外の骨）は一番上の骨から見積もる
     var s = (opt.height || DEFAULTS.height) / Math.max(0.01, hi - lo);
     m.scale.multiplyScalar(s); m.position.y = -lo*s;
-    if (self.parent) m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+    if (self.parent) m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = false; /* 自分の影は受けない（黒いギザギザ対策） */ } });
     self.holder.add(m); self.model = m;
     self.mixer = new THREE.AnimationMixer(m);
     self.clips = {}; g.animations.forEach(function(c){ self.clips[c.name] = c; });
