@@ -1,0 +1,174 @@
+// 技能表（SkillTable）
+// 行動の輪の「技能」を選んだあとに出す、横の表。技能がたくさんあっても見やすく選べる。
+// 1回押す → 光って枠が下に開き、回数と消費Pが並ぶ → 回数を押すと確定（呼び出し側がダイスを振る）。
+// ダイスや盤の中身は触らない。ページからは「技能の一覧」「残りP」を渡し、「選んだ技能と回数」を受け取る。
+//
+//   var t = SkillTable.open({
+//     parent: 要素,
+//     skills: [{ id:'fist', name:'こぶし', rate:50, cost:3, cat:'combat', fav:true, usable:true, icon:'⚔' }, ...],
+//     points: 残り行動P,
+//     opt: { ... }                DEFAULTS の一部を上書き（省略可）
+//     pick: function(skill, count){ 確定したとき },
+//     close: function(){ 何も選ばず閉じたとき }
+//   });
+//   t.close()   t.setPoints(n)
+//   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
+(function(){
+  var VERSION = '1.0.0';
+
+  // 見た目・動きの決まり（数値はここに集める）
+  var DEFAULTS = {
+    width: 420,         // 表の幅(px)
+    margin: 14,         // 画面の端との余白(px)
+    rowH: 44,           // 1行の高さ(px)
+    font: 19,           // 技能名の文字(px)
+    rateFont: 24,       // 成功率の文字(px)
+    chipW: 58,          // 回数ボタンの幅(px)
+    chipH: 46,          // 回数ボタンの高さ(px)
+    maxCount: 12,       // 回数の上限
+    speed: 1,           // アニメーションの速さ（2＝倍速）
+    tabs: [ { id:'fav', label:'よく使う' }, { id:'combat', label:'戦闘' }, { id:'search', label:'探索' }, { id:'magic', label:'魔術' }, { id:'other', label:'他' } ],
+    unusableLabel: 'この場では使えない'
+  };
+
+  var css = ''
+    + '.st-back{position:absolute;inset:0;z-index:50;touch-action:none;}'
+    + '.st-panel{position:absolute;top:var(--m);bottom:var(--m);right:var(--m);width:min(var(--w),calc(100% - var(--m)*2));display:flex;flex-direction:column;border-radius:10px;overflow:hidden;color:#2a1d10;'
+    + 'font-family:"Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif;background:linear-gradient(160deg,#e8d9b4,#cdb98c 60%,#b9a272);'
+    + 'box-shadow:0 0 0 2px #4a3520,0 0 0 5px #b8964f,0 0 0 7px #2a1d10,0 10px 30px rgba(0,0,0,.7);opacity:0;transform:translateX(40px);'
+    + 'transition:opacity calc(.3s/var(--sp)) ease,transform calc(.3s/var(--sp)) ease;-webkit-user-select:none;user-select:none;}'
+    + '.st-panel.on{opacity:1;transform:none;}'
+    + '.st-panel:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,transparent 55%,rgba(70,40,10,.3));pointer-events:none;z-index:2;}'
+    + '.st-head{display:flex;align-items:center;justify-content:space-between;padding:10px 14px 6px;}'
+    + '.st-title{font-size:20px;font-weight:bold;letter-spacing:4px;}'
+    + '.st-pts{font-size:14px;background:#3a2614;color:#f3d98a;padding:3px 10px;border-radius:12px;}'
+    + '.st-tabs{display:flex;gap:4px;padding:0 10px;border-bottom:2px solid #6b4c28;}'
+    + '.st-tab{flex:1;text-align:center;font-size:15px;padding:7px 0;border-radius:8px 8px 0 0;background:rgba(80,55,25,.18);cursor:pointer;}'
+    + '.st-tab.on{background:#3a2614;color:#f3d98a;font-weight:bold;}'
+    + '.st-list{flex:1;overflow-y:auto;padding:6px 10px 10px;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;}'
+    + '.st-item{margin:4px 0;border-radius:8px;border:1px solid rgba(90,60,30,.25);background:rgba(255,248,225,.45);position:relative;overflow:hidden;'
+    + 'transition:background calc(.2s/var(--sp)),box-shadow calc(.2s/var(--sp)),border-color calc(.2s/var(--sp));}'
+    + '.st-item.open{background:rgba(255,240,190,.92);border:2px solid #c28a2a;box-shadow:0 0 14px rgba(255,190,60,.75);}'
+    + '.st-item.open:after{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#e0a030;}'
+    + '.st-row{display:flex;align-items:center;height:var(--rh);padding:0 12px;cursor:pointer;}'
+    + '.st-ic{width:24px;height:24px;border-radius:50%;border:2px solid #5a3d1e;margin-right:12px;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none;}'
+    + '.st-nm{flex:1;font-size:var(--fs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
+    + '.st-cost{font-size:12px;color:#6b4c28;margin-right:10px;}'
+    + '.st-bar{width:80px;height:6px;background:rgba(60,40,20,.2);border-radius:3px;margin-right:12px;overflow:hidden;flex:none;}'
+    + '.st-bar i{display:block;height:100%;background:#5a2a12;}'
+    + '.st-rate{font-size:var(--rfs);font-weight:bold;width:70px;text-align:right;font-family:"DejaVu Serif",serif;flex:none;}'
+    + '.st-drawer{max-height:0;opacity:0;overflow:hidden;transition:max-height calc(.25s/var(--sp)) ease,opacity calc(.25s/var(--sp)) ease;}'
+    + '.st-item.open .st-drawer{max-height:calc(var(--ch) + 24px);opacity:1;}'
+    + '.st-drawer-in{display:flex;align-items:center;padding:4px 10px 8px 14px;border-top:1px dashed rgba(120,80,30,.5);}'
+    + '.st-lbl{font-size:13px;color:#6b4c28;margin-right:8px;writing-mode:vertical-rl;flex:none;}'
+    + '.st-strip{display:flex;gap:6px;overflow-x:auto;flex:1;padding:4px 20px 4px 0;-webkit-overflow-scrolling:touch;scrollbar-width:none;}'
+    + '.st-strip::-webkit-scrollbar{display:none;}'
+    + '.st-chip{flex:0 0 var(--cw);height:var(--ch);border-radius:8px;background:#3a2614;color:#f3d98a;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;'
+    + 'box-shadow:0 0 8px rgba(240,190,80,.5);}'
+    + '.st-chip:active{filter:brightness(1.4);}'
+    + '.st-chip b{font-size:18px;line-height:1;}.st-chip span{font-size:11px;margin-top:2px;opacity:.85;}'
+    + '.st-item.off{opacity:.4;}'
+    + '.st-sep{text-align:center;font-size:12px;color:#6b4c28;margin:8px 0 2px;}'
+    + '.st-item.dark{opacity:.45;background:rgba(40,25,10,.3);}.st-item.dark .st-row{cursor:default;}'
+    + '.st-empty{text-align:center;color:#6b4c28;font-size:14px;padding:24px 0;}'
+    + '@keyframes st-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}'
+    + '.st-shake{animation:st-shake .2s linear 2;}';
+
+  function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text!=null) e.textContent = text; return e; }
+
+  function open(o){
+    if (!document.getElementById('st-css')){ var st = document.createElement('style'); st.id = 'st-css'; st.textContent = css; document.head.appendChild(st); }
+    var D = {}; Object.keys(DEFAULTS).forEach(function(k){ D[k] = (o.opt && o.opt[k]!=null) ? o.opt[k] : DEFAULTS[k]; });
+    var sp = Math.max(.2, +D.speed||1), points = o.points==null ? 99 : o.points, skills = o.skills||[], done = false;
+    var tab = D.tabs[0].id, openId = null;
+
+    var back = el('div', 'st-back'), panel = el('div', 'st-panel');
+    panel.style.setProperty('--sp', sp); panel.style.setProperty('--m', D.margin+'px'); panel.style.setProperty('--w', D.width+'px');
+    panel.style.setProperty('--rh', D.rowH+'px'); panel.style.setProperty('--fs', D.font+'px'); panel.style.setProperty('--rfs', D.rateFont+'px');
+    panel.style.setProperty('--cw', D.chipW+'px'); panel.style.setProperty('--ch', D.chipH+'px');
+    back.style.setProperty('--sp', sp);
+    var head = el('div', 'st-head'), pts = el('div', 'st-pts');
+    head.appendChild(el('div', 'st-title', '技 能')); head.appendChild(pts);
+    var tabs = el('div', 'st-tabs'), list = el('div', 'st-list');
+    panel.appendChild(head); panel.appendChild(tabs); panel.appendChild(list);
+    back.appendChild(panel); o.parent.appendChild(back);
+
+    function inTab(s){ return tab==='fav' ? !!s.fav : (s.cat||'other')===tab; }
+    function shade(rate){ var t = Math.max(0, Math.min(1, rate/100)), l = 48 - t*30; return 'hsl(22,60%,'+l.toFixed(0)+'%)'; }   // 成功率が高いほど濃いインク色
+
+    function drawTabs(){
+      tabs.innerHTML = '';
+      D.tabs.forEach(function(t){
+        var b = el('div', 'st-tab'+(t.id===tab?' on':''), t.label);
+        b.addEventListener('click', function(e){ e.stopPropagation(); if (tab===t.id) return; tab = t.id; openId = null; draw(); list.scrollTop = 0; drawTabs(); });
+        tabs.appendChild(b);
+      });
+    }
+    function drawPts(){ pts.textContent = points<99 ? '残り '+points+'P' : ''; pts.style.display = points<99 ? '' : 'none'; }
+
+    function item(s, dark){
+      var low = !dark && s.cost!=null && s.cost > points;
+      var it = el('div', 'st-item'+(dark?' dark':'')+(low?' off':'')+(!dark && openId===s.id?' open':''));
+      var row = el('div', 'st-row');
+      row.appendChild(el('div', 'st-ic', s.icon||'◆'));
+      row.appendChild(el('div', 'st-nm', s.name));
+      if (s.cost!=null) row.appendChild(el('div', 'st-cost', s.cost+'P'));
+      var bar = el('div', 'st-bar'), bi = el('i'); bi.style.width = Math.min(100, s.rate)+'%'; bar.appendChild(bi); row.appendChild(bar);
+      var rate = el('div', 'st-rate', s.rate+'%'); rate.style.color = shade(s.rate); row.appendChild(rate);
+      it.appendChild(row);
+      if (!dark){
+        var dr = el('div', 'st-drawer'), inn = el('div', 'st-drawer-in'), strip = el('div', 'st-strip');
+        inn.appendChild(el('div', 'st-lbl', '回数'));
+        var cost = s.cost||0, n = cost>0 ? Math.floor(points/cost) : 1;
+        n = Math.max(0, Math.min(D.maxCount, n));
+        for (var c=1;c<=n;c++){ (function(c){
+          var ch = el('div', 'st-chip'); ch.appendChild(el('b', '', '×'+c)); if (cost>0) ch.appendChild(el('span', '', (cost*c)+'P'));
+          ch.addEventListener('click', function(e){ e.stopPropagation(); finish(s, c); });
+          strip.appendChild(ch);
+        })(c); }
+        inn.appendChild(strip); dr.appendChild(inn); it.appendChild(dr);
+        row.addEventListener('click', function(e){
+          e.stopPropagation();
+          if (low || n<1){ it.classList.remove('st-shake'); void it.offsetWidth; it.classList.add('st-shake'); return; }
+          openId = (openId===s.id) ? null : s.id;
+          // 開いている行をつけかえる（他の行は閉じる）
+          Array.prototype.forEach.call(list.querySelectorAll('.st-item.open'), function(x){ if (x!==it) x.classList.remove('open'); });
+          it.classList.toggle('open', openId===s.id);
+          // 下の方の行が開いたら、開いた分が見えるまで表を上にスクロール
+          if (openId===s.id) setTimeout(function(){ var lr = list.getBoundingClientRect(), ir = it.getBoundingClientRect(), over = ir.bottom - lr.bottom + 8; if (over>0) list.scrollBy({ top:over, behavior:'smooth' }); }, (260/sp));
+        });
+      }
+      return it;
+    }
+
+    function draw(){
+      list.innerHTML = '';
+      var shown = skills.filter(inTab), ok = shown.filter(function(s){ return s.usable!==false; }), ng = shown.filter(function(s){ return s.usable===false; });
+      // 使えるもの：Pが足りるものを上、足りないものを下
+      ok.sort(function(a,b){ return ((a.cost>points)?1:0) - ((b.cost>points)?1:0); });
+      ok.forEach(function(s){ list.appendChild(item(s, false)); });
+      if (!ok.length && !ng.length) list.appendChild(el('div', 'st-empty', '技能がありません'));
+      if (ng.length){ list.appendChild(el('div', 'st-sep', '― '+D.unusableLabel+' ―')); ng.forEach(function(s){ list.appendChild(item(s, true)); }); }
+    }
+
+    // 表の外をタップで閉じる
+    back.addEventListener('click', function(){ finish(null); });
+    panel.addEventListener('click', function(e){ e.stopPropagation(); });
+
+    function finish(s, count){
+      if (done) return; done = true;
+      panel.classList.remove('on');
+      setTimeout(function(){ back.remove(); if (s){ if (o.pick) o.pick(s, count); } else if (o.close) o.close(); }, 300/sp);
+    }
+
+    drawTabs(); drawPts(); draw();
+    requestAnimationFrame(function(){ requestAnimationFrame(function(){ panel.classList.add('on'); }); });
+    return {
+      el: back,
+      close: function(){ finish(null); },
+      setPoints: function(n){ points = n; drawPts(); draw(); }
+    };
+  }
+
+  window.SkillTable = { VERSION:VERSION, DEFAULTS:DEFAULTS, open:open };
+})();

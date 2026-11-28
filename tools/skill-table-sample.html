@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>技能表 見本</title>
+<style>
+  :root { --gold:#c7b07c; --text:#e8dcc0; --dim:#928b82; }
+  html,body { margin:0; height:100%; background:#0b0908; color:var(--text); font-family:'Noto Serif JP','Hiragino Mincho ProN','Yu Mincho',serif; overflow:hidden; -webkit-user-select:none; user-select:none; }
+  #app { position:fixed; inset:0; display:flex; }
+  #stage { position:relative; flex:1; overflow:hidden; background:#000 url(../assets/bg/corridor.webp) center/cover; }
+  #stage::before { content:''; position:absolute; inset:0; background:radial-gradient(circle at 50% 55%, rgba(0,0,0,.15) 10%, rgba(0,0,0,.85) 75%); }
+  #chara { position:absolute; left:50%; top:52%; width:46vh; height:50vh; transform:translate(-50%,-50%); }
+  #ver { position:absolute; left:8px; top:6px; font-size:11px; color:var(--dim); z-index:3; }
+  #hint { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); font-size:13px; color:var(--dim); z-index:3; white-space:nowrap; text-shadow:0 0 4px #000; }
+  #msg { position:absolute; left:0; right:0; top:14px; text-align:center; font-size:17px; z-index:3; text-shadow:0 0 6px #000,0 0 3px #000; opacity:0; transition:opacity .4s; }
+  #msg.on { opacity:1; }
+  #panel { width:34%; max-width:300px; background:rgba(14,11,10,.97); border-left:1px solid #3a3128; overflow-y:auto; padding:8px 10px; box-sizing:border-box; font-size:13px; }
+  #panel h3 { margin:6px 0 6px; font-size:13px; color:var(--gold); font-weight:normal; border-bottom:1px solid #3a3128; padding-bottom:3px; }
+  .row { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:5px 0; }
+  .row select { flex:0 0 52%; background:#1a1512; color:var(--text); border:1px solid #4a3f33; border-radius:3px; font:inherit; font-size:13px; padding:4px; }
+  button.b { width:100%; margin:4px 0; padding:8px; background:#1a1512; color:var(--gold); border:1px solid var(--gold); border-radius:3px; font:inherit; font-size:13px; }
+  #out { width:100%; height:90px; box-sizing:border-box; background:#000; color:#b9ad95; border:1px solid #3a3128; font-size:11px; font-family:monospace; }
+  #start, #rot { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:#0b0908; text-align:center; }
+  #start b { font-size:20px; font-weight:normal; } #start span { color:var(--dim); font-size:13px; }
+  #rot { display:none; }
+  @media (orientation:portrait){ #rot { display:flex; } }
+</style>
+</head><body>
+<div id="app">
+  <div id="stage">
+    <canvas id="chara"></canvas>
+    <div id="ver">技能表 見本 v1.0</div>
+    <div id="msg"></div>
+    <div id="diceBox" style="position:absolute;inset:0;z-index:60;display:none"></div>
+    <div id="hint">キャラをタップすると行動の輪が開きます（「技能」で技能表）</div>
+  </div>
+  <div id="panel">
+    <h3>試す</h3>
+    <div class="row">残り行動P<select id="pts"></select></div>
+    <button class="b" id="bOpen">輪を開く</button>
+    <h3>使い方</h3>
+    <p style="margin:4px 0;color:#b9ad95;line-height:1.6">輪の「技能」を押す → 右に技能表が出る。<br>技能を1回押す → 光って下に回数が開く。<br>回数を押す → 確定してダイスが振られる。<br>表の外をタップ → 閉じて輪に戻る。</p>
+    <h3>結果</h3>
+    <div id="log" style="color:#b9ad95;line-height:1.6;font-size:12px"></div>
+  </div>
+</div>
+<div id="start"><b>タップして始める</b><span>全画面・横向きになります</span><span id="sv"></span></div>
+<div id="rot"><div>スマホを横向きにしてください</div></div>
+
+<script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
+<script type="module" src="../assets/model3d/chara3d.js"></script>
+<script src="../assets/ring/action-ring.js"></script>
+<script src="../assets/skilltable/skill-table.js"></script>
+<script src="../assets/dice/dice-engine.js?v=1.7.0"></script>
+<script>
+(function(){
+  var VER = 'v1.0';
+  document.getElementById('sv').textContent = '技能表 見本 ' + VER;
+  var $ = function(id){ return document.getElementById(id); };
+  for (var i=0;i<=16;i++){ var op = document.createElement('option'); op.value = i; op.textContent = i+'P'; $('pts').appendChild(op); }
+  $('pts').value = 16;
+  var ITEMS = [
+    { id:'move',  label:'移動',   icon:'move',  cost:1 },
+    { id:'skill', label:'技能',   icon:'skill', cost:3 },
+    { id:'item',  label:'アイテム', icon:'item' },
+    { id:'drop',  label:'荷下ろし', icon:'drop', cost:1 },
+    { id:'end',   label:'ターン終了', icon:'end' }
+  ];
+  // 仮の技能一覧（本番は探索者シートの技能を渡す）
+  var SK = [
+    { id:'fist',  name:'こぶし',   rate:50, cost:3, cat:'combat', fav:true, icon:'⚔' },
+    { id:'look',  name:'目星',     rate:65, cost:3, cat:'search', fav:true, icon:'👁' },
+    { id:'pistol',name:'拳銃',     rate:40, cost:3, cat:'combat', fav:true, icon:'⚔' },
+    { id:'aid',   name:'応急手当', rate:30, cost:3, cat:'other',  fav:true, icon:'✚' },
+    { id:'kick',  name:'キック',   rate:25, cost:3, cat:'combat', icon:'⚔' },
+    { id:'dodge', name:'回避',     rate:45, cost:3, cat:'combat', icon:'↯' },
+    { id:'listen',name:'聞き耳',   rate:55, cost:3, cat:'search', icon:'👂' },
+    { id:'lib',   name:'図書館',   rate:60, cost:3, cat:'search', icon:'📖' },
+    { id:'hide',  name:'隠れる',   rate:35, cost:3, cat:'search', icon:'◐' },
+    { id:'wither',name:'萎縮',     rate:45, cost:5, cat:'magic',  icon:'✦' },
+    { id:'ward',  name:'護りの印', rate:30, cost:5, cat:'magic',  icon:'✦' },
+    { id:'occult',name:'オカルト', rate:40, cost:3, cat:'other',  icon:'☉' },
+    { id:'ride',  name:'乗馬',     rate:35, cost:3, cat:'other',  icon:'🐎', usable:false },
+    { id:'drive', name:'運転',     rate:30, cost:3, cat:'other',  icon:'⚙', usable:false }
+  ];
+  var dice = null;
+  var ring = null, msgT = null;
+  function say(t){ var m = $('msg'); m.textContent = t; m.classList.add('on'); clearTimeout(msgT); msgT = setTimeout(function(){ m.classList.remove('on'); }, 2200); }
+  function log(t){ var l = $('log'); l.innerHTML = t + '<br>' + l.innerHTML; }
+  function openRing(){
+    if (ring) return;
+    var st = $('stage').getBoundingClientRect(), c = $('chara').getBoundingClientRect();
+    ring = ActionRing.open({
+      parent: $('stage'), x: c.left - st.left + c.width/2, y: c.top - st.top + c.height*.55,
+      items: ITEMS, points: +$('pts').value, opt: { radius:100 },
+      pick: function(it){ ring = null;
+        if (it.id==='skill'){ openTable(); return; }
+        say('「'+it.label+'」を選んだ' + (it.cost!=null ? '（'+it.cost+'P）' : '')); },
+      close: function(){ ring = null; }
+    });
+  }
+  function openTable(){
+    SkillTable.open({
+      parent: $('stage'), skills: SK, points: +$('pts').value,
+      pick: function(s, n){ roll(s, n); },
+      close: function(){ openRing(); }
+    });
+  }
+  // 確定 → ダイス部品を呼ぶ（回数ぶん順番に振る）。Pを払って、輪に戻る
+  async function roll(s, n){
+    if (!dice && window.HorrorDice) dice = HorrorDice.create({ root: $('diceBox'), tapToClose:true });
+    $('pts').value = +$('pts').value - (s.cost||0)*n;
+    for (var i=1;i<=n;i++){
+      if (!dice){ log(s.name+' '+i+'/'+n+'回目（ダイス部品なし）'); continue; }
+      $('diceBox').style.display = 'block';
+      var r = await dice.roll({ skill:s.name, target:s.rate });
+      log(s.name+' '+i+'/'+n+'回目：'+r.total+'（'+({critical:'クリティカル',success:'成功',fail:'失敗',fumble:'ファンブル'}[r.outcome]||r.outcome)+'）');
+    }
+    $('diceBox').style.display = 'none';
+    openRing();
+  }
+  $('bOpen').onclick = openRing;
+  $('chara').addEventListener('click', openRing);
+
+  // 3Dキャラ（部品 Chara3D）。読み込めないときは何も出ないだけ
+  var k3 = null;
+  function make3d(){ if (k3 || !window.Chara3D) return; k3 = Chara3D.create({ url:'../assets/model3d/investigator_purple.glb', canvas:$('chara'), height:1.3 }); k3.view(25, 20); }
+  window.addEventListener('chara3d-ready', make3d); make3d();
+
+  // 全画面・横向き
+  function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  $('start').onclick = async function(){
+    var el = document.documentElement;
+    try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
+    $('start').style.display = 'none';
+    setTimeout(openRing, 600);
+  };
+})();
+</script>
+</body></html>
