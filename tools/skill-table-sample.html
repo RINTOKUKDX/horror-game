@@ -29,7 +29,7 @@
 <div id="app">
   <div id="stage">
     <canvas id="chara"></canvas>
-    <div id="ver">技能表 見本 v1.0</div>
+    <div id="ver">技能表 見本 v1.1</div>
     <div id="msg"></div>
     <div id="diceBox" style="position:absolute;inset:0;z-index:60;display:none"></div>
     <div id="hint">キャラをタップすると行動の輪が開きます（「技能」で技能表）</div>
@@ -51,10 +51,10 @@
 <script type="module" src="../assets/model3d/chara3d.js"></script>
 <script src="../assets/ring/action-ring.js"></script>
 <script src="../assets/skilltable/skill-table.js"></script>
-<script src="../assets/dice/dice-engine.js?v=1.7.0"></script>
+<script src="../assets/dice/dice-engine.js?v=1.8.0"></script>
 <script>
 (function(){
-  var VER = 'v1.0';
+  var VER = 'v1.1';
   document.getElementById('sv').textContent = '技能表 見本 ' + VER;
   var $ = function(id){ return document.getElementById(id); };
   for (var i=0;i<=16;i++){ var op = document.createElement('option'); op.value = i; op.textContent = i+'P'; $('pts').appendChild(op); }
@@ -68,11 +68,11 @@
   ];
   // 仮の技能一覧（本番は探索者シートの技能を渡す）
   var SK = [
-    { id:'fist',  name:'こぶし',   rate:50, cost:3, cat:'combat', fav:true, icon:'⚔' },
+    { id:'fist',  name:'こぶし',   rate:50, cost:3, cat:'combat', fav:true, icon:'⚔', dmg:'1D3' },
     { id:'look',  name:'目星',     rate:65, cost:3, cat:'search', fav:true, icon:'👁' },
-    { id:'pistol',name:'拳銃',     rate:40, cost:3, cat:'combat', fav:true, icon:'⚔' },
+    { id:'pistol',name:'拳銃',     rate:40, cost:3, cat:'combat', fav:true, icon:'⚔', dmg:'1D10' },
     { id:'aid',   name:'応急手当', rate:30, cost:3, cat:'other',  fav:true, icon:'✚' },
-    { id:'kick',  name:'キック',   rate:25, cost:3, cat:'combat', icon:'⚔' },
+    { id:'kick',  name:'キック',   rate:25, cost:3, cat:'combat', icon:'⚔', dmg:'1D6' },
     { id:'dodge', name:'回避',     rate:45, cost:3, cat:'combat', icon:'↯' },
     { id:'listen',name:'聞き耳',   rate:55, cost:3, cat:'search', icon:'👂' },
     { id:'lib',   name:'図書館',   rate:60, cost:3, cat:'search', icon:'📖' },
@@ -106,15 +106,21 @@
       close: function(){ openRing(); }
     });
   }
-  // 確定 → ダイス部品を呼ぶ（回数ぶん順番に振る）。Pを払って、輪に戻る
+  // 確定 → ダイス部品を呼ぶ。回数ぶんの判定を一度に投げ、成功した分のダメージを一度に投げる。Pを払って輪に戻る
+  var HUES = [0, 150, 215, 280, 95, 330];   // 判定ごとのダイスの色合い（度）
+  var OUT = { critical:'大成功', success:'成功', fail:'失敗', fumble:'大失敗' };
   async function roll(s, n){
     if (!dice && window.HorrorDice) dice = HorrorDice.create({ root: $('diceBox'), tapToClose:true });
     $('pts').value = +$('pts').value - (s.cost||0)*n;
-    for (var i=1;i<=n;i++){
-      if (!dice){ log(s.name+' '+i+'/'+n+'回目（ダイス部品なし）'); continue; }
-      $('diceBox').style.display = 'block';
-      var r = await dice.roll({ skill:s.name, target:s.rate });
-      log(s.name+' '+i+'/'+n+'回目：'+r.total+'（'+({critical:'クリティカル',success:'成功',fail:'失敗',fumble:'ファンブル'}[r.outcome]||r.outcome)+'）');
+    if (!dice){ log(s.name+' ×'+n+'（ダイス部品なし）'); openRing(); return; }
+    $('diceBox').style.display = 'block';
+    var checks = []; for (var i=0;i<n;i++) checks.push({ target:s.rate, hue:HUES[i%HUES.length] });
+    var r = await dice.roll({ skill:s.name, checks:checks });
+    log(s.name+' ×'+n+'：'+r.results.map(function(x){ return x.total+OUT[x.outcome]; }).join('／'));
+    var hits = r.results.filter(function(x){ return x.success; }).map(function(x, k){ return { hue:x.hue, crit:x.outcome==='critical' }; });
+    if (s.dmg && hits.length){
+      var d = await dice.roll({ skill:s.name, damage:{ formula:s.dmg, hits:hits } });
+      log('　ダメージ：'+d.hits.map(function(h){ return h.crit ? h.total+'(大成功)' : h.total; }).join('＋')+'＝'+d.total);
     }
     $('diceBox').style.display = 'none';
     openRing();
