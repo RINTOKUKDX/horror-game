@@ -87,8 +87,8 @@
   #info .v { min-width:2.4em; text-align:center; }
   #info button { background:#120f0e; color:var(--text); border:1px solid var(--line); font:inherit; padding:4px 8px; border-radius:3px; }
   #info button.warn { border-color:#b05a4a; color:#e08a7a; }
-  .cell.f0 { background:#000 !important; border-color:#000 !important; box-shadow:none !important; }
-  .cell.f1 { background:rgba(0,0,0,.74) !important; }
+  .cell.f0 { background:rgba(0,0,0,.86) !important; border-color:rgba(0,0,0,.6) !important; box-shadow:none !important; }   /* 見ていない所も、うっすら見える */
+  .cell.f1 { background:rgba(0,0,0,.62) !important; }
   .cell.f3 { background:rgba(0,0,0,.42) !important; }
   .arrow { position:absolute; display:flex; align-items:center; justify-content:center; color:#f2d98a; text-shadow:0 0 6px #000; pointer-events:none; transform:translateZ(2px); }
   #lp { position:absolute; left:50%; top:8px; transform:translateX(-50%); z-index:13; background:rgba(18,15,14,.96); border:1px solid var(--gold);
@@ -233,7 +233,7 @@
 <div id="app">
   <div id="stage">
     <div id="bgimg"></div><div id="bgshade"></div>
-    <div id="ver">戦闘盤 見本 v2.15</div><div id="act3d"></div>
+    <div id="ver">戦闘盤 見本 v2.16</div><div id="act3d"></div>
     <button id="bMenu">☰ 設定</button>
     <button id="bMode"></button>
     <div id="field"><div id="board"><div id="grid"></div></div></div>
@@ -302,7 +302,7 @@
 <script src="../assets/fx/float-text.js"></script>
 <script>
 (function(){
-  var VER = 'v2.15';
+  var VER = 'v2.16';
   Array.prototype.forEach.call(document.querySelectorAll('.vv'), function(e){ e.textContent = '戦闘盤 見本 ' + VER; });
   var BGS = ['corridor','factory','hospital','mansion','prison','sewage','lab','parking'];
   var TILT = 55, MAXC = 40;   // マスの上限（横・縦）
@@ -1260,6 +1260,8 @@
   // ===== 探索モード：明かりと暗がり =====
   var LIGHTS = { lamp:'電気', torch:'懐中電灯', broken:'壊れかけ', none:'なし' };
   function lightOf(u){ return u.light || 'torch'; }
+  // 懐中電灯の決まり：half＝光の広がり（片側の角度）、far/near＝届く距離／明るく見える距離（マス）、b〜＝壊れかけ、glow＝光の濃さ
+  var LIGHT = { half:50, far:6.6, near:4.5, bFar:4.6, bNear:2.8, glow:.56 };
   function dirOf(u){
     if (u.dir!=null) return u.dir;
     var best = null, bd = 1e9;    // 向き未設定なら、一番近い敵のほうを向く
@@ -1292,8 +1294,8 @@
         if (L==='lamp'){ mark(r*C+c, 2); }
         else if (L==='torch' || L==='broken'){
           var ang = Math.atan2(r-ur, c-uc), diff = Math.abs(Math.atan2(Math.sin(ang-a0), Math.cos(ang-a0)));
-          var dist = Math.sqrt((c-uc)*(c-uc)+(r-ur)*(r-ur)), far = L==='torch' ? 5.2 : 3.6, near = L==='torch' ? 3.2 : 2.0;
-          if (diff <= Math.PI/5+0.01 && dist <= far) mark(r*C+c, dist<=near ? 2 : 3);
+          var dist = Math.sqrt((c-uc)*(c-uc)+(r-ur)*(r-ur)), far = L==='torch' ? LIGHT.far : LIGHT.bFar, near = L==='torch' ? LIGHT.near : LIGHT.bNear;
+          if (diff <= LIGHT.half*Math.PI/180+0.01 && dist <= far) mark(r*C+c, dist<=near ? 2 : 3);
         }
       }
     });
@@ -1314,8 +1316,8 @@
       var c = +b.dataset.c, r = +b.dataset.r, t = S.cells[key(c,r)]; if (!t) return;
       var f = fp(t), m = 0;
       for (var y=r;y<r+f.h;y++) for (var x=c;x<c+f.w;x++){ var v = vis[y*C+x]; if (v===2) m = 2; else if (v===3 && m!==2) m = 3; else if (v===1 && m===0) m = 1; }
-      b.style.display = m===0 ? 'none' : '';
-      var fl = m===2 ? '' : m===3 ? 'brightness(.7)' : 'brightness(.32)';
+      b.style.display = '';   // 家具などは暗い所でもうっすら見せる（敵は照らされるまで隠す）
+      var fl = m===2 ? '' : m===3 ? 'brightness(.72)' : m===1 ? 'brightness(.42)' : 'brightness(.22)';
       Array.prototype.forEach.call(b.children, function(e){ e.style.filter = fl; });
     });
     S.units.forEach(function(u){
@@ -1348,11 +1350,12 @@
       ha.style.background = 'radial-gradient(circle at '+X+'px '+Y+'px, rgba(255,222,160,'+(L==='lamp'?0:.16)+') 0, rgba(255,210,140,0) '+(size*1.1)+'px)';
       board.appendChild(ha);
       if (L!=='torch' && L!=='broken') return;
-      var R = (L==='torch' ? 5.4 : 3.8)*size, A = dirOf(u)+90-40;
+      var R = (L==='torch' ? LIGHT.far+.2 : LIGHT.bFar+.2)*size, A = dirOf(u)+90-LIGHT.half-10;
       var b = document.createElement('div'); b.className = 'beam' + (L==='broken' ? ' broken' : '');
       b.style.width = w+'px'; b.style.height = h+'px'; b.style.transformOrigin = X+'px '+Y+'px';
-      b.style.background = 'radial-gradient(circle at '+X+'px '+Y+'px, rgba(255,232,170,.42) 0, rgba(255,214,140,.24) '+(R*.35)+'px, rgba(255,196,110,.10) '+(R*.7)+'px, rgba(255,190,100,0) '+R+'px)';
-      var mk = 'conic-gradient(from '+A+'deg at '+X+'px '+Y+'px, transparent 0deg, #000 12deg, #000 68deg, transparent 80deg, transparent 360deg)';
+      b.style.background = 'radial-gradient(circle at '+X+'px '+Y+'px, rgba(255,232,170,'+LIGHT.glow+') 0, rgba(255,214,140,'+(LIGHT.glow*.62)+') '+(R*.35)+'px, rgba(255,196,110,'+(LIGHT.glow*.3)+') '+(R*.7)+'px, rgba(255,190,100,0) '+R+'px)';
+      var hw = LIGHT.half*2;
+      var mk = 'conic-gradient(from '+A+'deg at '+X+'px '+Y+'px, transparent 0deg, #000 12deg, #000 '+(hw+8)+'deg, transparent '+(hw+20)+'deg, transparent 360deg)';
       b.style.webkitMaskImage = mk; b.style.maskImage = mk;
       board.appendChild(b);
     });
@@ -1471,7 +1474,7 @@
   function backToRing(msg){ if (!TB) return; TB.mode = ''; TB.pend = null; if (msg) say(msg); cam('zoom'); if (TB.pts<=0){ say(TB.cur.name+' は行動Pを使い切った'); setTimeout(endTurn, 900); return; } setTimeout(openRing, 350); }
   function doAction(it){
     var u = TB.cur;
-    if (it.id==='move'){ TB.mode = 'move'; bar2(true, false); cam('bat'); say('どこへ動く？（1マス'+RULE.moveCost+'P・残り'+TB.pts+'P）'); return; }
+    if (it.id==='move'){ TB.mode = 'move'; bar2(true, false); say('どこへ動く？（1マス'+RULE.moveCost+'P・残り'+TB.pts+'P）'); return; }   // 移動は画角を変えない（キャラ中心のまま）
     if (it.id==='skill'){
       TB.mode = 'skill';
       SkillTable.open({ parent:stage, skills:SKILLS, points:TB.pts,
