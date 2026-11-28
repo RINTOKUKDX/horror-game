@@ -101,6 +101,11 @@
   #field.explore { touch-action:none; }
   .cell { transition:background .35s; }
   .beam, .halo { position:absolute; left:0; top:0; pointer-events:none; }
+  /* 光は作り直さず、位置と向きだけなめらかに動かす（チカチカ・酔い対策） */
+  .lw { position:absolute; pointer-events:none; transform-style:preserve-3d; transition:left .45s ease, top .45s ease, transform .5s ease, opacity .4s ease; }
+  .lw .beam, .lw .halo { width:100%; height:100%; }
+  .blk > * { transition:filter .4s ease; }
+  #board.nofx .cell, #board.nofx .blk > * { transition:none !important; }   /* 作り直した直後は暗さをいきなり合わせる（フェードで光らない） */
   .beam { animation:sway 3.4s ease-in-out infinite; }
   .beam.broken { animation:sway 3.4s ease-in-out infinite, flick 2.6s linear infinite; }
   @keyframes sway { 0%,100% { transform:translateZ(1.5px) rotateZ(-1.8deg); } 50% { transform:translateZ(1.5px) rotateZ(1.8deg); } }
@@ -233,7 +238,7 @@
 <div id="app">
   <div id="stage">
     <div id="bgimg"></div><div id="bgshade"></div>
-    <div id="ver">戦闘盤 見本 v2.17</div><div id="act3d"></div>
+    <div id="ver">戦闘盤 見本 v2.18</div><div id="act3d"></div>
     <button id="bMenu">☰ 設定</button>
     <button id="bMode"></button>
     <div id="field"><div id="board"><div id="grid"></div></div></div>
@@ -302,7 +307,7 @@
 <script src="../assets/fx/float-text.js"></script>
 <script>
 (function(){
-  var VER = 'v2.17';
+  var VER = 'v2.18';
   Array.prototype.forEach.call(document.querySelectorAll('.vv'), function(e){ e.textContent = '戦闘盤 見本 ' + VER; });
   var BGS = ['corridor','factory','hospital','mansion','prison','sewage','lab','parking'];
   var TILT = 55, MAXC = 40;   // マスの上限（横・縦）
@@ -380,8 +385,10 @@
     if (typeof updateSil==='function' && grid.children.length) updateSil();
     var mb = $('bMode'); mb.style.display = explore ? 'block' : 'none'; mb.textContent = inBattle ? '探索へ戻る' : '戦闘へ';
   }
+  var nofxT = 0;
   function render(){
     stage.classList.toggle('exp', camExplore());   // 探索中はパラメーターとテキスト窓を隠して盤を広く
+    board.classList.add('nofx'); clearTimeout(nofxT); nofxT = setTimeout(function(){ board.classList.remove('nofx'); }, 80);
     fit();
     var w = S.cols*size, h = S.rows*size;
     board.style.width = w+'px'; board.style.height = h+'px';
@@ -974,11 +981,11 @@
     if (!path){ say('そこへは行けない。'); return; }
     walking = true; selected = null; S.lead = m.id; render2();
     (function step(i){
-      if (i>=path.length || ENC){ walking = false; m._mv = null; anim3d(m, 'idle'); face3d(m); save(); if (!ENC) render2(); return; }
+      if (i>=path.length || ENC){ walking = false; m._mv = null; anim3d(m, 'idle'); face3d(m); stepEnd(m); save(); if (!ENC) render2(); return; }
       var ddc = path[i][0]-m.c, ddr = path[i][1]-m.r;
       m._mv = [ddc, ddr]; anim3d(m, 'walk');
       m.dir = Math.round(Math.atan2(ddr,ddc)*180/Math.PI/45)*45; m.c = path[i][0]; m.r = path[i][1];
-      sfxSteps(1); panX = panY = 0; render();
+      sfxSteps(1); panX = panY = 0; stepView(m, .56);
       setTimeout(function(){ step(i+1); }, 560);
     })(0);
   }
@@ -1305,8 +1312,7 @@
   }
   function applyFog(){
     updateLP();
-    Array.prototype.forEach.call(board.querySelectorAll('.arrow, .beam, .halo'), function(n){ n.remove(); });
-    if (!explore) return;
+    if (!explore){ clearLights(); return; }
     var vis = computeVis(), C = S.cols;
     Array.prototype.forEach.call(grid.children, function(d){
       var v = vis[(+d.dataset.r)*C + (+d.dataset.c)];
@@ -1340,33 +1346,63 @@
       });
       if (newly.length){ save(); setTimeout(function(){ startEncounter(newly); }, 0); }
     }
-    // 懐中電灯の光（暖かい色、中心ほど明るく、ゆらゆら揺れる。壊れかけはちらつく）
-    var w = S.cols*size, h = S.rows*size;
+    drawLights();
+  }
+  // ===== 懐中電灯の光と向きの矢印（v2.18：作り直さず、動かすだけ）=====
+  var LT = {};   // 味方ごとの光の部品 { halo, bw, beam, arrow, ang, key }
+  function clearLights(){ Object.keys(LT).forEach(function(id){ var o = LT[id]; [o.halo, o.bw, o.arrow].forEach(function(e){ if (e) e.remove(); }); }); LT = {}; }
+  function turnTo(prev, to){ if (prev==null) return to; var d = ((to - prev) % 360 + 540) % 360 - 180; return prev + d; }   // 近い回り方で向きを変える
+  function lightTime(t){ Object.keys(LT).forEach(function(id){ var o = LT[id]; [o.halo, o.bw, o.arrow].forEach(function(e){ if (e) e.style.transitionDuration = t ? (t+'s') : ''; }); }); }
+  function drawLights(){
+    var seen = {};
     S.units.forEach(function(u){
       if (u.side!=='ally') return;
-      var L = lightOf(u), X = (u.c+.5)*size, Y = (u.r+.5)*size;
-      var ha = document.createElement('div'); ha.className = 'halo';
-      ha.style.width = w+'px'; ha.style.height = h+'px'; ha.style.transform = 'translateZ(1.4px)';
-      ha.style.background = 'radial-gradient(circle at '+X+'px '+Y+'px, rgba(255,222,160,'+(L==='lamp'?0:.16)+') 0, rgba(255,210,140,0) '+(size*1.1)+'px)';
-      board.appendChild(ha);
-      if (L!=='torch' && L!=='broken') return;
-      var R = (L==='torch' ? LIGHT.far+.2 : LIGHT.bFar+.2)*size, A = dirOf(u)+90-LIGHT.half-10;
-      var b = document.createElement('div'); b.className = 'beam' + (L==='broken' ? ' broken' : '');
-      b.style.width = w+'px'; b.style.height = h+'px'; b.style.transformOrigin = X+'px '+Y+'px';
-      b.style.background = 'radial-gradient(circle at '+X+'px '+Y+'px, rgba(255,232,170,'+LIGHT.glow+') 0, rgba(255,214,140,'+(LIGHT.glow*.62)+') '+(R*.35)+'px, rgba(255,196,110,'+(LIGHT.glow*.3)+') '+(R*.7)+'px, rgba(255,190,100,0) '+R+'px)';
-      var hw = LIGHT.half*2;
-      var mk = 'conic-gradient(from '+A+'deg at '+X+'px '+Y+'px, transparent 0deg, #000 12deg, #000 '+(hw+8)+'deg, transparent '+(hw+20)+'deg, transparent 360deg)';
-      b.style.webkitMaskImage = mk; b.style.maskImage = mk;
-      board.appendChild(b);
+      seen[u.id] = 1;
+      var L = lightOf(u), X = (u.c+.5)*size, Y = (u.r+.5)*size, R = (L==='torch' ? LIGHT.far+.2 : LIGHT.bFar+.2)*size, hr = size*1.1;
+      var o = LT[u.id], k = L+'|'+size+'|'+LIGHT.half+'|'+LIGHT.glow+'|'+LIGHT.far+'|'+LIGHT.bFar;
+      if (o && o.key !== k){ [o.halo, o.bw, o.arrow].forEach(function(e){ if (e) e.remove(); }); o = null; }
+      if (!o){
+        o = LT[u.id] = { key:k };
+        // 足元のぼんやりした明かり
+        o.halo = document.createElement('div'); o.halo.className = 'lw';
+        var hi = document.createElement('div'); hi.className = 'halo';
+        hi.style.background = 'radial-gradient(circle at 50% 50%, rgba(255,222,160,'+(L==='lamp'?0:.16)+') 0, rgba(255,210,140,0) 50%)';
+        o.halo.appendChild(hi);
+        // 懐中電灯：右（0度）を向いた形で作り、全体を回す
+        if (L==='torch' || L==='broken'){
+          o.bw = document.createElement('div'); o.bw.className = 'lw';
+          o.beam = document.createElement('div'); o.beam.className = 'beam' + (L==='broken' ? ' broken' : '');
+          o.beam.style.background = 'radial-gradient(circle at 50% 50%, rgba(255,232,170,'+LIGHT.glow+') 0, rgba(255,214,140,'+(LIGHT.glow*.62)+') 17.5%, rgba(255,196,110,'+(LIGHT.glow*.3)+') 35%, rgba(255,190,100,0) 50%)';
+          var hw = LIGHT.half*2, A = 90-LIGHT.half-10;
+          var mk = 'conic-gradient(from '+A+'deg at 50% 50%, transparent 0deg, #000 12deg, #000 '+(hw+8)+'deg, transparent '+(hw+20)+'deg, transparent 360deg)';
+          o.beam.style.webkitMaskImage = mk; o.beam.style.maskImage = mk;
+          o.bw.appendChild(o.beam);
+        }
+        o.arrow = document.createElement('div'); o.arrow.className = 'arrow lw'; o.arrow.textContent = '➤'; o.arrow.style.opacity = '.85';
+        [o.halo, o.bw, o.arrow].forEach(function(e){ if (e){ e.style.transition = 'none'; } });
+        o.fresh = true;
+      }
+      [o.halo, o.bw, o.arrow].forEach(function(e){ if (e && e.parentNode !== board) board.appendChild(e); });
+      o.ang = turnTo(o.ang, dirOf(u));
+      o.halo.style.left = (X-hr)+'px'; o.halo.style.top = (Y-hr)+'px'; o.halo.style.width = o.halo.style.height = (hr*2)+'px'; o.halo.style.transform = 'translateZ(1.4px)';
+      if (o.bw){ o.bw.style.left = (X-R)+'px'; o.bw.style.top = (Y-R)+'px'; o.bw.style.width = o.bw.style.height = (R*2)+'px'; o.bw.style.transform = 'translateZ(1.5px) rotateZ('+o.ang+'deg)'; }
+      o.arrow.style.left = (u.c*size)+'px'; o.arrow.style.top = (u.r*size)+'px'; o.arrow.style.width = o.arrow.style.height = size+'px';
+      o.arrow.style.fontSize = (size*.45)+'px'; o.arrow.style.transform = 'translateZ(2px) rotateZ('+o.ang+'deg)';
+      if (o.fresh){ o.fresh = false; var oo = o; requestAnimationFrame(function(){ requestAnimationFrame(function(){ [oo.halo, oo.bw, oo.arrow].forEach(function(e){ if (e) e.style.transition = ''; }); }); }); }
     });
-    // 向きの矢印（味方）
-    S.units.forEach(function(u){
-      if (u.side!=='ally') return;
-      var a = document.createElement('div'); a.className = 'arrow'; a.textContent = '➤';
-      a.style.left = (u.c*size)+'px'; a.style.top = (u.r*size)+'px'; a.style.width = size+'px'; a.style.height = size+'px';
-      a.style.fontSize = (size*.45)+'px'; a.style.transform = 'translateZ(2px) rotateZ('+dirOf(u)+'deg)'; a.style.opacity = '.85';
-      board.appendChild(a);
-    });
+    Object.keys(LT).forEach(function(id){ if (!seen[id]){ var o = LT[id]; [o.halo, o.bw, o.arrow].forEach(function(e){ if (e) e.remove(); }); delete LT[id]; } });
+  }
+  // 1歩ごとの軽い更新：盤を作り直さず、動いたキャラ・画面・光・暗さだけ変える（カクカク・チカチカ対策）
+  function stepView(m, t){
+    if (m.el){ m.el.style.transition = 'left '+t+'s linear, top '+t+'s linear'; unitPos(m.el, m); }
+    if (is3d(m)) face3d(m); else updateFacing();
+    board.style.transition = 'margin '+t+'s linear, transform-origin '+t+'s linear';
+    lightTime(t);
+    camera(); applyFog(); updateSil();
+  }
+  function stepEnd(m){
+    board.style.transition = ''; lightTime(0);
+    if (m.el) m.el.style.transition = 'left .4s ease, top .4s ease';
   }
   function updateLP(){
     var box = $('lp');
@@ -1512,11 +1548,11 @@
   function runPath(m, path, done){
     walking = true;
     (function step(i){
-      if (i>=path.length){ walking = false; m._mv = null; anim3d(m, 'idle'); face3d(m); save(); render2(); done && done(); return; }
+      if (i>=path.length){ walking = false; m._mv = null; anim3d(m, 'idle'); face3d(m); stepEnd(m); save(); render2(); done && done(); return; }
       var ddc = path[i][0]-m.c, ddr = path[i][1]-m.r;
       m._mv = [ddc, ddr]; anim3d(m, m.side==='ally' ? 'run' : 'walk');
       m.dir = Math.round(Math.atan2(ddr,ddc)*180/Math.PI/45)*45; m.c = path[i][0]; m.r = path[i][1];
-      sfxSteps(1); panX = panY = 0; render();
+      sfxSteps(1); panX = panY = 0; stepView(m, .42);
       setTimeout(function(){ step(i+1); }, 420);
     })(0);
   }
