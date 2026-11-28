@@ -13,13 +13,16 @@
 //   k.play('walk')       ループする動き。一回だけの動きは k.play('slash') → 終わると待機へ戻る
 //   k.dispose()          消す
 //
+// 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
+//   var k = Chara3D.create({ url:..., parent:入れ物 });  向き・位置は入れ物を動かす。影も落ちる。描くのは盤の側
+//
 // 1マス＝長さ1。キャラの背の高さは DEFAULTS.height（マス）。
 
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.1.0';
+var VERSION = '1.2.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -39,7 +42,7 @@ var DEFAULTS = {
 
 // 動きの呼び名 → モデルの中の名前（なければ順に探す）
 var ALIAS = {
-  idle:   ['idle'],
+  idle:   ['idle', 'depressed'],
   walk:   ['walk'],
   run:    ['run'],
   slash:  ['slash'],
@@ -50,9 +53,10 @@ var ALIAS = {
   fall:   ['fall'],
   defeat: ['defeat_03', 'defeat'],
   kick:   ['front_kick_02', 'kick'],
-  dance:  ['dance_05', 'dance']
+  dance:  ['dance_05', 'dance'],
+  cast:   ['cast_a_spell', 'cast']
 };
-var LOOP = { idle:1, walk:1, run:1, afraid:1, dance:1 };
+var LOOP = { idle:1, walk:1, run:1, afraid:1, dance:1, depressed:1 };
 var STAY = { fall:1, defeat:1 };   // 終わってもそのまま（倒れたまま）
 
 var cache = {};
@@ -144,8 +148,8 @@ var POSE = {
 
 function Inst(opt){
   var self = this;
-  this.canvas = opt.canvas;
-  this.ctx = this.canvas.getContext('2d');
+  this.canvas = opt.canvas || null; this.parent = opt.parent || null;
+  this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
   this.elev = 35; this.azim = 0; this.light = 1;
   this.ready = false; this.want = 'idle'; this.cur = null; this.curName = '';
   this.t = Math.random()*10;
@@ -154,7 +158,7 @@ function Inst(opt){
   this.amb = new THREE.AmbientLight(0xffffff, DEFAULTS.ambient); this.scene.add(this.amb);
   this.sun = new THREE.DirectionalLight(0xfff2dd, DEFAULTS.sun); this.sun.position.set(-1.5, 3, 2); this.scene.add(this.sun);
   this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
-  this.holder = new THREE.Group(); this.scene.add(this.holder);
+  this.holder = new THREE.Group(); (this.parent || this.scene).add(this.holder);
   preload(opt.url).then(function(g){
     if (self.dead) return;
     var m = SkeletonUtils.clone(g.scene);
@@ -165,6 +169,7 @@ function Inst(opt){
     var hi = top ? top.getWorldPosition(v).y : lo + (mx-lo)*1.12;   // 頭のてっぺんの骨がないモデル（Mixamo以外の骨）は一番上の骨から見積もる
     var s = (opt.height || DEFAULTS.height) / Math.max(0.01, hi - lo);
     m.scale.multiplyScalar(s); m.position.y = -lo*s;
+    if (self.parent) m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
     self.holder.add(m); self.model = m;
     self.mixer = new THREE.AnimationMixer(m);
     self.clips = {}; g.animations.forEach(function(c){ self.clips[c.name] = c; });
@@ -228,13 +233,12 @@ Inst.prototype.play = function(name, opt){
 Inst.prototype.setMode = function(m){ this.mode = m === 'battle' ? 'battle' : 'normal'; };
 Inst.prototype.view = function(elev, azim){ this.elev = elev; this.azim = azim; };
 Inst.prototype.setLight = function(v){ this.light = v; };
-Inst.prototype.dispose = function(){ this.dead = true; var i = list.indexOf(this); if (i>=0) list.splice(i,1); };
+Inst.prototype.dispose = function(){ this.dead = true; if (this.parent && this.holder.parent) this.holder.parent.remove(this.holder); var i = list.indexOf(this); if (i>=0) list.splice(i,1); };
 
 Inst.prototype.draw = function(dt){
   if (!this.ready) return;
-  var cv = this.canvas;
-  if (!cv.isConnected){ return; }
-  var r = cv.getBoundingClientRect(); if (!r.width) return;
+  var cv = this.canvas, r = null;
+  if (cv){ if (!cv.isConnected) return; r = cv.getBoundingClientRect(); if (!r.width) return; }
   undoPose(this);   // 前の回で足した分を戻してから動かす
   this.mixer.update(dt);
   this.t += dt;
@@ -248,6 +252,7 @@ Inst.prototype.draw = function(dt){
     var b = Math.sin(this.t*2.2)*DEFAULTS.breath/DEG;
     rotM(this, this.B.Spine2, 'x', b); rotM(this, this.B.Head, 'x', -b*.6);
   }
+  if (this.parent) return;   // 盤の中に立っているときは、描くのは盤の側
   this.holder.rotation.y = this.azim*Math.PI/180;
   // 画面上の見た目の大きさに合わせて canvas の大きさを決める（縦横比は映す範囲と同じ）
   var W = Math.min(DEFAULTS.maxPx, Math.max(32, Math.round(r.width*(window.devicePixelRatio||1))));
