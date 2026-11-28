@@ -1,5 +1,5 @@
 /* ============================================================================
-   ダイス部品（HorrorDice） v1.7.0
+   ダイス部品（HorrorDice） v1.8.0
    ※この部品を直したら、読み込む側（index.html・tools/dice-sample.html）の ?v= も同じ番号に上げる
    ----------------------------------------------------------------------------
    ゲーム本編・ダイス見本・戦闘盤など、どの画面からも同じダイスを呼ぶための部品。
@@ -17,6 +17,10 @@
      // 式の判定の見せ方：title/note=上の帯の文、noTotal=合計を出さない、hue=全体の色合い（度）、dieHues=[度,度,…]でダイス1個ずつ色を変える
      dice.roll({ formula:'8D10', title:'能力値を運命に委ねます', noTotal:true, hue:0 })
      dice.roll({ formula:'2D6+1D4' }).then(function(r){ r.total, r.parts });
+     // 連続の判定を一度に：checks に判定ごとの目標値と色（hue）を渡すと、その数の判定ダイスを同時に投げて結果を一覧で出す
+     dice.roll({ skill:'こぶし', checks:[{target:50,hue:0},{target:50,hue:140}] }).then(function(r){ r.results[i].outcome / .success / .total });
+     // 成功した分のダメージを一度に：hits に当たりごとの色と大成功（crit:true でダメージ2倍・光る）を渡す
+     dice.roll({ skill:'こぶし', damage:{ formula:'1D3', hits:[{hue:0,crit:true},{hue:140}] } }).then(function(r){ r.hits[i].total, r.total });
 
    create のオプション：
      root        ダイスを置く要素（全画面の箱を想定）
@@ -35,7 +39,7 @@
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.7.0';
+  var VERSION='1.8.0';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
@@ -44,7 +48,7 @@
     trayR:7.1,trayRot:29,pitch:45,dist:31,offY:-.03,
     vol:1,tone:'bone',room:'cathedral',wet:1,decay:6,rollVol:.23,lowVol:1,resVol:.8,diceStyle:'img2',trayStyle:'img1',layout:'sides',rPitch:84,rDist:32.5,rOffY:.01,rFocus:0,rTime:.7,rYaw:-29,rOffX:0,cutinAlpha:.52,cutinVol:1};
 
-  var CSS=".hdice{position:absolute;inset:0;overflow:hidden;--gold:#c7b07c;color:#e8e2da;font-family:'Shippori Mincho','Noto Serif JP','Hiragino Mincho ProN',serif;touch-action:none;user-select:none;-webkit-user-select:none}\n.hdice *,.hdice *::before,.hdice *::after{box-sizing:border-box;margin:0;padding:0}\n.hdice .hd-cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}\n/* カットイン（シックでレトロ） */\n.hdice .hd-band{position:absolute;left:0;right:0;top:2dvh;padding:.9dvh 6vw .9dvh;text-align:center;color:#e8d9b0;pointer-events:none;\nbackground:linear-gradient(180deg,#1b130b,#2a1c0e 50%,#1b130b);border-top:2px solid #a8864a;border-bottom:2px solid #a8864a;\nbox-shadow:0 0 0 1px #3a2a14,0 1dvh 3dvh rgba(0,0,0,.8)}\n.hdice .hd-band.in{animation:hd-bandIn .4s ease-out}\n@keyframes hd-bandIn{from{transform:translateX(-100%)}to{transform:none}}\n.hdice .hd-band .t{font-size:3.6dvh;letter-spacing:.3em;color:var(--gold)}\n.hdice .hd-band .c{font-size:2.4dvh;margin-top:.2dvh;color:#cdbb90}\n.hdice .hd-scale{position:relative;height:1dvh;margin:.8dvh auto 0;width:46vw;background:#3a1010;border:1px solid #a8864a}\n.hdice .hd-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#8a6a2a,#d4b060)}\n.hdice .hd-mark{position:absolute;top:-.8dvh;bottom:-.8dvh;width:3px;margin-left:-1px;background:#fff;opacity:0;box-shadow:0 0 6px #fff;transition:left .3s}\n/* 結果は左側に出す（真ん中はトレイ） */\n.hdice .hd-res{position:absolute;left:calc(1vw + env(safe-area-inset-left,0px));width:27vw;top:30dvh;text-align:center;opacity:0;pointer-events:none}\n.hdice .hd-res.on{opacity:1;animation:hd-resIn .4s ease-out}\n@keyframes hd-resIn{from{transform:scale(1.3);opacity:0}to{transform:none;opacity:1}}\n.hdice .hd-res b{display:block;font-size:14dvh;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}\n.hdice .hd-res span{display:block;font-size:5dvh;letter-spacing:.4em;margin-top:.6dvh}\n.hdice .hd-res small{display:block;font-size:2.6dvh;margin-top:.6dvh;color:#cdbb90;letter-spacing:.05em;line-height:1.4}\n.hdice .hd-res.ok b,.hdice .hd-res.ok span{color:#e6c877;text-shadow:0 0 .5dvh #000,0 0 1.4dvh #000,0 0 3dvh rgba(230,200,110,.6)}\n.hdice .hd-res.ng b,.hdice .hd-res.ng span{color:#d84444;text-shadow:0 0 .5dvh #000,0 0 1.4dvh #000,0 0 3dvh rgba(150,20,20,.75)}\n.hdice .hd-res.sum b{color:#efe3c4;text-shadow:0 0 .5dvh #000,0 0 1.4dvh #000,0 0 2dvh rgba(0,0,0,.9)}\n/* 表示タイプ：左に基準・右に結果 */\n.hdice.L-sides .hd-band{left:calc(1.5vw + env(safe-area-inset-left,0px));right:auto;top:20dvh;width:max-content;max-width:30vw;padding:2dvh 2.2vw;white-space:nowrap;border:2px solid #a8864a;border-radius:3px}\n.hdice.L-sides .hd-band.in,.hdice.L-tate .hd-band.in{animation:hd-fadeIn .5s ease-out}\n@keyframes hd-fadeIn{from{opacity:0}to{opacity:1}}\n.hdice.L-sides .hd-band .t{font-size:3.4dvh;letter-spacing:.2em}\n.hdice.L-sides .hd-scale{display:none!important}\n.hdice.L-sides .hd-res{left:auto;right:calc(1.5vw + env(safe-area-inset-right,0px));width:25vw;top:24dvh}\n.hdice .hd-band .big{display:block;font-size:10dvh;line-height:1.1;color:#efe3c4;font-variant-numeric:tabular-nums;margin-top:.6dvh}\n.hdice .hd-band .note{display:block;font-size:2.1dvh;color:#9a8c72;margin-top:1dvh;line-height:1.5}\n/* 表示タイプ：真ん中に浮かぶ */\n.hdice.L-center .hd-band{left:26vw;right:26vw;padding:.6dvh 2vw}\n.hdice.L-center .hd-band .t{font-size:3dvh}\n.hdice.L-center .hd-band .c{font-size:2.2dvh}\n.hdice.L-center .hd-scale{width:80%}\n.hdice.L-center .hd-res{left:0;right:0;width:auto;top:20dvh;padding:6dvh 0}\n.hdice.L-center .hd-res.on{background:radial-gradient(ellipse 30vw 32dvh at center,rgba(0,0,0,.8),rgba(0,0,0,0))}\n.hdice.L-center .hd-res b{font-size:20dvh}\n/* 表示タイプ：縦書きの札 */\n.hdice.L-tate .hd-band{left:auto;right:calc(2vw + env(safe-area-inset-right,0px));top:3dvh;height:76dvh;padding:2.6dvh 1.2vw;writing-mode:vertical-rl;text-align:start;color:#3a0c08;\nbackground:linear-gradient(90deg,#bba878,#dccda4 30%,#d2c194 70%,#b29e6e);border:none;border-top:4px double #5a1a10;border-bottom:4px double #5a1a10;box-shadow:0 1dvh 3dvh rgba(0,0,0,.85),inset 0 0 3dvh rgba(80,40,10,.5)}\n.hdice.L-tate .hd-band .t{font-size:4.8dvh;letter-spacing:.4em;color:#5a0e08;font-weight:700}\n.hdice.L-tate .hd-band .c{font-size:2.9dvh;color:#3a1c10;margin:0 .8vw 0 0;letter-spacing:.25em}\n.hdice.L-tate .hd-band .note{color:#5a3a20;font-size:2.3dvh;margin:0 .8vw 0 0}\n.hdice.L-tate .hd-scale{display:none!important}\n.hdice .tcu{text-combine-upright:all;-webkit-text-combine:horizontal}\n.hdice.L-tate .hd-res{left:auto;right:calc(12.5vw + env(safe-area-inset-right,0px));width:13vw;top:14dvh}\n.hdice.L-tate .hd-res b{font-size:12dvh}\n.hdice.L-tate .hd-res span{writing-mode:vertical-rl;margin:1.6dvh auto 0;letter-spacing:.35em;font-size:5.5dvh}\n.hdice .hd-flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(120,0,0,.0),rgba(120,0,0,.65))}\n.hdice .hd-flash.on{animation:hd-flash .9s ease-out}\n@keyframes hd-flash{0%{opacity:1}100%{opacity:0}}\n.hdice .hd-hint{position:absolute;left:calc(2vw + env(safe-area-inset-left,0px));bottom:7dvh;width:26vw;text-align:center;font-size:2.8dvh;color:#cdbb90;letter-spacing:.15em;pointer-events:none;animation:hd-hint 1.4s ease-in-out infinite}\n@keyframes hd-hint{50%{opacity:.35}}.hdice .hd-cut{position:absolute;left:0;right:0;top:50%;z-index:6;pointer-events:none;opacity:0;transform:translate(0,-50%)}.hdice .hd-cut img{display:block;width:100%;height:auto}.hdice .hd-cut.in{animation:hd-cutIn var(--cin) ease-out forwards}.hdice .hd-cut.out{animation:hd-cutOut var(--cout) ease-in forwards}@keyframes hd-cutIn{from{opacity:0;transform:translate(-30%,-50%)}to{opacity:var(--ca);transform:translate(0,-50%)}}@keyframes hd-cutOut{from{opacity:var(--ca);transform:translate(0,-50%)}to{opacity:0;transform:translate(30%,-50%)}}.hdice>.hd-cv,.hdice>.hd-band,.hdice>.hd-res,.hdice>.hd-hint{transition:opacity var(--cout) ease}.hdice.hd-intro>.hd-cv,.hdice.hd-intro>.hd-band,.hdice.hd-intro>.hd-res,.hdice.hd-intro>.hd-hint{opacity:0!important;transition:none}\n.hdice .hd-band.txt{white-space:normal!important;max-width:34vw}\n.hdice.L-sides .hd-band.txt{max-width:34vw}\n.hdice.L-sides .hd-band.txt .t{font-size:3dvh;text-wrap:balance}\n.hdice .hd-band.txt .t{letter-spacing:.12em;line-height:1.5}\n.hdice .hd-luck{position:absolute;right:calc(1.5vw + env(safe-area-inset-right,0px));bottom:7dvh;z-index:7;display:none;text-align:center}\n.hdice .hd-luck.on{display:block;animation:hd-fadeIn .6s ease-out}\n.hdice .hd-luck button,.hdice .hd-conf button{font-family:inherit;font-size:3.2dvh;letter-spacing:.25em;padding:1.6dvh 2.4vw;color:#e6c877;background:rgba(24,8,6,.85);border:1px solid #8c1414;border-radius:3px;box-shadow:0 0 2dvh rgba(140,20,20,.6)}\n.hdice .hd-luck button:active,.hdice .hd-conf button:active{background:rgba(70,14,10,.9)}\n.hdice .hd-luck small{display:block;font-size:2.2dvh;color:#cdbb90;margin-top:.8dvh;letter-spacing:.1em}\n.hdice .hd-conf{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}\n.hdice .hd-conf.on{display:flex}\n.hdice .hd-conf .box{background:#150e09;border:2px solid #a8864a;padding:3.2dvh 4vw;text-align:center;border-radius:3px}\n.hdice .hd-conf p{font-size:3.4dvh;line-height:1.8;color:#e8d9b0}\n.hdice .hd-conf .row{display:flex;gap:3vw;justify-content:center;margin-top:2.6dvh}\n.hdice .hd-conf .no{color:#cdbb90;border-color:#4a3f33}\n.hdice .hd-flash.gold{background:radial-gradient(ellipse at center,rgba(230,200,110,0),rgba(230,200,110,.75))}\n.hdice .hd-res.fx b{animation:hd-luckShake .12s linear infinite}\n@keyframes hd-luckShake{25%{transform:translate(-.4dvh,.2dvh)}75%{transform:translate(.4dvh,-.2dvh)}}";
+  var CSS=".hdice{position:absolute;inset:0;overflow:hidden;--gold:#c7b07c;color:#e8e2da;font-family:'Shippori Mincho','Noto Serif JP','Hiragino Mincho ProN',serif;touch-action:none;user-select:none;-webkit-user-select:none}\n.hdice *,.hdice *::before,.hdice *::after{box-sizing:border-box;margin:0;padding:0}\n.hdice .hd-cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none}\n/* カットイン（シックでレトロ） */\n.hdice .hd-band{position:absolute;left:0;right:0;top:2dvh;padding:.9dvh 6vw .9dvh;text-align:center;color:#e8d9b0;pointer-events:none;\nbackground:linear-gradient(180deg,#1b130b,#2a1c0e 50%,#1b130b);border-top:2px solid #a8864a;border-bottom:2px solid #a8864a;\nbox-shadow:0 0 0 1px #3a2a14,0 1dvh 3dvh rgba(0,0,0,.8)}\n.hdice .hd-band.in{animation:hd-bandIn .4s ease-out}\n@keyframes hd-bandIn{from{transform:translateX(-100%)}to{transform:none}}\n.hdice .hd-band .t{font-size:3.6dvh;letter-spacing:.3em;color:var(--gold)}\n.hdice .hd-band .c{font-size:2.4dvh;margin-top:.2dvh;color:#cdbb90}\n.hdice .hd-scale{position:relative;height:1dvh;margin:.8dvh auto 0;width:46vw;background:#3a1010;border:1px solid #a8864a}\n.hdice .hd-fill{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,#8a6a2a,#d4b060)}\n.hdice .hd-mark{position:absolute;top:-.8dvh;bottom:-.8dvh;width:3px;margin-left:-1px;background:#fff;opacity:0;box-shadow:0 0 6px #fff;transition:left .3s}\n/* 結果は左側に出す（真ん中はトレイ） */\n.hdice .hd-res{position:absolute;left:calc(1vw + env(safe-area-inset-left,0px));width:27vw;top:30dvh;text-align:center;opacity:0;pointer-events:none}\n.hdice .hd-res.on{opacity:1;animation:hd-resIn .4s ease-out}\n@keyframes hd-resIn{from{transform:scale(1.3);opacity:0}to{transform:none;opacity:1}}\n.hdice .hd-res b{display:block;font-size:14dvh;line-height:1;font-weight:600;font-variant-numeric:tabular-nums}\n.hdice .hd-res span{display:block;font-size:5dvh;letter-spacing:.4em;margin-top:.6dvh}\n.hdice .hd-res small{display:block;font-size:2.6dvh;margin-top:.6dvh;color:#cdbb90;letter-spacing:.05em;line-height:1.4}\n.hdice .hd-res.ok b,.hdice .hd-res.ok span{color:#e6c877;text-shadow:0 0 .5dvh #000,0 0 1.4dvh #000,0 0 3dvh rgba(230,200,110,.6)}\n.hdice .hd-res.ng b,.hdice .hd-res.ng span{color:#d84444;text-shadow:0 0 .5dvh #000,0 0 1.4dvh #000,0 0 3dvh rgba(150,20,20,.75)}\n.hdice .hd-res.sum b{color:#efe3c4;text-shadow:0 0 .5dvh #000,0 0 1.4dvh #000,0 0 2dvh rgba(0,0,0,.9)}\n/* 表示タイプ：左に基準・右に結果 */\n.hdice.L-sides .hd-band{left:calc(1.5vw + env(safe-area-inset-left,0px));right:auto;top:20dvh;width:max-content;max-width:30vw;padding:2dvh 2.2vw;white-space:nowrap;border:2px solid #a8864a;border-radius:3px}\n.hdice.L-sides .hd-band.in,.hdice.L-tate .hd-band.in{animation:hd-fadeIn .5s ease-out}\n@keyframes hd-fadeIn{from{opacity:0}to{opacity:1}}\n.hdice.L-sides .hd-band .t{font-size:3.4dvh;letter-spacing:.2em}\n.hdice.L-sides .hd-scale{display:none!important}\n.hdice.L-sides .hd-res{left:auto;right:calc(1.5vw + env(safe-area-inset-right,0px));width:25vw;top:24dvh}\n.hdice .hd-band .big{display:block;font-size:10dvh;line-height:1.1;color:#efe3c4;font-variant-numeric:tabular-nums;margin-top:.6dvh}\n.hdice .hd-band .note{display:block;font-size:2.1dvh;color:#9a8c72;margin-top:1dvh;line-height:1.5}\n/* 表示タイプ：真ん中に浮かぶ */\n.hdice.L-center .hd-band{left:26vw;right:26vw;padding:.6dvh 2vw}\n.hdice.L-center .hd-band .t{font-size:3dvh}\n.hdice.L-center .hd-band .c{font-size:2.2dvh}\n.hdice.L-center .hd-scale{width:80%}\n.hdice.L-center .hd-res{left:0;right:0;width:auto;top:20dvh;padding:6dvh 0}\n.hdice.L-center .hd-res.on{background:radial-gradient(ellipse 30vw 32dvh at center,rgba(0,0,0,.8),rgba(0,0,0,0))}\n.hdice.L-center .hd-res b{font-size:20dvh}\n/* 表示タイプ：縦書きの札 */\n.hdice.L-tate .hd-band{left:auto;right:calc(2vw + env(safe-area-inset-right,0px));top:3dvh;height:76dvh;padding:2.6dvh 1.2vw;writing-mode:vertical-rl;text-align:start;color:#3a0c08;\nbackground:linear-gradient(90deg,#bba878,#dccda4 30%,#d2c194 70%,#b29e6e);border:none;border-top:4px double #5a1a10;border-bottom:4px double #5a1a10;box-shadow:0 1dvh 3dvh rgba(0,0,0,.85),inset 0 0 3dvh rgba(80,40,10,.5)}\n.hdice.L-tate .hd-band .t{font-size:4.8dvh;letter-spacing:.4em;color:#5a0e08;font-weight:700}\n.hdice.L-tate .hd-band .c{font-size:2.9dvh;color:#3a1c10;margin:0 .8vw 0 0;letter-spacing:.25em}\n.hdice.L-tate .hd-band .note{color:#5a3a20;font-size:2.3dvh;margin:0 .8vw 0 0}\n.hdice.L-tate .hd-scale{display:none!important}\n.hdice .tcu{text-combine-upright:all;-webkit-text-combine:horizontal}\n.hdice.L-tate .hd-res{left:auto;right:calc(12.5vw + env(safe-area-inset-right,0px));width:13vw;top:14dvh}\n.hdice.L-tate .hd-res b{font-size:12dvh}\n.hdice.L-tate .hd-res span{writing-mode:vertical-rl;margin:1.6dvh auto 0;letter-spacing:.35em;font-size:5.5dvh}\n.hdice .hd-flash{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(120,0,0,.0),rgba(120,0,0,.65))}\n.hdice .hd-flash.on{animation:hd-flash .9s ease-out}\n@keyframes hd-flash{0%{opacity:1}100%{opacity:0}}\n.hdice .hd-hint{position:absolute;left:calc(2vw + env(safe-area-inset-left,0px));bottom:7dvh;width:26vw;text-align:center;font-size:2.8dvh;color:#cdbb90;letter-spacing:.15em;pointer-events:none;animation:hd-hint 1.4s ease-in-out infinite}\n@keyframes hd-hint{50%{opacity:.35}}.hdice .hd-cut{position:absolute;left:0;right:0;top:50%;z-index:6;pointer-events:none;opacity:0;transform:translate(0,-50%)}.hdice .hd-cut img{display:block;width:100%;height:auto}.hdice .hd-cut.in{animation:hd-cutIn var(--cin) ease-out forwards}.hdice .hd-cut.out{animation:hd-cutOut var(--cout) ease-in forwards}@keyframes hd-cutIn{from{opacity:0;transform:translate(-30%,-50%)}to{opacity:var(--ca);transform:translate(0,-50%)}}@keyframes hd-cutOut{from{opacity:var(--ca);transform:translate(0,-50%)}to{opacity:0;transform:translate(30%,-50%)}}.hdice>.hd-cv,.hdice>.hd-band,.hdice>.hd-res,.hdice>.hd-hint{transition:opacity var(--cout) ease}.hdice.hd-intro>.hd-cv,.hdice.hd-intro>.hd-band,.hdice.hd-intro>.hd-res,.hdice.hd-intro>.hd-hint{opacity:0!important;transition:none}\n.hdice .hd-band.txt{white-space:normal!important;max-width:34vw}\n.hdice.L-sides .hd-band.txt{max-width:34vw}\n.hdice.L-sides .hd-band.txt .t{font-size:3dvh;text-wrap:balance}\n.hdice .hd-band.txt .t{letter-spacing:.12em;line-height:1.5}\n.hdice .hd-luck{position:absolute;right:calc(1.5vw + env(safe-area-inset-right,0px));bottom:7dvh;z-index:7;display:none;text-align:center}\n.hdice .hd-luck.on{display:block;animation:hd-fadeIn .6s ease-out}\n.hdice .hd-luck button,.hdice .hd-conf button{font-family:inherit;font-size:3.2dvh;letter-spacing:.25em;padding:1.6dvh 2.4vw;color:#e6c877;background:rgba(24,8,6,.85);border:1px solid #8c1414;border-radius:3px;box-shadow:0 0 2dvh rgba(140,20,20,.6)}\n.hdice .hd-luck button:active,.hdice .hd-conf button:active{background:rgba(70,14,10,.9)}\n.hdice .hd-luck small{display:block;font-size:2.2dvh;color:#cdbb90;margin-top:.8dvh;letter-spacing:.1em}\n.hdice .hd-conf{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6)}\n.hdice .hd-conf.on{display:flex}\n.hdice .hd-conf .box{background:#150e09;border:2px solid #a8864a;padding:3.2dvh 4vw;text-align:center;border-radius:3px}\n.hdice .hd-conf p{font-size:3.4dvh;line-height:1.8;color:#e8d9b0}\n.hdice .hd-conf .row{display:flex;gap:3vw;justify-content:center;margin-top:2.6dvh}\n.hdice .hd-conf .no{color:#cdbb90;border-color:#4a3f33}\n.hdice .hd-flash.gold{background:radial-gradient(ellipse at center,rgba(230,200,110,0),rgba(230,200,110,.75))}\n.hdice .hd-list{position:absolute;right:calc(1.5vw + env(safe-area-inset-right,0px));top:12dvh;width:28vw;max-height:80dvh;overflow:hidden;pointer-events:none;opacity:0;transition:opacity .4s ease}\n.hdice .hd-list.on{opacity:1}\n.hdice .hd-list .ln{display:flex;align-items:center;gap:1vw;padding:.8dvh 1vw;margin:.6dvh 0;background:rgba(10,6,4,.72);border:1px solid rgba(168,134,74,.5);border-radius:3px;opacity:0;transform:translateX(2vw);transition:opacity .35s ease,transform .35s ease}\n.hdice .hd-list .ln.in{opacity:1;transform:none}\n.hdice .hd-list .dot{width:2.6dvh;height:2.6dvh;border-radius:50%;flex:none;box-shadow:0 0 .8dvh rgba(0,0,0,.8),inset 0 0 .6dvh rgba(0,0,0,.5)}\n.hdice .hd-list .no{font-size:2.4dvh;color:#cdbb90;flex:none}\n.hdice .hd-list .v{font-size:4.4dvh;font-weight:600;font-variant-numeric:tabular-nums;flex:1;text-align:right}\n.hdice .hd-list .o{font-size:2.8dvh;letter-spacing:.15em;width:7vw;text-align:right;flex:none}\n.hdice .hd-list .ok .v,.hdice .hd-list .ok .o{color:#e6c877}\n.hdice .hd-list .ng .v,.hdice .hd-list .ng .o{color:#d84444}\n.hdice .hd-list .x{font-size:2.2dvh;color:#9a8c72;margin-left:.4vw}\n.hdice .hd-list .crit{border-color:#e6c877;animation:hd-critGlow 1.6s ease-in-out .4s infinite}\n.hdice .hd-list .crit .v,.hdice .hd-list .crit .o{color:#fff2b8;text-shadow:0 0 1dvh #e6c877,0 0 2.4dvh rgba(255,200,80,.8)}\n@keyframes hd-critGlow{0%,100%{box-shadow:0 0 .6dvh rgba(230,200,110,.3)}50%{box-shadow:0 0 2.6dvh rgba(255,210,100,.9),inset 0 0 1.4dvh rgba(255,210,100,.35)}}\n.hdice .hd-list .sum{display:flex;justify-content:space-between;align-items:baseline;padding:1dvh 1vw 0;margin-top:1dvh;border-top:1px solid #a8864a;color:#efe3c4;opacity:0;transition:opacity .4s ease}\n.hdice .hd-list .sum.in{opacity:1}\n.hdice .hd-list .sum span{font-size:2.8dvh;letter-spacing:.3em}.hdice .hd-list .sum b{font-size:6dvh;font-weight:600;text-shadow:0 0 1.4dvh #000}\n.hdice .hd-res.fx b{animation:hd-luckShake .12s linear infinite}\n@keyframes hd-luckShake{25%{transform:translate(-.4dvh,.2dvh)}75%{transform:translate(.4dvh,-.2dvh)}}";
   function injectCss(){ if(document.getElementById('hdice-css')) return; var st=document.createElement('style'); st.id='hdice-css'; st.textContent=CSS; document.head.appendChild(st); }
 
   var KANJI=['','一','二','三','四','五','六','七','八','九'];
@@ -57,7 +61,7 @@
     var host=document.createElement('div'); host.className='hdice L-sides';
     host.innerHTML='<canvas class="hd-cv"></canvas><div class="hd-flash"></div>'+
       '<div class="hd-band"><div class="t hd-bandT"></div><div class="c hd-bandC"></div><div class="hd-scale"><i class="hd-fill"></i><i class="hd-mark"></i></div></div>'+
-      '<div class="hd-res"><b></b><span></span><small></small></div><div class="hd-hint">ダイスをつかんで<br>投げる ➚</div>'+
+      '<div class="hd-res"><b></b><span></span><small></small></div><div class="hd-list"></div><div class="hd-hint">ダイスをつかんで<br>投げる ➚</div>'+
       '<div class="hd-cut"><img alt="Dice Roll" src="'+BASE+'cutin-diceroll.webp"></div>'+
       '<div class="hd-luck"><button type="button" class="hd-luckBtn">命運を削る</button><small></small></div>'+
       '<div class="hd-conf"><div class="box"><p></p><div class="row"><button type="button" class="no">やめる</button><button type="button" class="yes">削る</button></div></div></div>';
@@ -70,7 +74,7 @@
     if(SK){ try{ var sv=JSON.parse(localStorage.getItem(SK)||'{}'); Object.keys(DEF).forEach(function(k){ if(sv[k]!==undefined && typeof sv[k]===typeof DEF[k]) CFG[k]=sv[k]; }); }catch(_){ } }
     function saveCfg(){ if(!SK) return; try{ localStorage.setItem(SK,JSON.stringify(CFG)); }catch(_){ } }
     var locked=false, running=false, raf=0, pending=null;
-    var bandTitle=null, bandNote=null, noTotal=false, dieHues=null; // roll({title,note,noTotal}) で変えられる式の見せ方
+    var bandTitle=null, bandNote=null, noTotal=false, dieHues=null, multi=null, dmg=null, listTimers=[]; // multi＝連続の判定、dmg＝成功した分のダメージ // roll({title,note,noTotal}) で変えられる式の見せ方
     // ===== 幸運で補う「命運を削る」：失敗の結果に出るボタン→確認→数字が成功へ変わる =====
     var luckNow=0, luckSpent=0, luckBusy=false, luckOffer=null, luckTimer=0;
     function hideLuck(){ $('luck').classList.remove('on'); $('conf').classList.remove('on'); luckOffer=null; }
@@ -622,14 +626,28 @@
         else if(/^\d+$/.test(t)) m+=parseInt(t,10); else return null; }
       return list.length?{list:list,mod:m}:null;
     }
-    function isCheck(){ return formula==='1D100'; }
+    function isCheck(){ return !multi && !dmg && formula==='1D100'; }
+    var MAX_SHOWN=8, MAX_MULTI=12; // トレイに出すダイスの数（それ以上は画面外で振る）
+    function hueCss(h){ return h==null?'#d8c8a0':'hsl('+Math.round(38+h)+',62%,58%)'; } // 一覧の丸の色（ダイスの色合いに近い色）
+    function hideList(){ listTimers.forEach(clearTimeout); listTimers=[]; var l=$('list'); l.classList.remove('on'); l.innerHTML=''; }
     function homePos(i,n){ var cols=Math.min(4,n), rows=Math.ceil(n/cols), s=Math.min(3.0,TRAY.R*.42), r=Math.floor(i/cols), c=i%cols, inRow=Math.min(cols,n-r*cols);
       return clampIn(v3((c-(inRow-1)/2)*s,0,TRAY.R*.15+(r-(rows-1)/2)*s),1.8); }
     function placeHome(){ dice.forEach(function(d,i){ var hp=homePos(i,dice.length); d.p=v3(hp.x,d.r,hp.z); restOnRandomFace(d); sleep(d); d.glow=null; }); }
     function setupDice(){
       var pr=parse(formula); if(!pr){ formula='1D100'; pr=parse(formula); }
-      mod=pr.mod; dice=[]; virtualRolls=[]; settling=[]; clearTimeout(resTimer);
+      mod=pr.mod; dice=[]; virtualRolls=[]; settling=[]; clearTimeout(resTimer); hideList();
       var shown=0;
+      if(multi){ // 判定ごとに十の位と一の位を1組ずつ
+        multi.forEach(function(c,i){ c.virtual=shown+2>MAX_MULTI; if(c.virtual) return;
+          var t=makeDie(10,{label:function(v){ return v===0?'00':String(v*10); }}); t.role='tens'; t.check=i; dice.push(t);
+          var o=makeDie(10,{}); o.role='ones'; o.check=i; dice.push(o); shown+=2; });
+        pr={list:[]};
+      } else if(dmg){ // 当たりごとにダメージの式のダイスを出す
+        var dp=parse(dmg.formula)||parse('1D3'); dmg.mod=dp.mod;
+        dmg.hits.forEach(function(h,i){ h.virt=[];
+          dp.list.forEach(function(s){ if(shown<MAX_MULTI && s!==100){ var d=makeDie(s===3?6:s,{}); d.role=s===3?'d3':'n'; d.hit=i; dice.push(d); shown++; } else h.virt.push(s); }); });
+        pr={list:[]};
+      }
       pr.list.forEach(function(s){
         if(s===100){
           if(shown+2<=8){ var t=makeDie(10,{metal:'#a9864d',enamel:'#5e1016',label:function(v){ return v===0?'00':String(v*10); }}); t.role='tens'; dice.push(t);
@@ -649,6 +667,13 @@
     function full(s){ return String(s).replace(/[0-9A-Z+]/g,function(c){ return String.fromCharCode(c.charCodeAt(0)+0xFEE0); }); }
     function bandText(){
       var L=CFG.layout, t=target, ex=virtualRolls.length?'（画面外に '+virtualRolls.length+' 個）':'';
+      if(multi||dmg){
+        $('scale').style.display='none'; var n=multi?multi.length:dmg.hits.length;
+        $('bandT').textContent=skill+'　×'+n;
+        if(multi) $('bandC').innerHTML='技能の判定<span class="big">'+multi[0].target+'</span>以下で成功<span class="note">'+n+'回分を一度に投げる<br>'+critText(false)+' 大成功（ダメージ2倍）</span>';
+        else $('bandC').innerHTML='ダメージ<span class="big">'+dmg.formula+'</span><span class="note">当たった '+n+' 回分を一度に投げる<br>大成功の分は2倍</span>';
+        return;
+      }
       if(isCheck()){
         $('scale').style.display='block'; $('fill').style.width=t+'%';
         if(L==='sides'){ $('bandT').textContent=skill; $('bandC').innerHTML='技能の判定<span class="big">'+t+'</span>以下で成功<span class="note">'+critText(false)+' 大成功<br>'+fumText(false)+' 大失敗</span>'; }
@@ -666,6 +691,8 @@
     function showResult(){
       resultShown=true;
       var res=$('res'), big=res.querySelector('b'), txt=res.querySelector('span'), sm=res.querySelector('small');
+      if(multi){ showMulti(); return; }
+      if(dmg){ showDmg(); return; }
       if(isCheck()){
         var t=dice.filter(function(d){ return d.role==='tens'; })[0], o=dice.filter(function(d){ return d.role==='ones'; })[0];
         var v=readValue(t)*10+readValue(o); if(v===0) v=100;
@@ -690,6 +717,49 @@
       }
     }
 
+    // 一覧を1行ずつフェードで出す
+    function listLine(i,hue,label,val,out,cls,extra){
+      var ln=document.createElement('div'); ln.className='ln '+cls;
+      ln.innerHTML='<i class="dot" style="background:'+hueCss(hue)+'"></i><span class="no">'+label+'</span><b class="v">'+val+'</b>'+(extra?'<span class="x">'+extra+'</span>':'')+'<span class="o">'+out+'</span>';
+      $('list').appendChild(ln); listTimers.push(setTimeout(function(){ ln.classList.add('in'); },120+i*140));
+      return ln;
+    }
+    function showMulti(){
+      var l=$('list'); l.innerHTML=''; l.classList.add('on'); var results=[], anyOk=false, anyCrit=false, anyFum=false;
+      multi.forEach(function(c,i){
+        var v;
+        if(c.virtual) v=1+Math.floor(Math.random()*100);
+        else { var t=dice.filter(function(d){ return d.check===i&&d.role==='tens'; })[0], o=dice.filter(function(d){ return d.check===i&&d.role==='ones'; })[0];
+          v=readValue(t)*10+readValue(o); if(v===0) v=100;
+          var col=v<=c.target?'#e6c877':'#c03d3d'; t.glow={f:upFace(t).f,color:col}; o.glow={f:upFace(o).f,color:col}; }
+        var ok=v<=c.target, crit=ok&&v<=critMax, fum=!ok&&v>=fumbleMin;
+        anyOk=anyOk||ok; anyCrit=anyCrit||crit; anyFum=anyFum||fum;
+        results.push({total:v,target:c.target,hue:c.hue,outcome:crit?'critical':ok?'success':fum?'fumble':'fail',success:ok});
+        listLine(i,c.hue,(i+1)+'回目',v,ok?(crit?'大成功':'成功'):(fum?'大失敗':'失敗'),(ok?'ok':'ng')+(crit?' crit':''),c.virtual?'外':'');
+      });
+      var n=results.filter(function(r){ return r.success; }).length;
+      var sm2=document.createElement('div'); sm2.className='sum'; sm2.innerHTML='<span>成功</span><b>'+n+' / '+results.length+'</b>'; l.appendChild(sm2);
+      listTimers.push(setTimeout(function(){ sm2.classList.add('in'); },200+results.length*140));
+      if(anyOk) sndOk(anyCrit); else { sndNg(anyFum); var fl=$('flash'); fl.classList.remove('on'); void fl.offsetWidth; fl.classList.add('on'); }
+      report({check:true,multi:true,skill:skill,results:results,successes:n});
+    }
+    function showDmg(){
+      var l=$('list'); l.innerHTML=''; l.classList.add('on'); var hits=[], total=0;
+      dmg.hits.forEach(function(h,i){
+        var raw=0;
+        dice.forEach(function(d){ if(d.hit!==i) return; var v=readValue(d); if(d.role==='d3') v=Math.ceil(v/2); raw+=v; d.glow={f:upFace(d).f,color:h.crit?'#fff2b8':'#d4a040'}; });
+        h.virt.forEach(function(s){ raw+=1+Math.floor(Math.random()*s); });
+        raw+=dmg.mod||0; raw=Math.max(0,raw);
+        var tot=h.crit?raw*2:raw; total+=tot;
+        hits.push({total:tot,raw:raw,crit:!!h.crit,hue:h.hue});
+        listLine(i,h.hue,h.label||((i+1)+'発目'),tot,h.crit?'大成功':'',h.crit?'ok crit':'ok',h.crit?raw+'×2':'');
+      });
+      var sm2=document.createElement('div'); sm2.className='sum'; sm2.innerHTML='<span>合計</span><b>'+total+'</b>'; l.appendChild(sm2);
+      listTimers.push(setTimeout(function(){ sm2.classList.add('in'); },200+hits.length*140));
+      sndSum();
+      report({check:false,multi:true,skill:skill,formula:dmg.formula,hits:hits,total:total});
+    }
+
     // ===== 指でつかんで投げる =====
     var trail=[];
     function pointerAt(e){ return atHeight(e.clientX,e.clientY,TRAY.h+1.6); }
@@ -701,7 +771,7 @@
     if(locked||settling.length||state==='roll'||state==='settle'||(state==='done'&&!resultShown)) return;
       clearTimeout(resTimer);
       state='hold'; hold={id:e.pointerId}; trail=[{p:pointerAt(e),t:performance.now()}];
-      $('res').className='hd-res'; $('mark').style.opacity=0; $('hint').style.display='none'; resultShown=false; hideLuck();
+      $('res').className='hd-res'; $('mark').style.opacity=0; $('hint').style.display='none'; resultShown=false; hideLuck(); hideList();
       dice.forEach(function(d){ sleep(d); d.glow=null; });
       if(camAnim||!isStart()) moveCam(startView(),.45);
       try{ cv.setPointerCapture(e.pointerId); }catch(_){ }
@@ -789,11 +859,14 @@
       if(o.skill) skill=String(o.skill);
       if(o.critMax!=null) critMax=o.critMax;
       if(o.fumbleMin!=null) fumbleMin=o.fumbleMin;
+      multi=o.checks&&o.checks.length?o.checks.map(function(c){ return {target:Math.max(1,Math.min(100,Math.round(c.target!=null?c.target:target))),hue:c.hue}; }):null;
+      dmg=!multi&&o.damage&&o.damage.hits&&o.damage.hits.length?{formula:String(o.damage.formula||'1D3').toUpperCase().replace(/\s/g,''),hits:o.damage.hits.map(function(h){ return {hue:h.hue,crit:!!h.crit,label:h.label}; })}:null;
+      if(multi||dmg) formula='1D100';
       dieHues=o.dieHues||null; bandTitle=o.title||null; bandNote=o.note||null; noTotal=!!o.noTotal; $('band').classList.toggle('txt',!!bandTitle);
       $('cv').style.filter=o.hue?'hue-rotate('+o.hue+'deg)':'';
       luckNow=o.luck!=null?Math.max(0,Math.floor(o.luck)):0; luckSpent=0; luckBusy=false; clearInterval(luckTimer); hideLuck();
       locked=false; resize(); setupDice();
-      dice.forEach(function(d,i){ d.hue=dieHues?dieHues[i%dieHues.length]:null; });
+      dice.forEach(function(d,i){ d.hue=multi?multi[d.check].hue:dmg?dmg.hits[d.hit].hue:dieHues?dieHues[i%dieHues.length]:null; });
     }
     function start(){ if(running) return; running=true; lastT=0; raf=requestAnimationFrame(frame); }
     function stop(){ running=false; if(raf) cancelAnimationFrame(raf); raf=0; if(AC&&ROLLG) ROLLG.gain.setTargetAtTime(0,AC.currentTime,.02); }
