@@ -10,7 +10,7 @@
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden;
     font-family:'Shippori Mincho','Noto Serif JP','Yu Mincho',serif; touch-action:manipulation; user-select:none; }
   #app { position:fixed; inset:0; display:flex; }
-  #stage { position:relative; flex:1; overflow:hidden; --win:27%; --pw:21%; }
+  #stage { position:relative; flex:1; overflow:hidden; --win:0%; --pw:21%; }   /* 下のメッセージ窓はやめて、上の字幕（部品 FloatText）にした */
   #field { position:absolute; left:0; right:var(--pw); top:0; bottom:var(--win); perspective:900px; perspective-origin:50% 25%; }
   #bgimg { position:absolute; inset:0; background-size:cover; background-position:center; filter:brightness(.55) saturate(.8); }
   #bgshade { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 55%, rgba(0,0,0,0) 30%, rgba(0,0,0,.65) 100%); pointer-events:none; }
@@ -116,6 +116,13 @@
   #win { position:absolute; left:2%; right:2%; bottom:2.5%; height:calc(var(--win) - 4%); z-index:5; background:rgba(4,6,30,.92);
     border:3px solid #eee; border-radius:8px; box-shadow:0 0 0 2px #000, inset 0 0 0 2px #000; padding:2% 3%; }
   #msg { font-size:clamp(14px,4.4vmin,22px); line-height:1.6; letter-spacing:.06em; color:#fff; white-space:pre-wrap; }
+  #win { display:none !important; }
+  #diceBox { position:absolute; inset:0; z-index:60; display:none; }
+  #turnBar { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); z-index:20; display:none; gap:8px; }
+  #turnBar.on { display:flex; }
+  #turnBar button { font:inherit; font-size:13px; padding:7px 14px; color:var(--gold,#c7b07c); background:rgba(10,8,6,.85); border:1px solid #6b5a3a; border-radius:3px; }
+  .pc.now { box-shadow:0 0 0 2px #e6c877, 0 0 12px rgba(230,200,110,.6); }
+  .pc.dead { opacity:.35; }
   #caret { position:absolute; right:14px; bottom:6px; font-size:14px; color:#fff; animation:bl 1s steps(2) infinite; }
   @keyframes bl { 50% { opacity:0; } }
   .sl { display:flex; align-items:center; gap:4px; font-size:clamp(11px,3vmin,14px); }
@@ -226,7 +233,7 @@
 <div id="app">
   <div id="stage">
     <div id="bgimg"></div><div id="bgshade"></div>
-    <div id="ver">戦闘盤 見本 v2.14</div><div id="act3d"></div>
+    <div id="ver">戦闘盤 見本 v2.15</div><div id="act3d"></div>
     <button id="bMenu">☰ 設定</button>
     <button id="bMode"></button>
     <div id="field"><div id="board"><div id="grid"></div></div></div>
@@ -235,6 +242,8 @@
     <div id="win"><div id="msg"></div><span id="caret">▼</span></div>
     <div id="pal"><button id="palEnd">編集<br>終了</button><div id="palList"></div></div>
     <div id="toast"></div><div id="info"></div><div id="lp"></div>
+    <div id="turnBar"><button id="bRing">行動の輪</button><button id="bCancel">やめる</button></div>
+    <div id="diceBox"></div>
   </div>
   <div id="menu">
     <button id="bMenuClose">▲ 閉じる</button>
@@ -287,9 +296,13 @@
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
 <script type="module" src="../assets/model3d/chara3d.js"></script>
 <script src="../assets/board/view-control.js"></script>
+<script src="../assets/ring/action-ring.js"></script>
+<script src="../assets/skilltable/skill-table.js"></script>
+<script src="../assets/dice/dice-engine.js?v=1.8.1"></script>
+<script src="../assets/fx/float-text.js"></script>
 <script>
 (function(){
-  var VER = 'v2.14';
+  var VER = 'v2.15';
   Array.prototype.forEach.call(document.querySelectorAll('.vv'), function(e){ e.textContent = '戦闘盤 見本 ' + VER; });
   var BGS = ['corridor','factory','hospital','mansion','prison','sewage','lab','parking'];
   var TILT = 55, MAXC = 40;   // マスの上限（横・縦）
@@ -611,7 +624,7 @@
   var ACTS = [['slash','斬る'],['chop','振り下ろす'],['fire','撃つ'],['kick','蹴る'],['hit','被弾'],['afraid','怯える'],['fall','転ぶ'],['defeat','倒れる'],['dance','踊る'],['idle','待機']];
   function updateAct3d(){
     var b = $('act3d'), u = selected;
-    if (!u || !C3[u.id] || edit){ b.classList.remove('on'); return; }
+    if (!u || !C3[u.id] || edit || TB){ b.classList.remove('on'); return; }
     if (!b.childNodes.length) ACTS.forEach(function(a){
       var x = document.createElement('button'); x.textContent = a[1];
       x.onclick = function(e){ e.stopPropagation(); var s = selected; if (!s) return; anim3d(s, a[0], { restart:true }); };
@@ -630,6 +643,7 @@
   function cellTap(c, r){
     var u = unitAt(c,r);
     if (edit || noClick || walking || ENC) return;   // 編集中の操作は下の「指の操作」で扱う／スワイプ直後は無視
+    if (TB){ tbTap(c, r, u); return; }   // 手番で戦っている間は、手番の操作だけ
     if (u && u.side==='ally'){ selected = (selected===u) ? null : u; if (explore && selected && S.lead!==u.id){ S.lead = u.id; panX = panY = 0; camera(); } render2(); say(selected ? '味方を選んだ。\nどこへ動く？' : '選びなおした。'); return; }
     if (selected && !u && !blockedAt(c,r) && camExplore()){ walkTo(selected, c, r); return; }
     if (selected && !u && !blockedAt(c,r)){
@@ -650,7 +664,7 @@
     var h = '';
     S.units.forEach(function(u){
       if (!u.name) return;
-      h += '<div class="pc '+u.side+(selected===u?' me':'')+'"><div class="pn">'+u.name+(usize(u)>1?' ['+usize(u)+'×'+usize(u)+']':'')+'</div>'
+      h += '<div class="pc '+u.side+(selected===u?' me':'')+(TB && TB.cur===u?' now':'')+(u.hp<=0?' dead':'')+'"><div class="pn">'+u.name+(usize(u)>1?' ['+usize(u)+'×'+usize(u)+']':'')+'</div>'
         + bar('HP', u.hp, u.mhp, '#c0554a') + (u.mmp ? bar('MP', u.mp, u.mmp, '#4a7ac0') : '')
         + (u.msan ? bar('SAN', u.san, u.msan, '#9a6ac0') : '') + '</div>';
     });
@@ -673,10 +687,9 @@
   $('bEdit').onclick = function(){ setEdit(!edit); };
   $('palEnd').onclick = function(){ setEdit(false); };
   var tm = null;
+  // 文は画面の上に字幕として出して、フェードで消す（部品 FloatText）
   function say(t){
-    clearInterval(tm); var i = 0, m = $('msg'); m.textContent = '';
-    tm = setInterval(function(){ i++; m.textContent = t.slice(0,i); if (i>=t.length) clearInterval(tm); }, 28);
-    if (edit || camExplore()) toast(t);
+    if (window.FloatText) FloatText.caption(stage, t); else toast(t);
   }
   $('sYaw').oninput = function(){ V().yaw = +this.value; save(); render(); };
   $('sOx').oninput = function(){ V().ox = +this.value; save(); render(); };
@@ -913,10 +926,10 @@
     apply({ cols:10, rows:8, bg:3, tilt:55, yaw:0, ox:0, oy:0, scale:100, cells:cells, dur:{},
       ve:{ tilt:50, yaw:0, ox:0, oy:0, scale:100 }, seen:{}, met:{}, lead:'a1',
       units:[
-        {id:'a1', side:'ally', c:2, r:6, name:'探索者A', hp:12, mhp:12, mp:8, mmp:10, san:62, msan:70, light:'torch', dir:270},
-        {id:'a2', side:'ally', c:3, r:6, name:'探索者B', hp:9, mhp:11, mp:5, mmp:6, san:48, msan:55, light:'broken', dir:270},
-        {id:'e1', side:'enemy', c:8, r:1, name:'怨霊', hp:20, mhp:20, mp:0, mmp:0},
-        {id:'e2', side:'enemy', c:9, r:4, name:'這う者', hp:14, mhp:16, mp:3, mmp:3} ] });
+        {id:'a1', side:'ally', c:2, r:6, name:'探索者A', hp:12, mhp:12, mp:8, mmp:10, san:62, msan:70, light:'torch', dir:270, dex:60},
+        {id:'a2', side:'ally', c:3, r:6, name:'探索者B', hp:9, mhp:11, mp:5, mmp:6, san:48, msan:55, light:'broken', dir:270, dex:45},
+        {id:'e1', side:'enemy', c:8, r:1, name:'怨霊', hp:20, mhp:20, mp:0, mmp:0, dex:50},
+        {id:'e2', side:'enemy', c:9, r:4, name:'這う者', hp:14, mhp:16, mp:3, mmp:3, dex:35} ] });
     S.isSample = true;
     explore = true; inBattle = false; edit = false; selected = null; panX = panY = 0;
     $('bExp').textContent = '探索モード：ON'; $('bExp').classList.add('on');
@@ -1027,7 +1040,8 @@
         inBattle = true; panX = panY = 0; ENC = null;
         e.classList.remove('on');
         setTimeout(function(){ e.style.display = 'none'; e.classList.remove('hit'); $('cutin').className = ''; }, 1100);
-        render(); syncSliders(); say(names + ' が現れた！\n戦闘開始。');
+        render(); syncSliders(); say(names + ' が現れた！');
+        setTimeout(startTurns, 1600);
       }, 2500);
     }, 800);
   }
@@ -1353,7 +1367,7 @@
   }
   function updateLP(){
     var box = $('lp');
-    if (!explore || !selected || selected.side!=='ally'){ box.style.display = 'none'; return; }
+    if (!explore || !selected || selected.side!=='ally' || TB){ box.style.display = 'none'; return; }
     box.innerHTML = '';
     function el(tag, txt, cls, fn){ var e = document.createElement(tag); e.textContent = txt; if (cls) e.className = cls; if (fn) e.onclick = fn; box.appendChild(e); return e; }
     el('b', selected.name);
@@ -1370,9 +1384,216 @@
   };
   $('bSeen').onclick = function(){ S.seen = {}; S.met = {}; save(); render(); toast('見た場所を忘れた。'); };
   $('bMode').onclick = function(){
-    inBattle = !inBattle; panX = panY = 0; selected = null; render(); syncSliders();
-    say(inBattle ? '戦闘の画面に切り替えた。' : '探索に戻った。\n画面をスワイプすると、周りを見回せる。');
+    inBattle = !inBattle; panX = panY = 0; selected = null; endTurns(); render(); syncSliders();
+    say(inBattle ? '戦闘開始。' : '探索に戻った。\n画面をスワイプすると、周りを見回せる。');
+    if (inBattle) setTimeout(startTurns, 1200);
   };
+
+  // ===== 手番で戦う（v2.15）：行動順に手番が回る → 味方はズーム＋行動の輪 → 技能は技能表 → ダイス → 頭上にダメージ =====
+  // 行動の輪（ActionRing）・技能表（SkillTable）・ダイス（HorrorDice）・字幕と数字（FloatText）は部品を呼ぶだけ
+  var TB = null, DICE = null;
+  var RULE = { moveCost:1, dropCost:1, enemyStep:3, enemyHit:45, enemyDmg:4 };   // 仮の数値（あとでルールの部品へ）
+  var ACTIONS = [
+    { id:'move',  label:'移動',   icon:'move',  cost:RULE.moveCost },
+    { id:'skill', label:'技能',   icon:'skill', cost:3 },
+    { id:'item',  label:'アイテム', icon:'item' },
+    { id:'drop',  label:'荷下ろし', icon:'drop', cost:RULE.dropCost },
+    { id:'end',   label:'ターン終了', icon:'end' }
+  ];
+  // 仮の技能（本番は探索者シートの技能を渡す）
+  var SKILLS = [
+    { id:'fist',  name:'こぶし',   rate:50, cost:3, cat:'combat', fav:true, icon:'⚔', dmg:'1D3' },
+    { id:'kick',  name:'キック',   rate:25, cost:3, cat:'combat', fav:true, icon:'⚔', dmg:'1D6' },
+    { id:'pistol',name:'拳銃',     rate:40, cost:3, cat:'combat', icon:'⚔', dmg:'1D10' },
+    { id:'dodge', name:'回避',     rate:45, cost:3, cat:'combat', icon:'↯' },
+    { id:'look',  name:'目星',     rate:65, cost:3, cat:'search', fav:true, icon:'👁' },
+    { id:'listen',name:'聞き耳',   rate:55, cost:3, cat:'search', icon:'👂' },
+    { id:'aid',   name:'応急手当', rate:30, cost:3, cat:'other',  fav:true, icon:'✚' },
+    { id:'wither',name:'萎縮',     rate:45, cost:5, cat:'magic',  icon:'✦', dmg:'1D6' },
+    { id:'occult',name:'オカルト', rate:40, cost:3, cat:'other',  icon:'☉' },
+    { id:'ride',  name:'乗馬',     rate:35, cost:3, cat:'other',  icon:'🐎', usable:false }
+  ];
+  var HUES = [0, 150, 215, 280, 95, 330];
+  function dexOf(u){ return u.dex || (u.side==='ally' ? 50 : 40); }
+  function ptsOf(u){ return Math.floor((dexOf(u)+30)/10); }
+  function alive(u){ return u.hp > 0; }
+  function sideAlive(sd){ return S.units.some(function(u){ return u.side===sd && alive(u); }); }
+  // 画面上の位置（stage の中の px）。head＝頭の上、body＝胴のあたり
+  function scrPos(u, part){
+    if (!u.el) return null;
+    var st = stage.getBoundingClientRect(), r = u.el.getBoundingClientRect(), x = r.left - st.left + r.width/2;
+    if (is3d(u)) return { x:x, y:r.top - st.top + r.height*(part==='head' ? .36 : .68) };
+    return { x:x, y:r.top - st.top + r.height*(part==='head' ? .02 : .55) };
+  }
+  function startTurns(){
+    if (TB || !inBattle || !sideAlive('ally') || !sideAlive('enemy')) return;
+    TB = { round:0, order:[], i:0, cur:null, pts:0, mode:'', ring:null, pend:null };
+    nextTurn();
+  }
+  function endTurns(){
+    if (!TB) return;
+    if (TB.ring){ try{ TB.ring.close(); }catch(_){} }
+    TB = null; selected = null; $('turnBar').classList.remove('on'); camSel = camExplore() ? 'exp' : 'bat';
+  }
+  function nextTurn(){
+    if (!TB) return;
+    if (!sideAlive('enemy')){ say('敵をすべて倒した。'); endTurns(); render(); return; }
+    if (!sideAlive('ally')){ say('全員が倒れた……'); endTurns(); render(); return; }
+    if (TB.i >= TB.order.length){   // 新しい巡：素早い順に並べ直す
+      TB.round++; TB.i = 0;
+      TB.order = S.units.filter(alive).slice().sort(function(a,b){ return dexOf(b) - dexOf(a); });
+    }
+    var u = TB.order[TB.i];
+    if (!u || !alive(u) || S.units.indexOf(u)<0){ TB.i++; nextTurn(); return; }
+    TB.cur = u; TB.pts = ptsOf(u); TB.mode = ''; TB.pend = null;
+    selected = u; camSel = 'zoom'; panX = panY = 0; syncSliders(); render();
+    say((TB.round>1 && TB.i===0 ? '第'+TB.round+'巡\n' : '') + u.name + ' の手番');
+    if (u.side==='ally') setTimeout(function(){ openRing(); }, 900);
+    else setTimeout(function(){ enemyTurn(u); }, 1100);
+  }
+  function endTurn(){
+    if (!TB) return;
+    if (TB.ring){ try{ TB.ring.close(); }catch(_){} TB.ring = null; }
+    $('turnBar').classList.remove('on');
+    TB.i++; setTimeout(nextTurn, 400);
+  }
+  function cam(name){ if (camSel===name) return; camSel = name; panX = panY = 0; syncSliders(); render(); }   // zoom＝手番のキャラ中心、bat＝盤の全体
+  function bar2(show, ring){ var b = $('turnBar'); b.classList.toggle('on', !!show); $('bRing').style.display = ring ? '' : 'none'; $('bCancel').style.display = ring ? 'none' : ''; }
+  function openRing(){
+    if (!TB || !TB.cur || TB.ring || TB.cur.side!=='ally') return;
+    var u = TB.cur, p = scrPos(u, 'body'); if (!p){ render(); p = scrPos(u, 'body'); }
+    if (!p) return;
+    TB.mode = 'ring'; bar2(false);
+    TB.ring = ActionRing.open({ parent:stage, x:p.x, y:p.y, items:ACTIONS, points:TB.pts, opt:{ radius:Math.min(110, stage.clientHeight*.26) },
+      pick: function(it){ TB.ring = null; doAction(it); },
+      close: function(){ TB.ring = null; TB.mode = 'idle'; bar2(true, true); say('キャラをタップするか「行動の輪」で、もう一度開く'); } });
+  }
+  function backToRing(msg){ if (!TB) return; TB.mode = ''; TB.pend = null; if (msg) say(msg); cam('zoom'); if (TB.pts<=0){ say(TB.cur.name+' は行動Pを使い切った'); setTimeout(endTurn, 900); return; } setTimeout(openRing, 350); }
+  function doAction(it){
+    var u = TB.cur;
+    if (it.id==='move'){ TB.mode = 'move'; bar2(true, false); cam('bat'); say('どこへ動く？（1マス'+RULE.moveCost+'P・残り'+TB.pts+'P）'); return; }
+    if (it.id==='skill'){
+      TB.mode = 'skill';
+      SkillTable.open({ parent:stage, skills:SKILLS, points:TB.pts,
+        pick: function(sk, n){ if (sk.dmg){ TB.mode = 'target'; TB.pend = { s:sk, n:n }; bar2(true, false); cam('bat'); say(sk.name+'×'+n+'：狙う敵をタップ'); } else useSkill(u, sk, n, null); },
+        close: function(){ backToRing(); } });
+      return;
+    }
+    if (it.id==='item'){ backToRing('アイテムはまだ使えない'); return; }
+    if (it.id==='drop'){ TB.pts -= RULE.dropCost; backToRing(u.name+' は荷物を下ろした'); return; }
+    if (it.id==='end'){ say(u.name+' はターンを終えた'); endTurn(); return; }
+  }
+  function tbTap(c, r, t){
+    var u = TB.cur; if (!u || u.side!=='ally') return;
+    if (TB.mode==='idle'){ if (t===u) openRing(); return; }
+    if (TB.mode==='move'){
+      if (t===u){ bar2(false); backToRing(); return; }
+      if (t || blockedAt(c,r)){ say('そこへは行けない'); return; }
+      var path = findPath(u, c, r);
+      if (!path || !path.length){ say('そこへは行けない'); return; }
+      var cost = path.length*RULE.moveCost;
+      if (cost > TB.pts){ say('行動Pが足りない（'+cost+'P いる・残り'+TB.pts+'P）'); return; }
+      TB.pts -= cost; TB.mode = 'busy'; bar2(false);
+      runPath(u, path, function(){ backToRing(); });
+      return;
+    }
+    if (TB.mode==='target'){
+      if (t===u){ bar2(false); backToRing(); return; }
+      if (!t || t.side!=='enemy' || !alive(t)){ say('狙う敵をタップ'); return; }
+      var pd = TB.pend; bar2(false); useSkill(u, pd.s, pd.n, t);
+    }
+  }
+  $('bRing').onclick = function(e){ e.stopPropagation(); openRing(); };
+  $('bCancel').onclick = function(e){ e.stopPropagation(); if (TB && (TB.mode==='move' || TB.mode==='target')){ bar2(false); backToRing(); } };
+  // 道にそって走る（味方は3Dで走る）
+  function runPath(m, path, done){
+    walking = true;
+    (function step(i){
+      if (i>=path.length){ walking = false; m._mv = null; anim3d(m, 'idle'); face3d(m); save(); render2(); done && done(); return; }
+      var ddc = path[i][0]-m.c, ddr = path[i][1]-m.r;
+      m._mv = [ddc, ddr]; anim3d(m, m.side==='ally' ? 'run' : 'walk');
+      m.dir = Math.round(Math.atan2(ddr,ddc)*180/Math.PI/45)*45; m.c = path[i][0]; m.r = path[i][1];
+      sfxSteps(1); panX = panY = 0; render();
+      setTimeout(function(){ step(i+1); }, 420);
+    })(0);
+  }
+  function faceTo(m, t){ if (!t) return; m._mv = [t.c-m.c, t.r-m.r]; face3d(m); m._mv = null; }
+  // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
+  async function useSkill(u, sk, n, target){
+    TB.mode = 'busy'; TB.pts -= (sk.cost||0)*n;
+    if (target){ faceTo(u, target); anim3d(u, sk.id==='kick' ? 'kick' : sk.id==='pistol' ? 'fire' : sk.id==='wither' ? 'fire' : 'slash'); }
+    if (!DICE && window.HorrorDice) DICE = HorrorDice.create({ root:$('diceBox'), tapToClose:true });
+    if (!DICE){ backToRing(); return; }
+    await wait(target ? 500 : 0);
+    $('diceBox').style.display = 'block';
+    var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:HUES[i%HUES.length] });
+    var r = await DICE.roll({ skill:sk.name, checks:checks });
+    var hits = r.results.filter(function(x){ return x.success; }).map(function(x){ return { hue:x.hue, crit:x.outcome==='critical' }; });
+    var d = null;
+    if (target && sk.dmg && hits.length) d = await DICE.roll({ skill:sk.name, damage:{ formula:sk.dmg, hits:hits } });
+    $('diceBox').style.display = 'none';
+    if (!target){ say(sk.name+'：'+r.successes+'/'+n+' 成功'); backToRing(); return; }
+    if (!d){ say(u.name+' の'+sk.name+'は当たらなかった'); backToRing(); return; }
+    await showHits(target, d.hits);
+    if (!TB) return;
+    if (!alive(target)) await defeat(target);
+    if (!TB) return;
+    if (!sideAlive('enemy')){ nextTurn(); return; }
+    backToRing();
+  }
+  function wait(ms){ return new Promise(function(ok){ setTimeout(ok, ms); }); }
+  // ダメージを1発ずつ頭上に出して、HPを減らす
+  async function showHits(t, hits){
+    for (var i=0;i<hits.length;i++){
+      var h = hits[i], p = scrPos(t, 'head');
+      t.hp = Math.max(0, t.hp - h.total);
+      if (p) FloatText.pop(stage, p.x + (i%2 ? 14 : -14), p.y - i*6, h.total, { crit:h.crit, note:h.crit ? '大成功' : '' });
+      if (t.el){ t.el.style.transition = 'filter .12s'; t.el.style.filter = 'brightness(2.2) saturate(.3)'; setTimeout(function(e){ return function(){ e.style.filter = ''; }; }(t.el), 140); }
+      anim3d(t, 'hit', { restart:true });
+      renderParams(); await wait(380);
+    }
+    save();
+  }
+  async function defeat(t){
+    say(t.name+' を倒した');
+    anim3d(t, 'defeat');
+    if (t.el){ t.el.style.transition = 'opacity .8s ease'; t.el.style.opacity = '0'; }
+    await wait(900);
+    if (t.side==='enemy'){ var k = S.units.indexOf(t); if (k>=0) S.units.splice(k, 1); }
+    save(); render();
+  }
+  // 敵の手番（仮）：一番近い味方へ近づき、隣にいれば殴る
+  function enemyTurn(e){
+    if (!TB) return;
+    var al = S.units.filter(function(u){ return u.side==='ally' && alive(u); });
+    var best = null, bd = 1e9;
+    al.forEach(function(a){ var dd = Math.max(Math.abs(a.c-e.c), Math.abs(a.r-e.r)); if (dd<bd){ bd = dd; best = a; } });
+    if (!best){ endTurn(); return; }
+    function adj(){ return Math.max(Math.abs(best.c-e.c), Math.abs(best.r-e.r)) <= usize(e); }
+    function attack(){
+      if (!TB) return;
+      if (!adj()){ say(e.name+' は様子をうかがっている'); setTimeout(endTurn, 900); return; }
+      var d = 1 + (Math.random()*100|0);
+      if (d <= RULE.enemyHit){
+        var dmg = 1 + (Math.random()*RULE.enemyDmg|0), p = scrPos(best, 'head');
+        best.hp = Math.max(0, best.hp - dmg); anim3d(best, best.hp>0 ? 'hit' : 'defeat', { restart:true });
+        if (p) FloatText.pop(stage, p.x, p.y, dmg);
+        say(e.name+' の攻撃！ '+best.name+' に '+dmg+' のダメージ' + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
+      } else { anim3d(best, 'afraid', { restart:true }); say(e.name+' の攻撃は外れた'); }
+      renderParams(); save(); setTimeout(endTurn, 1400);
+    }
+    if (adj()){ attack(); return; }
+    // 味方の周りのマスで、一番近く行ける所へ
+    var goal = null, gl = 1e9;
+    for (var dx=-1; dx<=1; dx++) for (var dy=-1; dy<=1; dy++){
+      if (!dx && !dy) continue; var c = best.c+dx, r = best.r+dy;
+      if (c<0||r<0||c>=S.cols||r>=S.rows||blockedAt(c,r)||unitAt(c,r)) continue;
+      var pth = findPath(e, c, r); if (pth && pth.length<gl){ gl = pth.length; goal = pth; }
+    }
+    if (!goal){ attack(); return; }
+    runPath(e, goal.slice(0, RULE.enemyStep), attack);
+  }
+
   // 探索中：スワイプで画面をずらす（ある程度まで）
   var PN = null;
   field.addEventListener('pointerdown', function(e){ if (edit || !camExplore() || PN || G) return; PN = { id:e.pointerId, x:e.clientX, y:e.clientY, px:panX, py:panY, moved:false }; });
