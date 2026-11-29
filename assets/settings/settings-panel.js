@@ -13,14 +13,15 @@
 //   });
 //   sp.get('exposure')  sp.open()  sp.close()  sp.reset()
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.1';
   var DEFAULTS = { fade:.25, width:'min(46vw, 360px)' };
 
   var css = '\
 .spBtn{position:fixed;z-index:60;font:inherit;font-size:13px;padding:5px 10px;background:rgba(18,15,14,.85);color:#c7b07c;border:1px solid #c7b07c;border-radius:4px}\
 .spWrap{position:fixed;inset:0;z-index:61;opacity:0;pointer-events:none;transition:opacity .25s ease}\
 .spWrap.on{opacity:1;pointer-events:auto}\
-.spBack{position:absolute;inset:0;background:rgba(0,0,0,.35)}\
+.spBack{position:absolute;inset:0;background:transparent}\
+.spWrap.hide{opacity:0}\
 .spBox{position:absolute;left:8px;top:8px;bottom:8px;display:flex;flex-direction:column;background:rgba(16,13,12,.96);border:1px solid #c7b07c;border-radius:6px;color:#e8e2da;\
  transform:translateX(-12px);transition:transform .25s ease;font-family:inherit}\
 .spWrap.on .spBox{transform:none}\
@@ -35,7 +36,7 @@
 .spRow{padding:4px 12px 6px}\
 .spRow .l{display:flex;justify-content:space-between;font-size:12px;color:#cfc6b8}\
 .spRow .l b{font-weight:normal;color:#c7b07c;min-width:3em;text-align:right}\
-.spRow input{width:100%;accent-color:#c7b07c;margin:2px 0 0}\
+.spRow input{touch-action:none;width:100%;accent-color:#c7b07c;margin:2px 0 0}\
 .spReset{margin:4px 12px 10px;font:inherit;font-size:12px;background:none;color:#928b82;border:1px solid #4a3f33;border-radius:4px;padding:3px 10px}';
 
   function create(opt){
@@ -72,6 +73,10 @@
         row.querySelector('span').textContent = it.label;
         var out = row.querySelector('b'), inp = row.querySelector('input');
         inp.min = it.min; inp.max = it.max; inp.step = it.step || .01; inp.value = v; out.textContent = fmt(it, v);
+        // なぞっている間は設定画面ごと消して、盤を全部見えるようにする（指を離すと戻る）
+        inp.addEventListener('pointerdown', function(){ wrap.classList.add('hide');
+          function up(){ wrap.classList.remove('hide'); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); }
+          window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up); });
         inp.oninput = function(){ var x = +inp.value; vals[it.key] = x; out.textContent = fmt(it, x); onChange(it.key, x); save(); };
         inputs[it.key] = { inp:inp, out:out };
         body.appendChild(row);
