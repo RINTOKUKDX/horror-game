@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.2.1';
+var VERSION = '1.2.2';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -113,6 +113,7 @@ function boneExact(root, name){
 var _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _mq = new THREE.Quaternion(), _ax = new THREE.Vector3();
 var AX = { x:new THREE.Vector3(1,0,0), y:new THREE.Vector3(0,1,0), z:new THREE.Vector3(0,0,1) };   // キャラから見て x＝左、y＝上、z＝前
 var DEG = Math.PI/180;
+var _hp = new THREE.Vector3();
 function rotM(self, b, axis, deg){   // キャラの向きを基準にした軸で回す
   if (!b || !deg) return;
   self.model.getWorldQuaternion(_mq); b.parent.getWorldQuaternion(_pq);
@@ -176,6 +177,9 @@ function Inst(opt){
     self.spine = bone(m, 'Spine2'); self.head = bone(m, 'Head');
     self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftArm','LeftForeArm','RightArm','RightForeArm'].forEach(function(n){ self.B[n] = boneExact(m, n); });
     self.idleT = findIdle(self, g);
+    // 腰の骨（名前がモデルごとに違う）。動きの中で腰が横にずれても、その場に戻す
+    self.hip = self.B.Hips || boneExact(m, 'Hip') || boneExact(m, 'Pelvis');
+    self.mx0 = m.position.x; self.mz0 = m.position.z;
     self.mixer.addEventListener('finished', function(e){
       if (e.action === self.cur && !STAY[self.curName]) self.play(self.after || 'idle');
     });
@@ -242,6 +246,11 @@ Inst.prototype.draw = function(dt){
   undoPose(this);   // 前の回で足した分を戻してから動かす
   this.mixer.update(dt);
   this.t += dt;
+  if (this.hip){   // その場で動く：腰の横のずれを打ち消す（狂信者の待機のように、動きのデータに移動が入っているモデル用）
+    var m = this.model; m.position.x = this.mx0; m.position.z = this.mz0; m.updateMatrixWorld(true);
+    var hp = this.hip.getWorldPosition(_hp); this.holder.worldToLocal(hp);
+    m.position.x = this.mx0 - hp.x; m.position.z = this.mz0 - hp.z;
+  }
   var idle = this.curName === 'idle';
   if (DEFAULTS.newIdle){
     var want = this.mode === 'battle' ? 'ready' : 'cute', k = Math.min(1, dt*DEFAULTS.idleFade), self = this, any = false;

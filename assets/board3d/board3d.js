@@ -21,7 +21,7 @@
 
 import * as THREE from 'three';
 
-var VERSION = '0.2.1';
+var VERSION = '0.3.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -30,8 +30,8 @@ var DEFAULTS = {
   torch: { color:0xffe2b0, power:65, dist:8.5, angle:38, penumbra:0.55, height:1.15, sway:1.6 },   // 懐中電灯（angle＝片側の角度）
   broken:{ color:0xffd29a, power:38, dist:5.5, angle:34, penumbra:0.6 },                          // 壊れかけ（チカチカ）
   lamp:  { color:0xfff0d0, power:14, dist:12, height:2.4 },                                         // 電気（周り全部）
-  self:  { color:0xffd8a0, power:3, dist:2.8 },
-  face:  { color:0xfff1e0, power:1.2, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）   // 自分の足元のほのかな明かり
+  self:  { color:0xffd8a0, power:3, dist:2.8 },   // 自分の足元のほのかな明かり
+  face:  { color:0xfff1e0, power:1.2, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
   cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:18, minTilt:20, maxTilt:85, ease:4.5, follow:5 },
   walk: 0.32,            // 1マス歩く秒数
@@ -116,7 +116,7 @@ function create(opt){
 
   var scene = new THREE.Scene();
   scene.fog = new THREE.Fog(DEFAULTS.bg, 14, 30);
-  var H = DEFAULTS.hemi; scene.add(new THREE.HemisphereLight(H[0], H[1], H[2]));
+  var H = DEFAULTS.hemi, hemi = new THREE.HemisphereLight(H[0], H[1], H[2]); scene.add(hemi);
   var C = DEFAULTS.cam;
   var camera = new THREE.PerspectiveCamera(C.fov, 1, 0.1, 100);
 
@@ -201,7 +201,7 @@ function create(opt){
     if (u.model && window.Chara3D){ var hold = new THREE.Group(); g.add(hold);
       k3 = window.Chara3D.create({ url:u.model, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height }); }
     var fl = new THREE.PointLight(DEFAULTS.face.color, DEFAULTS.face.power, DEFAULTS.face.dist, 2); scene.add(fl);
-    var U = { id:u.id, k3:k3, fl:fl, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
+    var U = { id:u.id, k3:k3, fl:fl, foot:foot, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
       mv:null, light:null, lkind:'none', target:new THREE.Object3D(), t:Math.random()*10 };
     g.position.set(U.x, 0, U.z); scene.add(g); scene.add(U.target);
     units[u.id] = U; setLight(u.id, u.light || (u.side==='ally' ? 'torch' : 'none'));
@@ -312,7 +312,22 @@ function create(opt){
 
   function dispose(){ alive = false; cancelAnimationFrame(raf); ro.disconnect(); clearWorld(); R.dispose(); }
 
-  return { setStage:setStage, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
+  // 設定パネルなどから数値を変える。key：exposure（全体の明るさ）hemi（周りの明かり）torch/broken/lamp/face/self（各光の強さ）
+  //   walk（1マスの秒数）turn（振り向き）follow（カメラの追いかけ）sway（懐中電灯の揺れ）
+  function tune(key, v){
+    var D = DEFAULTS;
+    if (key==='exposure'){ D.exposure = v; R.toneMappingExposure = v; }
+    else if (key==='hemi'){ D.hemi[2] = v; hemi.intensity = v; }
+    else if (key==='torch' || key==='broken' || key==='lamp'){ D[key].power = v;
+      Object.keys(units).forEach(function(id){ var U = units[id]; if (U.lkind===key && U.light) U.light.intensity = v; }); }
+    else if (key==='face' || key==='self'){ D[key].power = v;
+      Object.keys(units).forEach(function(id){ var U = units[id]; if (key==='face') U.fl.intensity = v; else if (U.side==='ally') U.foot.intensity = v; }); }
+    else if (key==='walk' || key==='turn') D[key] = v;
+    else if (key==='follow'){ D.cam.follow = v; }
+    else if (key==='sway'){ D.torch.sway = v; }
+  }
+
+  return { tune:tune, setStage:setStage, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, view:view, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, THREE:THREE };
