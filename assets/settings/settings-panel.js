@@ -13,7 +13,7 @@
 //   });
 //   sp.get('exposure')  sp.open()  sp.close()  sp.reset()
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.0.0';
   var DEFAULTS = { fade:.25, width:'min(46vw, 360px)' };
 
   var css = '\
@@ -36,11 +36,6 @@
 .spRow .l{display:flex;justify-content:space-between;font-size:12px;color:#cfc6b8}\
 .spRow .l b{font-weight:normal;color:#c7b07c;min-width:3em;text-align:right}\
 .spRow input{width:100%;accent-color:#c7b07c;margin:2px 0 0}\
-.spBack,.spBox,.spHead,.spTitle,.spRow,.spReset{transition:opacity .2s ease,background-color .2s ease,border-color .2s ease}\
-.spWrap.peek .spBack{opacity:0}\
-.spWrap.peek .spBox{background-color:transparent;border-color:transparent}\
-.spWrap.peek .spHead,.spWrap.peek .spTitle,.spWrap.peek .spReset,.spWrap.peek .spRow{opacity:0}\
-.spWrap.peek .spRow.act{opacity:1;background:rgba(16,13,12,.82);border-radius:4px}\
 .spReset{margin:4px 12px 10px;font:inherit;font-size:12px;background:none;color:#928b82;border:1px solid #4a3f33;border-radius:4px;padding:3px 10px}';
 
   function create(opt){
@@ -78,12 +73,6 @@
         var out = row.querySelector('b'), inp = row.querySelector('input');
         inp.min = it.min; inp.max = it.max; inp.step = it.step || .01; inp.value = v; out.textContent = fmt(it, v);
         inp.oninput = function(){ var x = +inp.value; vals[it.key] = x; out.textContent = fmt(it, x); onChange(it.key, x); save(); };
-        // なぞっている間は、そのバー以外を消して盤を見えるようにする（指を離すと戻る）
-        function peek(on){ row.classList.toggle('act', on); wrap.classList.toggle('peek', on); }
-        inp.addEventListener('pointerdown', function(){ peek(true); });
-        ['pointerup','pointercancel','change','blur'].forEach(function(ev){ inp.addEventListener(ev, function(){ peek(false); }); });
-        inp.addEventListener('touchstart', function(){ peek(true); }, { passive:true });
-        inp.addEventListener('touchend', function(){ peek(false); });
         inputs[it.key] = { inp:inp, out:out };
         body.appendChild(row);
       });
