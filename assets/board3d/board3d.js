@@ -28,7 +28,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.6.0';
+var VERSION = '0.7.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -45,7 +45,9 @@ var DEFAULTS = {
   turn: 9,               // 振り向きの速さ（大きいほど速い）
   dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6, dragPitch: 0.3,   // 指でなぞった時の回る量
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
-  see: { alpha:.22, speed:6, every:.15, step:2 }   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔）
+  see: { alpha:.22, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
+  grid: { color:0xf0e2c0, opacity:.42, glow:.45 },   // 歩けるマスの線（色・濃さ）と、歩ける床のほのかな明るさ
+  rim: { color:0xbfd4ff, power:1.1, pow:2.6 }         // キャラの輪郭の光（色・強さ・細さ）
 };
 
 // 屋外の決まり（海・月明かり）
@@ -218,6 +220,7 @@ function create(opt){
       addBlock(c, r, t);
       for (var y=r;y<r+(o.fh||1);y++) for (var x=c;x<c+(o.fw||1);x++) if (o.h>0) blocked[y*100+x] = o.h;
     });
+    if (s.floor) walkGrid();
     cam.gx = cam.tx = 0; cam.gz = cam.tz = 0;
   }
   // 屋外：マスごとの床（板・石）と海
@@ -228,7 +231,7 @@ function create(opt){
       var t = at(c, r);
       if (t==='water'){ blocked[r*100+c] = 'water'; continue; }
       var th = t==='plank' ? .18 : 1.2;
-      if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9 }), side, side, side]; }
+      if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9, emissive:0xffffff, emissiveMap:cellTex(t), emissiveIntensity:DEFAULTS.grid.glow*.25 }), side, side, side]; }
       var bg = new THREE.BoxGeometry(1, th, 1); bg.translate(cx(c), -th/2, cz(r)); (geos[t] = geos[t] || []).push(bg);   // 後でまとめて1つにする（軽くするため）
       if (t==='plank') [[0,0],[1,0],[0,1],[1,1]].forEach(function(o){   // 海に面した角に杭
         var px = c+o[0], pz = r+o[1], k = pz*1000+px; if (posts[k]) return;
@@ -242,6 +245,17 @@ function create(opt){
       waterMat = new THREE.MeshStandardMaterial({ color:OUTDOOR.water, roughness:.42, metalness:.15, normalMap:n, normalScale:new THREE.Vector2(.35,.35) });
       var w = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), waterMat); w.rotation.x = -Math.PI/2; w.position.y = OUTDOOR.waterY; w.receiveShadow = true; world.add(w);
     }
+  }
+  // 歩けるマスの線（はっきり見えるように、床の上にうっすら光る線を引く）
+  function walkGrid(){
+    var seg = {}, v = [], G = DEFAULTS.grid;
+    function ok(c, r){ return c>=0 && r>=0 && c<stage.cols && r<stage.rows && !blocked[r*100+c]; }
+    function add(x0, z0, x1, z1){ var k = x0+','+z0+','+x1+','+z1; if (seg[k]) return; seg[k] = 1;
+      v.push(x0 - stage.cols/2, .012, z0 - stage.rows/2, x1 - stage.cols/2, .012, z1 - stage.rows/2); }
+    for (var r=0;r<stage.rows;r++) for (var c=0;c<stage.cols;c++){ if (!ok(c, r)) continue;
+      add(c, r, c+1, r); add(c, r+1, c+1, r+1); add(c, r, c, r+1); add(c+1, r, c+1, r+1); }
+    var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+    world.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color:G.color, transparent:true, opacity:G.opacity, depthWrite:false })));
   }
   function indoorFloor(){
     var floor = new THREE.Mesh(new THREE.PlaneGeometry(stage.cols, stage.rows), mat('#3a2c22', floorTex(stage.cols, stage.rows), { roughness:.85 }));
@@ -292,7 +306,7 @@ function create(opt){
     var foot = new THREE.PointLight(DEFAULTS.self.color, u.side==='ally' ? DEFAULTS.self.power : 0, DEFAULTS.self.dist, 2); foot.position.y = .9; g.add(foot);
     var k3 = null;
     if (u.model && window.Chara3D){ var hold = new THREE.Group(); g.add(hold);
-      k3 = window.Chara3D.create({ url:u.model, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height }); }
+      k3 = window.Chara3D.create({ url:u.model, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height, rim:DEFAULTS.rim }); }
     var fl = new THREE.PointLight(DEFAULTS.face.color, DEFAULTS.face.power, DEFAULTS.face.dist, 2); scene.add(fl);
     var U = { id:u.id, k3:k3, fl:fl, foot:foot, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
       mv:null, light:null, lkind:'none', target:new THREE.Object3D(), t:Math.random()*10 };
@@ -382,13 +396,15 @@ function create(opt){
       var pts = [], c, r;
       Object.keys(units).forEach(function(id){ var U = units[id]; pts.push([U.x, .2, U.z], [U.x, 1.3, U.z]); });
       for (r=0;r<stage.rows;r+=S.step) for (c=0;c<stage.cols;c+=S.step) if (!blocked[r*100+c] || blocked[r*100+c]!=='water') pts.push([cx(c), .05, cz(r)]);
-      fades.forEach(function(f){ f.goal = 1; });
+      fades.forEach(function(f){ f.hit = false; });
       pts.forEach(function(p){
         sv.set(p[0], p[1], p[2]); var d = camera.position.distanceTo(sv);
         sRay.origin.copy(camera.position); sRay.direction.copy(sv).sub(camera.position).normalize();
-        fades.forEach(function(f){ if (f.goal < 1 || f.box.containsPoint(sv)) return;
-          if (sRay.intersectBox(f.box, sh) && camera.position.distanceTo(sh) < d - .3) f.goal = S.alpha; });
+        fades.forEach(function(f){ if (f.hit || f.box.containsPoint(sv)) return;
+          if (sRay.intersectBox(f.box, sh) && camera.position.distanceTo(sh) < d - .3) f.hit = true; });
       });
+      fades.forEach(function(f){   // 隠したらすぐ薄く、隠さなくなってもしばらく待ってから戻す（ちらつき防止）
+        if (f.hit){ f.miss = 0; f.goal = S.alpha; } else if ((f.miss = (f.miss||0) + 1) >= S.hold) f.goal = 1; });
     }
     fades.forEach(function(f){
       if (Math.abs(f.cur - f.goal) < .003) return;
