@@ -15,6 +15,7 @@
 //   b.chara('a1') → そのキャラの Chara3D（setMode('battle') や play('slash') を頼める）
 //   b.faceUnit('a1', 度)  b.setLight('a1', 'torch'|'broken'|'lamp'|'none')  b.removeUnit('a1')
 //   b.follow('a1')  カメラが追う   b.view({ tilt, yaw, dist, lookY, pitch })  画角（lookY＝見る高さを上げる、pitch＝その場で見上げる角度）
+//   b.showGrid(true/false)  歩けるマスの線をフェードで出す・消す（移動や攻撃を選んでいる時だけ出す）
 //   b.lookUp(度)  その場で見上げる（0で戻す）   b.addScenery({ type:'crane'|'warehouse'|'lamp'|'land', c, r, ... })  背景の建物（部品 scenery.js）（なめらかに変わる）
 //   setStage に floor:{ key:'water'|'plank'|'stone' }（マスごとの床。water は海＝通れない）、floorDefault、
 //     env:{ bg, fog:[近,遠], water:true, moon:強さ } を付けると屋外（埠頭など）になる
@@ -28,7 +29,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.7.0';
+var VERSION = '0.7.1';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -46,8 +47,8 @@ var DEFAULTS = {
   dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6, dragPitch: 0.3,   // 指でなぞった時の回る量
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
   see: { alpha:.22, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
-  grid: { color:0xf0e2c0, opacity:.42, glow:.45 },   // 歩けるマスの線（色・濃さ）と、歩ける床のほのかな明るさ
-  rim: { color:0xbfd4ff, power:1.1, pow:2.6 }         // キャラの輪郭の光（色・強さ・細さ）
+  grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
+  rim: { color:0xc8d6f0, power:.28, pow:3.4 }         // キャラの輪郭の光（色・強さ・細さ）
 };
 
 // 屋外の決まり（海・月明かり）
@@ -113,13 +114,12 @@ function floorTex(cols, rows){
     for (var r=0;r<=rows;r++){ g.beginPath(); g.moveTo(0, r*ch); g.lineTo(w, r*ch); g.stroke(); }
   });
 }
-function cellTex(kind){   // 1マス分の床（板・石）。うっすらマスの線入り
+function cellTex(kind){   // 1マス分の床（板・石）。マスの線は入れない（線は showGrid の時だけ）
   return canvasTex('cell'+kind, 64, 64, function(g, w, h){
     var R = rnd(kind==='plank' ? 5 : 9), i;
     if (kind==='plank'){ for (i=0;i<4;i++){ g.fillStyle = shade('#4a3a2a', .75 + R()*.4); g.fillRect(i*16, 0, 15, h); }
       g.fillStyle = 'rgba(0,0,0,.5)'; for (i=0;i<4;i++) g.fillRect(i*16+15, 0, 1, h); }
     else { g.fillStyle = '#3e3e42'; g.fillRect(0,0,w,h); for (i=0;i<14;i++){ g.fillStyle = shade('#4a4a50', .7 + R()*.5); g.fillRect(R()*w, R()*h, 6+R()*14, 4+R()*8); } }
-    g.strokeStyle = 'rgba(232,226,218,.16)'; g.strokeRect(.5, .5, w-1, h-1);
   });
 }
 function waveTex(){   // 海のさざ波（法線の模様）
@@ -197,7 +197,7 @@ function create(opt){
     world.add(mesh); seeThrough(mesh);
   }
 
-  var waterMat = null, props = [], scen = [], fades = [];
+  var waterMat = null, props = [], scen = [], fades = [], gridLine = null, gridMats = [], gridK = 0, gridGoal = 0;
   // 隠すと薄くなる物として登録（倉庫・家具など）。中の材質は自分専用にしておく
   function seeThrough(root){
     var mats = [];
@@ -209,7 +209,7 @@ function create(opt){
   }
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[] };
-    clearWorld(); blocked = {}; waterMat = null; props = []; scen = []; fades = [];
+    clearWorld(); blocked = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
     var env = s.env || {}, bg = env.bg != null ? env.bg : DEFAULTS.bg;
     R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = env.fog ? env.fog[0] : 14; scene.fog.far = env.fog ? env.fog[1] : 30;
     if (env.moon){ var mo = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); mo.position.set(-8, 14, -12); world.add(mo); }
@@ -231,14 +231,19 @@ function create(opt){
       var t = at(c, r);
       if (t==='water'){ blocked[r*100+c] = 'water'; continue; }
       var th = t==='plank' ? .18 : 1.2;
-      if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9, emissive:0xffffff, emissiveMap:cellTex(t), emissiveIntensity:DEFAULTS.grid.glow*.25 }), side, side, side]; }
-      var bg = new THREE.BoxGeometry(1, th, 1); bg.translate(cx(c), -th/2, cz(r)); (geos[t] = geos[t] || []).push(bg);   // 後でまとめて1つにする（軽くするため）
+      if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9, emissive:0xffffff, emissiveMap:cellTex(t), emissiveIntensity:DEFAULTS.grid.base }), side, side, side]; gridMats.push(mats[t][2]); }
+      // 後でまとめて1つにする（軽くするため）。上の面（模様）と横・下（無地）を別々にまとめる
+      var tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI/2); tg.translate(cx(c), 0, cz(r));
+      var bg = new THREE.BoxGeometry(1, th, 1); bg.translate(cx(c), -th/2 - .004, cz(r));
+      (geos[t] = geos[t] || { top:[], side:[] }); geos[t].top.push(tg); geos[t].side.push(bg);
       if (t==='plank') [[0,0],[1,0],[0,1],[1,1]].forEach(function(o){   // 海に面した角に杭
         var px = c+o[0], pz = r+o[1], k = pz*1000+px; if (posts[k]) return;
         if (at(px-1,pz-1)==='water' || at(px,pz-1)==='water' || at(px-1,pz)==='water' || at(px,pz)==='water'){ posts[k] = 1;
           var pg = new THREE.CylinderGeometry(.09, .1, 2.2, 8); pg.translate(px - stage.cols/2, -1.05, pz - stage.rows/2); postGeos.push(pg); } });
     }
-    Object.keys(geos).forEach(function(t){ var m = new THREE.Mesh(mergeGeometries(geos[t], true), mats[t]); m.receiveShadow = true; m.castShadow = t==='plank'; world.add(m); });
+    Object.keys(geos).forEach(function(t){
+      var top = new THREE.Mesh(mergeGeometries(geos[t].top), mats[t][2]); top.receiveShadow = true; world.add(top);
+      var sd = new THREE.Mesh(mergeGeometries(geos[t].side), mats[t][0]); sd.receiveShadow = true; sd.castShadow = t==='plank'; world.add(sd); });
     if (postGeos.length){ var pm = new THREE.Mesh(mergeGeometries(postGeos), mat(OUTDOOR.posts)); pm.castShadow = true; world.add(pm); }
     if (env.water !== false){
       var n = waveTex(); n.colorSpace = THREE.NoColorSpace;
@@ -255,7 +260,7 @@ function create(opt){
     for (var r=0;r<stage.rows;r++) for (var c=0;c<stage.cols;c++){ if (!ok(c, r)) continue;
       add(c, r, c+1, r); add(c, r+1, c+1, r+1); add(c, r, c, r+1); add(c+1, r, c+1, r+1); }
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
-    world.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color:G.color, transparent:true, opacity:G.opacity, depthWrite:false })));
+    gridLine = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color:G.color, transparent:true, opacity:0, depthWrite:false })); gridLine.visible = false; world.add(gridLine);
   }
   function indoorFloor(){
     var floor = new THREE.Mesh(new THREE.PlaneGeometry(stage.cols, stage.rows), mat('#3a2c22', floorTex(stage.cols, stage.rows), { roughness:.85 }));
@@ -373,6 +378,9 @@ function create(opt){
     if (waterMat){ waterMat.normalMap.offset.x = now*OUTDOOR.wave*.6; waterMat.normalMap.offset.y = now*OUTDOOR.wave; }
     scen.forEach(function(f){ f(now); });
     seeTick(dt);
+    if (gridK !== gridGoal){ gridK += (gridGoal - gridK) * (1 - Math.exp(-DEFAULTS.grid.fade*dt)); if (Math.abs(gridK - gridGoal) < .01) gridK = gridGoal;
+      if (gridLine){ gridLine.visible = gridK > 0; gridLine.material.opacity = DEFAULTS.grid.opacity * gridK; }
+      gridMats.forEach(function(m){ var G = DEFAULTS.grid; m.emissiveIntensity = G.base + G.glow * .25 * gridK; }); }
     props.forEach(function(p){ if (!p.sway) return; var a = now*.35 + p.t;   // 巨体の呼吸（ゆっくり上下・わずかに傾く）
       p.g.position.y = p.y + Math.sin(a)*.25*p.sway; p.g.rotation.z = Math.sin(a*.7)*.012*p.sway; p.g.rotation.x = Math.cos(a*.5)*.01*p.sway; });
     var F = followId && units[followId];
@@ -473,7 +481,7 @@ function create(opt){
     else if (key==='sway'){ D.torch.sway = v; }
   }
 
-  return { tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
+  return { showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, view:view, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, THREE:THREE };
