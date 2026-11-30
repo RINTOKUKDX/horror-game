@@ -28,7 +28,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.5.0';
+var VERSION = '0.6.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -44,7 +44,8 @@ var DEFAULTS = {
   walk: 0.32,            // 1マス歩く秒数
   turn: 9,               // 振り向きの速さ（大きいほど速い）
   dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6, dragPitch: 0.3,   // 指でなぞった時の回る量
-  maxRatio: 1.5          // 画面の細かさの上限（重さ対策）
+  maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
+  see: { alpha:.22, speed:6, every:.15, step:2 }   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔）
 };
 
 // 屋外の決まり（海・月明かり）
@@ -191,13 +192,22 @@ function create(opt){
       mesh = new THREE.Mesh(new THREE.BoxGeometry(w*fw - (o.join?0:.08), h, w*fh - (o.join?0:.08)), [sm, sm, tm, sm, sm, sm]);
     }
     mesh.position.set(x, h/2, z); mesh.castShadow = mesh.receiveShadow = true;
-    world.add(mesh);
+    world.add(mesh); seeThrough(mesh);
   }
 
-  var waterMat = null, props = [], scen = [];
+  var waterMat = null, props = [], scen = [], fades = [];
+  // 隠すと薄くなる物として登録（倉庫・家具など）。中の材質は自分専用にしておく
+  function seeThrough(root){
+    var mats = [];
+    root.traverse(function(o){ if (!o.isMesh || !o.material) return;
+      o.material = Array.isArray(o.material) ? o.material.map(function(m){ return m.clone(); }) : o.material.clone();
+      [].concat(o.material).forEach(function(m){ m.userData.op = m.opacity; m.userData.tr = m.transparent; mats.push(m); }); });
+    root.updateMatrixWorld(true);
+    fades.push({ root:root, box:new THREE.Box3().setFromObject(root), mats:mats, cur:1, goal:1 });
+  }
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[] };
-    clearWorld(); blocked = {}; waterMat = null; props = []; scen = [];
+    clearWorld(); blocked = {}; waterMat = null; props = []; scen = []; fades = [];
     var env = s.env || {}, bg = env.bg != null ? env.bg : DEFAULTS.bg;
     R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = env.fog ? env.fog[0] : 14; scene.fog.far = env.fog ? env.fog[1] : 30;
     if (env.moon){ var mo = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); mo.position.set(-8, 14, -12); world.add(mo); }
@@ -243,7 +253,7 @@ function create(opt){
   function addScenery(o){
     var b = Scenery.build(THREE, o); if (!b) return;
     b.obj.position.set((o.c||0) - stage.cols/2, o.y || 0, (o.r||0) - stage.rows/2); b.obj.rotation.y = (o.rotY||0)*Math.PI/180;
-    world.add(b.obj); if (b.tick) scen.push(b.tick);
+    world.add(b.obj); if (b.tick) scen.push(b.tick); if (o.type!=='land') seeThrough(b.obj);
   }
   // 盤の外の大きな置き物（骨のないモデル）。ゆっくり揺れる（sway＝揺れの大きさ）
   var gl = new GLTFLoader();
@@ -348,6 +358,7 @@ function create(opt){
     });
     if (waterMat){ waterMat.normalMap.offset.x = now*OUTDOOR.wave*.6; waterMat.normalMap.offset.y = now*OUTDOOR.wave; }
     scen.forEach(function(f){ f(now); });
+    seeTick(dt);
     props.forEach(function(p){ if (!p.sway) return; var a = now*.35 + p.t;   // 巨体の呼吸（ゆっくり上下・わずかに傾く）
       p.g.position.y = p.y + Math.sin(a)*.25*p.sway; p.g.rotation.z = Math.sin(a*.7)*.012*p.sway; p.g.rotation.x = Math.cos(a*.5)*.01*p.sway; });
     var F = followId && units[followId];
@@ -361,6 +372,31 @@ function create(opt){
     camera.lookAt(cam.tx, .4 + cam.ly, cam.tz);
     cam.pi = ease(cam.pi, cam.gpi, C.ease, dt); if (cam.pi > .01) camera.rotateX(cam.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
     R.render(scene, camera);
+  }
+  // ===== 手前の物を薄くする：カメラからキャラと動けるマスへ線を引き、間にある物を薄くする =====
+  var seeT = 0, sRay = new THREE.Ray(), sv = new THREE.Vector3(), sh = new THREE.Vector3();
+  function seeTick(dt){
+    var S = DEFAULTS.see;
+    if (fades.length && (seeT -= dt) <= 0){
+      seeT = S.every;
+      var pts = [], c, r;
+      Object.keys(units).forEach(function(id){ var U = units[id]; pts.push([U.x, .2, U.z], [U.x, 1.3, U.z]); });
+      for (r=0;r<stage.rows;r+=S.step) for (c=0;c<stage.cols;c+=S.step) if (!blocked[r*100+c] || blocked[r*100+c]!=='water') pts.push([cx(c), .05, cz(r)]);
+      fades.forEach(function(f){ f.goal = 1; });
+      pts.forEach(function(p){
+        sv.set(p[0], p[1], p[2]); var d = camera.position.distanceTo(sv);
+        sRay.origin.copy(camera.position); sRay.direction.copy(sv).sub(camera.position).normalize();
+        fades.forEach(function(f){ if (f.goal < 1 || f.box.containsPoint(sv)) return;
+          if (sRay.intersectBox(f.box, sh) && camera.position.distanceTo(sh) < d - .3) f.goal = S.alpha; });
+      });
+    }
+    fades.forEach(function(f){
+      if (Math.abs(f.cur - f.goal) < .003) return;
+      f.cur += (f.goal - f.cur) * (1 - Math.exp(-S.speed*dt)); if (Math.abs(f.cur - f.goal) < .003) f.cur = f.goal;
+      var see = f.cur < .99, flip = see !== !!f.see; f.see = see;
+      f.mats.forEach(function(m){ m.opacity = m.userData.op * f.cur;
+        if (flip){ m.transparent = see || m.userData.tr; m.depthWrite = !see; m.needsUpdate = true; } });
+    });
   }
   function resize(){
     var w = cv.clientWidth || cv.parentNode.clientWidth, h = cv.clientHeight || cv.parentNode.clientHeight; if (!w || !h) return;
