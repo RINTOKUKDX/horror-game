@@ -24,8 +24,9 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.4.0';
+var VERSION = '0.4.1';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -37,10 +38,10 @@ var DEFAULTS = {
   self:  { color:0xffd8a0, power:3, dist:2.8 },   // 自分の足元のほのかな明かり
   face:  { color:0xfff1e0, power:1.2, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
-  cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:34, minTilt:8, maxTilt:85, ease:4.5, follow:5 },
+  cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:50, minTilt:3, maxLook:40, maxTilt:85, ease:4.5, follow:5 },
   walk: 0.32,            // 1マス歩く秒数
   turn: 9,               // 振り向きの速さ（大きいほど速い）
-  dragYaw: 0.35, dragTilt: 0.25,   // 指でなぞった時の回る量
+  dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6,   // 指でなぞった時の回る量
   maxRatio: 1.5          // 画面の細かさの上限（重さ対策）
 };
 
@@ -148,7 +149,7 @@ function create(opt){
   scene.fog = new THREE.Fog(DEFAULTS.bg, 14, 30);
   var H = DEFAULTS.hemi, hemi = new THREE.HemisphereLight(H[0], H[1], H[2]); scene.add(hemi);
   var C = DEFAULTS.cam;
-  var camera = new THREE.PerspectiveCamera(C.fov, 1, 0.1, 100);
+  var camera = new THREE.PerspectiveCamera(C.fov, 1, 0.1, 400);
 
   var world = new THREE.Group(); scene.add(world);
   var stage = { cols:1, rows:1, cells:{}, obs:[] }, blocked = {};
@@ -209,19 +210,21 @@ function create(opt){
   }
   // 屋外：マスごとの床（板・石）と海
   function outdoorFloor(s, env){
-    var F = s.floor, def = s.floorDefault || 'water', mats = {}, posts = {};
+    var F = s.floor, def = s.floorDefault || 'water', mats = {}, posts = {}, geos = {}, postGeos = [];
     function at(c, r){ if (c<0 || r<0 || c>=stage.cols || r>=stage.rows) return 'water'; var v = F[r*100+c]; return v || def; }
     for (var r=0;r<stage.rows;r++) for (var c=0;c<stage.cols;c++){
       var t = at(c, r);
       if (t==='water'){ blocked[r*100+c] = 'water'; continue; }
       var th = t==='plank' ? .18 : 1.2;
       if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9 }), side, side, side]; }
-      var m = new THREE.Mesh(new THREE.BoxGeometry(1, th, 1), mats[t]); m.position.set(cx(c), -th/2, cz(r)); m.receiveShadow = true; m.castShadow = t==='plank'; world.add(m);
+      var bg = new THREE.BoxGeometry(1, th, 1); bg.translate(cx(c), -th/2, cz(r)); (geos[t] = geos[t] || []).push(bg);   // 後でまとめて1つにする（軽くするため）
       if (t==='plank') [[0,0],[1,0],[0,1],[1,1]].forEach(function(o){   // 海に面した角に杭
         var px = c+o[0], pz = r+o[1], k = pz*1000+px; if (posts[k]) return;
         if (at(px-1,pz-1)==='water' || at(px,pz-1)==='water' || at(px-1,pz)==='water' || at(px,pz)==='water'){ posts[k] = 1;
-          var p = new THREE.Mesh(new THREE.CylinderGeometry(.09, .1, 2.2, 8), mat(OUTDOOR.posts)); p.position.set(px - stage.cols/2, -1.05, pz - stage.rows/2); p.castShadow = true; world.add(p); } });
+          var pg = new THREE.CylinderGeometry(.09, .1, 2.2, 8); pg.translate(px - stage.cols/2, -1.05, pz - stage.rows/2); postGeos.push(pg); } });
     }
+    Object.keys(geos).forEach(function(t){ var m = new THREE.Mesh(mergeGeometries(geos[t], true), mats[t]); m.receiveShadow = true; m.castShadow = t==='plank'; world.add(m); });
+    if (postGeos.length){ var pm = new THREE.Mesh(mergeGeometries(postGeos), mat(OUTDOOR.posts)); pm.castShadow = true; world.add(pm); }
     if (env.water !== false){
       var n = waveTex(); n.colorSpace = THREE.NoColorSpace;
       waterMat = new THREE.MeshStandardMaterial({ color:OUTDOOR.water, roughness:.42, metalness:.15, normalMap:n, normalScale:new THREE.Vector2(.35,.35) });
@@ -374,7 +377,12 @@ function create(opt){
     var p = P[e.pointerId]; if (!p) return; var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     var a = pts();
     if (a.length===1){ moved += Math.abs(dx) + Math.abs(dy);
-      if (moved > 8){ cam.gy -= dx*DEFAULTS.dragYaw; cam.gt = Math.max(C.minTilt, Math.min(C.maxTilt, cam.gt + dy*DEFAULTS.dragTilt)); } }
+      if (moved > 8){ cam.gy -= dx*DEFAULTS.dragYaw;
+        // 上になぞる：まず角度を寝かせ、いちばん寝かせたら見る高さを上げて見上げる（下になぞると逆の順で戻る）
+        var nt = cam.gt + dy*DEFAULTS.dragTilt;
+        if (dy < 0 && nt < C.minTilt){ cam.gly = Math.min(C.maxLook, cam.gly + (C.minTilt - nt)*DEFAULTS.dragLook); nt = C.minTilt; }
+        else if (dy > 0 && cam.gly > 0){ cam.gly = Math.max(0, cam.gly - dy*DEFAULTS.dragTilt*DEFAULTS.dragLook); nt = cam.gt; }
+        cam.gt = Math.max(C.minTilt, Math.min(C.maxTilt, nt)); } }
     else if (a.length===2 && pinch0){ var d = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
       cam.gd = Math.max(C.minDist, Math.min(C.maxDist, dist0 * pinch0 / Math.max(20, d))); }
   });
