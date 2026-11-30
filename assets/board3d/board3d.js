@@ -14,14 +14,18 @@
 //   addUnit に model:'GLBのURL', height:背の高さ を付けると、3Dキャラ（Chara3D）を盤の中に立たせる（歩くと歩きの動き）
 //   b.chara('a1') → そのキャラの Chara3D（setMode('battle') や play('slash') を頼める）
 //   b.faceUnit('a1', 度)  b.setLight('a1', 'torch'|'broken'|'lamp'|'none')  b.removeUnit('a1')
-//   b.follow('a1')  カメラが追う   b.view({ tilt, yaw, dist })  画角（なめらかに変わる）
+//   b.follow('a1')  カメラが追う   b.view({ tilt, yaw, dist, lookY })  画角（lookY＝見る高さを上げる）（なめらかに変わる）
+//   setStage に floor:{ key:'water'|'plank'|'stone' }（マスごとの床。water は海＝通れない）、floorDefault、
+//     env:{ bg, fog:[近,遠], water:true, moon:強さ } を付けると屋外（埠頭など）になる
+//   b.addProp({ url, x, z, y, height, rotY, sway })  盤の外の大きな置き物（クトゥルフなど）。x,z はマス、height は背の高さ（マス）
 //   b.setShadows(true/false)  影のオン・オフ（重い時用）   b.dispose()
 //
 // 1マス＝長さ1。数値はすべて DEFAULTS に集約。
 
 import * as THREE from 'three';
+import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 
-var VERSION = '0.3.0';
+var VERSION = '0.4.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -33,15 +37,20 @@ var DEFAULTS = {
   self:  { color:0xffd8a0, power:3, dist:2.8 },   // 自分の足元のほのかな明かり
   face:  { color:0xfff1e0, power:1.2, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
-  cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:18, minTilt:20, maxTilt:85, ease:4.5, follow:5 },
+  cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:34, minTilt:8, maxTilt:85, ease:4.5, follow:5 },
   walk: 0.32,            // 1マス歩く秒数
   turn: 9,               // 振り向きの速さ（大きいほど速い）
   dragYaw: 0.35, dragTilt: 0.25,   // 指でなぞった時の回る量
   maxRatio: 1.5          // 画面の細かさの上限（重さ対策）
 };
 
+// 屋外の決まり（海・月明かり）
+var OUTDOOR = { water:0x0c1c22, waterY:-0.45, wave:0.035, moon:0x7a9ab4, posts:0x2a2018 };
+
 // 家具の見た目（戦闘盤の cls と同じ名前）
 var LOOK = {
+  iron:   { top:'#2c2c30', side:'#3a3a40', shape:'cyl' },
+  container:{ top:'#5a2a22', side:'#6e3328', pat:'ribs' },
   wood:   { top:'#9a7a50', side:'#5e4630', pat:'plank' },
   rock:   { top:'#7c7c86', side:'#4c4c54', pat:'stone' },
   wall:   { top:'#6e5e56', side:'#5e4034', pat:'brick' },
@@ -79,6 +88,9 @@ function pattern(kind, base){
       for (y=0;y<8;y++) for (x=-1;x<4;x++){ g.fillStyle = shade(base, .75 + R()*.45); g.fillRect(x*32 + (y%2)*16 + 1, y*16 + 1, 30, 14); }
     } else if (kind==='stone'){
       for (i=0;i<40;i++){ g.fillStyle = shade(base, .7 + R()*.5); g.beginPath(); g.arc(R()*w, R()*h, 6 + R()*16, 0, 7); g.fill(); }
+    } else if (kind==='ribs'){
+      for (x=0;x<16;x++){ g.fillStyle = shade(base, x%2 ? .7 : 1.05); g.fillRect(x*8, 0, 8, h); }
+      g.fillStyle = 'rgba(30,15,10,.35)'; for (i=0;i<30;i++){ g.fillRect(R()*w, R()*h, 2+R()*10, 2+R()*14); }
     } else if (kind==='books'){
       var cols = ['#7a2a22','#2a3a5a','#6a5a2a','#3a5a3a','#5a2a4a','#1e1410'];
       for (y=0;y<4;y++){ for (x=0;x<w;){ var bw = 5 + R()*8; g.fillStyle = cols[Math.floor(R()*cols.length)]; g.fillRect(x, y*32+4, bw-1, 26); x += bw; }
@@ -94,6 +106,24 @@ function floorTex(cols, rows){
     for (var c=0;c<=cols;c++){ g.beginPath(); g.moveTo(c*cw, 0); g.lineTo(c*cw, h); g.stroke(); }
     for (var r=0;r<=rows;r++){ g.beginPath(); g.moveTo(0, r*ch); g.lineTo(w, r*ch); g.stroke(); }
   });
+}
+function cellTex(kind){   // 1マス分の床（板・石）。うっすらマスの線入り
+  return canvasTex('cell'+kind, 64, 64, function(g, w, h){
+    var R = rnd(kind==='plank' ? 5 : 9), i;
+    if (kind==='plank'){ for (i=0;i<4;i++){ g.fillStyle = shade('#4a3a2a', .75 + R()*.4); g.fillRect(i*16, 0, 15, h); }
+      g.fillStyle = 'rgba(0,0,0,.5)'; for (i=0;i<4;i++) g.fillRect(i*16+15, 0, 1, h); }
+    else { g.fillStyle = '#3e3e42'; g.fillRect(0,0,w,h); for (i=0;i<14;i++){ g.fillStyle = shade('#4a4a50', .7 + R()*.5); g.fillRect(R()*w, R()*h, 6+R()*14, 4+R()*8); } }
+    g.strokeStyle = 'rgba(232,226,218,.16)'; g.strokeRect(.5, .5, w-1, h-1);
+  });
+}
+function waveTex(){   // 海のさざ波（法線の模様）
+  return canvasTex('wave', 128, 128, function(g, w, h){
+    var img = g.createImageData(w, h), d = img.data;
+    for (var y=0;y<h;y++) for (var x=0;x<w;x++){
+      var a = Math.sin(x/w*Math.PI*6 + Math.sin(y/h*Math.PI*4)*1.5), b = Math.cos(y/h*Math.PI*8 + Math.sin(x/w*Math.PI*2)*2), i = (y*w+x)*4;
+      d[i] = 128 + a*50; d[i+1] = 128 + b*50; d[i+2] = 255; d[i+3] = 255; }
+    g.putImageData(img, 0, 0);
+  }, [24, 24]);
 }
 function circleTex(){
   return canvasTex('circle', 256, 256, function(g, w){
@@ -123,7 +153,7 @@ function create(opt){
   var world = new THREE.Group(); scene.add(world);
   var stage = { cols:1, rows:1, cells:{}, obs:[] }, blocked = {};
   var units = {}, followId = null;
-  var cam = { tilt:C.tilt, yaw:C.yaw, dist:C.dist, gt:C.tilt, gy:C.yaw, gd:C.dist, tx:0, tz:0, gx:0, gz:0 };
+  var cam = { tilt:C.tilt, yaw:C.yaw, dist:C.dist, gt:C.tilt, gy:C.yaw, gd:C.dist, ly:0, gly:0, tx:0, tz:0, gx:0, gz:0 };
   var shadows = true;
 
   function cx(c){ return c + .5 - stage.cols/2; }
@@ -161,19 +191,61 @@ function create(opt){
     world.add(mesh);
   }
 
+  var waterMat = null, props = [];
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[] };
-    clearWorld(); blocked = {};
-    var floor = new THREE.Mesh(new THREE.PlaneGeometry(stage.cols, stage.rows), mat('#3a2c22', floorTex(stage.cols, stage.rows), { roughness:.85 }));
-    floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; world.add(floor);
-    var under = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color:0x0a0806, roughness:1 }));
-    under.rotation.x = -Math.PI/2; under.position.y = -.02; under.receiveShadow = true; world.add(under);
+    clearWorld(); blocked = {}; waterMat = null; props = [];
+    var env = s.env || {}, bg = env.bg != null ? env.bg : DEFAULTS.bg;
+    R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = env.fog ? env.fog[0] : 14; scene.fog.far = env.fog ? env.fog[1] : 30;
+    if (env.moon){ var mo = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); mo.position.set(-8, 14, -12); world.add(mo); }
+    if (s.floor){ outdoorFloor(s, env); }
+    else indoorFloor();
     Object.keys(stage.cells).forEach(function(k){
       var t = stage.cells[k], c = k%100, r = Math.floor(k/100), o = stage.obs[t]; if (!o) return;
       addBlock(c, r, t);
       for (var y=r;y<r+(o.fh||1);y++) for (var x=c;x<c+(o.fw||1);x++) if (o.h>0) blocked[y*100+x] = o.h;
     });
     cam.gx = cam.tx = 0; cam.gz = cam.tz = 0;
+  }
+  // 屋外：マスごとの床（板・石）と海
+  function outdoorFloor(s, env){
+    var F = s.floor, def = s.floorDefault || 'water', mats = {}, posts = {};
+    function at(c, r){ if (c<0 || r<0 || c>=stage.cols || r>=stage.rows) return 'water'; var v = F[r*100+c]; return v || def; }
+    for (var r=0;r<stage.rows;r++) for (var c=0;c<stage.cols;c++){
+      var t = at(c, r);
+      if (t==='water'){ blocked[r*100+c] = 'water'; continue; }
+      var th = t==='plank' ? .18 : 1.2;
+      if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9 }), side, side, side]; }
+      var m = new THREE.Mesh(new THREE.BoxGeometry(1, th, 1), mats[t]); m.position.set(cx(c), -th/2, cz(r)); m.receiveShadow = true; m.castShadow = t==='plank'; world.add(m);
+      if (t==='plank') [[0,0],[1,0],[0,1],[1,1]].forEach(function(o){   // 海に面した角に杭
+        var px = c+o[0], pz = r+o[1], k = pz*1000+px; if (posts[k]) return;
+        if (at(px-1,pz-1)==='water' || at(px,pz-1)==='water' || at(px-1,pz)==='water' || at(px,pz)==='water'){ posts[k] = 1;
+          var p = new THREE.Mesh(new THREE.CylinderGeometry(.09, .1, 2.2, 8), mat(OUTDOOR.posts)); p.position.set(px - stage.cols/2, -1.05, pz - stage.rows/2); p.castShadow = true; world.add(p); } });
+    }
+    if (env.water !== false){
+      var n = waveTex(); n.colorSpace = THREE.NoColorSpace;
+      waterMat = new THREE.MeshStandardMaterial({ color:OUTDOOR.water, roughness:.42, metalness:.15, normalMap:n, normalScale:new THREE.Vector2(.35,.35) });
+      var w = new THREE.Mesh(new THREE.PlaneGeometry(240, 240), waterMat); w.rotation.x = -Math.PI/2; w.position.y = OUTDOOR.waterY; w.receiveShadow = true; world.add(w);
+    }
+  }
+  function indoorFloor(){
+    var floor = new THREE.Mesh(new THREE.PlaneGeometry(stage.cols, stage.rows), mat('#3a2c22', floorTex(stage.cols, stage.rows), { roughness:.85 }));
+    floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; world.add(floor);
+    var under = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color:0x0a0806, roughness:1 }));
+    under.rotation.x = -Math.PI/2; under.position.y = -.02; under.receiveShadow = true; world.add(under);
+  }
+  // 盤の外の大きな置き物（骨のないモデル）。ゆっくり揺れる（sway＝揺れの大きさ）
+  var gl = new GLTFLoader();
+  function addProp(o){
+    gl.load(o.url, function(g){
+      var m = g.scene, box = new THREE.Box3().setFromObject(m), sz = box.getSize(new THREE.Vector3());
+      var k = (o.height || 10) / Math.max(.01, sz.y); m.scale.setScalar(k);
+      m.traverse(function(x){ if (x.isMesh){ x.castShadow = true; x.receiveShadow = true; if (x.material){ x.material.metalness = 0; } } });
+      var holder = new THREE.Group(); m.position.y = -box.min.y*k; holder.add(m);
+      holder.position.set(cx(o.x||0) - .5, o.y || 0, cz(o.z||0) - .5); holder.rotation.y = (o.rotY||0)*Math.PI/180;
+      world.add(holder); props.push({ g:holder, y:o.y||0, sway:o.sway==null ? 1 : o.sway, t:Math.random()*10 });
+      if (o.onLoad) o.onLoad();
+    });
   }
 
   // ===== キャラ（model があれば3Dキャラ、なければ仮の駒）=====
@@ -225,7 +297,7 @@ function create(opt){
     });
   }
   function follow(id){ followId = id; }
-  function view(v){ if (v.tilt!=null) cam.gt = v.tilt; if (v.yaw!=null) cam.gy = v.yaw; if (v.dist!=null) cam.gd = v.dist; }
+  function view(v){ if (v.tilt!=null) cam.gt = v.tilt; if (v.yaw!=null) cam.gy = v.yaw; if (v.dist!=null) cam.gd = v.dist; cam.gly = v.lookY || 0; }
   function setShadows(on){
     shadows = !!on; R.shadowMap.enabled = shadows;
     Object.keys(units).forEach(function(id){ setLight(id, units[id].lkind); });
@@ -263,6 +335,9 @@ function create(opt){
         }
       }
     });
+    if (waterMat){ waterMat.normalMap.offset.x = now*OUTDOOR.wave*.6; waterMat.normalMap.offset.y = now*OUTDOOR.wave; }
+    props.forEach(function(p){ if (!p.sway) return; var a = now*.35 + p.t;   // 巨体の呼吸（ゆっくり上下・わずかに傾く）
+      p.g.position.y = p.y + Math.sin(a)*.25*p.sway; p.g.rotation.z = Math.sin(a*.7)*.012*p.sway; p.g.rotation.x = Math.cos(a*.5)*.01*p.sway; });
     var F = followId && units[followId];
     if (F){ cam.gx = F.x; cam.gz = F.z; }
     cam.tx = ease(cam.tx, cam.gx, C.follow, dt); cam.tz = ease(cam.tz, cam.gz, C.follow, dt);
@@ -270,7 +345,8 @@ function create(opt){
     cam.yaw += angDiff(cam.yaw, cam.gy) * (1 - Math.exp(-C.ease*dt));
     var tr = cam.tilt*Math.PI/180, yr = cam.yaw*Math.PI/180, hd = Math.cos(tr)*cam.dist;
     camera.position.set(cam.tx + Math.sin(yr)*hd, Math.sin(tr)*cam.dist, cam.tz + Math.cos(yr)*hd);
-    camera.lookAt(cam.tx, .4, cam.tz);
+    cam.ly = ease(cam.ly, cam.gly, C.ease, dt);
+    camera.position.y += cam.ly; camera.lookAt(cam.tx, .4 + cam.ly, cam.tz);
     R.render(scene, camera);
   }
   function resize(){
@@ -327,7 +403,7 @@ function create(opt){
     else if (key==='sway'){ D.torch.sway = v; }
   }
 
-  return { tune:tune, setStage:setStage, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
+  return { tune:tune, setStage:setStage, addProp:addProp, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, view:view, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, THREE:THREE };

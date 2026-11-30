@@ -30,6 +30,7 @@
 <div id="ver"></div>
 <div id="msg"></div>
 <div id="bar">
+  <button id="bMap">マップ：埠頭</button>
   <button id="bLight">光：懐中電灯</button>
   <button id="bWho">操作：探索者A</button>
   <button id="bShadow">影：あり</button>
@@ -44,7 +45,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v0.3.2';
+  var PAGE_VER = 'v0.4.0';
   var $ = function(id){ return document.getElementById(id); };
   $('sv').textContent = '3D盤 見本 ' + PAGE_VER;
 
@@ -54,7 +55,8 @@
     {n:'柱', cls:'pillar', h:1.8, w:.5}, {n:'樽', cls:'barrel', h:.7, w:.6}, {n:'祭壇', cls:'altar', h:.6, w:.8},
     {n:'長机', cls:'wood', h:.65, w:1, fw:2, fh:1}, {n:'大岩', cls:'rock', h:1.3, w:1, fw:2, fh:2}, {n:'大祭壇', cls:'altar', h:.8, w:1, fw:2, fh:2},
     {n:'長い壁', cls:'wall', h:1.7, w:1, fw:4, fh:1}, {n:'石の壇', cls:'rock', h:.9, w:1, fw:3, fh:2}, {n:'魔法陣', cls:'circle', h:0, w:1, fw:2, fh:2},
-    {n:'大魔法陣', cls:'circle', h:0, w:1, fw:4, fh:4}, {n:'本棚', cls:'shelf', h:1.9, w:1, join:1}, {n:'完全な壁', cls:'solid', h:2.6, w:1, join:1}
+    {n:'大魔法陣', cls:'circle', h:0, w:1, fw:4, fh:4}, {n:'本棚', cls:'shelf', h:1.9, w:1, join:1}, {n:'完全な壁', cls:'solid', h:2.6, w:1, join:1},
+    {n:'係船柱', cls:'iron', h:.45, w:.35}, {n:'コンテナ', cls:'container', h:1.4, w:1, fw:2, fh:1}   // 16・17 埠頭用
   ];
   // 見本の部屋（戦闘盤の「見本の部屋」と同じ並び）
   function sampleRoom(){
@@ -67,13 +69,43 @@
     put(6,2,12); put(8,2,6);  put(9,6,5); put(7,6,4);
     return { cols:10, rows:8, cells:cells, obs:OBS };
   }
+  // 埠頭（下が陸、まん中に桟橋、まわりは海。沖にクトゥルフ）
+  function dock(){
+    var cells = {}, floor = {}, c, r; function put(c, r, t){ cells[r*100+c] = t; } function fl(c, r, t){ floor[r*100+c] = t; }
+    for (r=9;r<12;r++) for (c=0;c<14;c++) fl(c, r, 'stone');      // 陸
+    for (r=1;r<9;r++) for (c=4;c<10;c++) fl(c, r, 'plank');       // 桟橋
+    for (c=10;c<13;c++) fl(c, 4, 'plank');                        // 横の小さな桟橋
+    for (c=0;c<3;c++) fl(c, 8, 'plank');
+    put(0,10,17); put(2,10,17); put(11,10,17); put(12,11,17);      // コンテナ
+    put(4,6,1); put(4,7,1); put(5,7,1); put(9,3,5); put(8,7,5);    // 木箱・樽
+    put(4,1,16); put(9,1,16); put(12,4,16); put(9,8,16); put(1,8,16);   // 係船柱
+    return { cols:14, rows:12, cells:cells, obs:OBS, floor:floor, floorDefault:'water',
+      env:{ bg:0x0a1418, fog:[18, 72], moon:.9 } };
+  }
+  var MAPS = { dock:{ name:'埠頭', make:dock, view:{ tilt:12, yaw:0, dist:15, lookY:3.5 },
+      prop:{ url:'../assets/model3d/cthulhu.glb', x:7, z:-13, y:-9, height:30, rotY:0 } },
+    room:{ name:'見本の部屋', make:sampleRoom, view:{ tilt:52, yaw:0, dist:8.5 } } };
+  var mapId = 'dock';
   var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb';
-  var UNITS = [
-    { id:'a1', side:'ally', c:2, r:6, dir:270, light:'torch', name:'探索者A', model:HERO },
-    { id:'a2', side:'ally', c:3, r:6, dir:270, light:'broken', name:'探索者B', model:HERO },
-    { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者', model:FAN, height:1.55 },
-    { id:'e2', side:'enemy', c:9, r:4, dir:180, name:'狂信者', model:FAN, height:1.55 }
-  ];
+  var START = {
+    dock:[ { id:'a1', side:'ally', c:6, r:8, dir:270, light:'torch', name:'探索者A', model:HERO },
+      { id:'a2', side:'ally', c:7, r:8, dir:270, light:'broken', name:'探索者B', model:HERO },
+      { id:'e1', side:'enemy', c:5, r:2, dir:90, name:'狂信者', model:FAN, height:1.55 },
+      { id:'e2', side:'enemy', c:8, r:3, dir:90, name:'狂信者', model:FAN, height:1.55 } ],
+    room:[ { id:'a1', side:'ally', c:2, r:6, dir:270, light:'torch', name:'探索者A', model:HERO },
+      { id:'a2', side:'ally', c:3, r:6, dir:270, light:'broken', name:'探索者B', model:HERO },
+      { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者', model:FAN, height:1.55 },
+      { id:'e2', side:'enemy', c:9, r:4, dir:180, name:'狂信者', model:FAN, height:1.55 } ] };
+  var UNITS = [];
+  function loadMap(id){
+    var M = MAPS[id]; mapId = id; busy = false;
+    UNITS.forEach(function(u){ B.removeUnit(u.id); });
+    UNITS = START[id].map(function(u){ var o = Object.assign({}, u); if (lights[o.id]) o.light = lights[o.id]; return o; });
+    B.setStage(M.make()); if (M.prop) B.addProp(M.prop);
+    UNITS.forEach(function(u){ B.addUnit(u); });
+    B.follow(lead); B.view(M.view);
+    $('bMap').textContent = 'マップ：' + M.name;
+  }
   var LNAME = { torch:'懐中電灯', broken:'壊れかけ', lamp:'電気', none:'なし' }, LORDER = ['torch','broken','lamp','none'];
   var B = null, lead = 'a1', busy = false, lights = { a1:'torch', a2:'broken' }, shadow = true;
 
@@ -83,7 +115,7 @@
   // 歩ける道を探す（8方向、背のある物と他のキャラは通れない）
   function occupied(c, r, self){ return UNITS.some(function(u){ return u.id!==self && u.c===c && u.r===r; }); }
   function findPath(u, tc, tr){
-    var S = B ? sampleRoom() : null, W = S.cols, H = S.rows, prev = {}, q = [[u.c, u.r]], k0 = u.r*100+u.c; prev[k0] = -1;
+    var S = MAPS[mapId].make(), W = S.cols, H = S.rows, prev = {}, q = [[u.c, u.r]], k0 = u.r*100+u.c; prev[k0] = -1;
     while (q.length){ var p = q.shift(); if (p[0]===tc && p[1]===tr) break;
       for (var dy=-1;dy<=1;dy++) for (var dx=-1;dx<=1;dx++){ if (!dx && !dy) continue;
         var x = p[0]+dx, y = p[1]+dy, k = y*100+x; if (x<0||y<0||x>=W||y>=H||prev[k]!=null) continue;
@@ -107,9 +139,7 @@
     if (B || !window.Board3D || !window.Chara3D) return;
     $('ver').textContent = '3D盤 見本 ' + PAGE_VER + ' ／ Board3D v' + Board3D.VERSION;
     B = Board3D.create({ canvas:$('cv'), onTap:walk });
-    B.setStage(sampleRoom());
-    UNITS.forEach(function(u){ B.addUnit(u); });
-    B.follow(lead);
+    loadMap(mapId);
     setTimeout(function(){ $('cv').classList.add('on'); }, 50);
     // 設定（部品 SettingsPanel）。初めの値は 3D盤の DEFAULTS から
     var D = Board3D.DEFAULTS;
@@ -133,11 +163,12 @@
   }
   window.addEventListener('board3d-ready', start); window.addEventListener('chara3d-ready', start); start();
 
+  $('bMap').onclick = function(){ if (busy) return; loadMap(mapId==='dock' ? 'room' : 'dock'); };
   $('bLight').onclick = function(){ var k = LORDER[(LORDER.indexOf(lights[lead])+1) % LORDER.length]; lights[lead] = k; B.setLight(lead, k); this.textContent = '光：' + LNAME[k]; };
   $('bWho').onclick = function(){ lead = lead==='a1' ? 'a2' : 'a1'; B.follow(lead); var u = UNITS.filter(function(x){ return x.id===lead; })[0];
     this.textContent = '操作：' + u.name; $('bLight').textContent = '光：' + LNAME[lights[lead]]; };
   $('bShadow').onclick = function(){ shadow = !shadow; B.setShadows(shadow); this.textContent = '影：' + (shadow ? 'あり' : 'なし'); };
-  $('bCam').onclick = function(){ var D = Board3D.DEFAULTS.cam; B.view({ tilt:D.tilt, yaw:D.yaw, dist:D.dist }); };
+  $('bCam').onclick = function(){ B.view(MAPS[mapId].view); };
 
   // 全画面・横向き
   function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
