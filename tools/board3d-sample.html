@@ -32,7 +32,8 @@
 <div id="bar">
   <button id="bMove">移動</button>
   <button id="bMap">マップ：埠頭</button>
-  <button id="bLight">光：懐中電灯</button>
+  <button id="bScene">場面：通常</button>
+  <button id="bLight" style="display:none">光：懐中電灯</button>
   <button id="bWho">操作：探索者A</button>
   <button id="bShadow">影：あり</button>
   <button id="bUp">見上げる</button>
@@ -47,7 +48,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v0.8.0';
+  var PAGE_VER = 'v0.9.0';
   var $ = function(id){ return document.getElementById(id); };
   $('sv').textContent = '3D盤 見本 ' + PAGE_VER;
 
@@ -158,16 +159,17 @@
     setTimeout(function(){ $('cv').classList.add('on'); }, 50);
     // 設定（部品 SettingsPanel）。初めの値は 3D盤の DEFAULTS から
     var D = Board3D.DEFAULTS;
-    SettingsPanel.create({ key:'board3dSampleSettings', button:{ left:'8px', top:'26px' },
+    SettingsPanel.create({ key:'board3dSampleSettings2', button:{ left:'8px', top:'26px' },
       sections:[
         { id:'light', title:'光源', items:[
-          { key:'exposure', label:'全体の明るさ', min:.4, max:2.6, step:.05, value:D.exposure },
-          { key:'hemi', label:'周りのうす明かり', min:0, max:3, step:.05, value:D.hemi[2] },
+          { key:'exposure', label:'全体の明るさ（今の場面）', min:.4, max:2.6, step:.05, value:D.normal.exposure },
+          { key:'hemi', label:'周りの明かり（今の場面）', min:0, max:3, step:.05, value:D.normal.hemi[2] },
+          { key:'sun', label:'空の光（通常の場面）', min:0, max:6, step:.1, value:D.normal.sun[1] },
           { key:'torch', label:'懐中電灯', min:0, max:160, step:1, value:D.torch.power },
           { key:'broken', label:'壊れかけの懐中電灯', min:0, max:120, step:1, value:D.broken.power },
           { key:'lamp', label:'電気', min:0, max:40, step:.5, value:D.lamp.power },
           { key:'face', label:'キャラを照らす光', min:0, max:5, step:.1, value:D.face.power },
-          { key:'self', label:'足元の明かり', min:0, max:8, step:.1, value:D.self.power } ] },
+          { key:'self', label:'まわりの明かり', min:0, max:8, step:.1, value:D.self.power } ] },
         { id:'move', title:'動き', items:[
           { key:'walk', label:'1マス歩く時間（秒）', min:.15, max:.8, step:.01, value:D.walk },
           { key:'turn', label:'振り向きの速さ', min:2, max:20, step:.5, value:D.turn },
@@ -180,6 +182,9 @@
 
   $('bMove').onclick = function(){ if (!busy) setMove(!moving); };
   $('bMap').onclick = function(){ if (busy) return; loadMap(mapId==='dock' ? 'room' : 'dock'); };
+  // 場面：通常（懐中電灯なし）と夜の探索（暗闇と懐中電灯）
+  $('bScene').onclick = function(){ var dark = B.lighting() !== 'dark'; B.setLighting(dark ? 'dark' : 'normal');
+    this.textContent = '場面：' + (dark ? '夜の探索' : '通常'); $('bLight').style.display = dark ? '' : 'none'; };
   $('bLight').onclick = function(){ var k = LORDER[(LORDER.indexOf(lights[lead])+1) % LORDER.length]; lights[lead] = k; B.setLight(lead, k); this.textContent = '光：' + LNAME[k]; };
   $('bWho').onclick = function(){ lead = lead==='a1' ? 'a2' : 'a1'; B.follow(lead); var u = UNITS.filter(function(x){ return x.id===lead; })[0];
     this.textContent = '操作：' + u.name; $('bLight').textContent = '光：' + LNAME[lights[lead]]; };
