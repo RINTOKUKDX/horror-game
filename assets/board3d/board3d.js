@@ -14,7 +14,8 @@
 //   addUnit に model:'GLBのURL', height:背の高さ を付けると、3Dキャラ（Chara3D）を盤の中に立たせる（歩くと歩きの動き）
 //   b.chara('a1') → そのキャラの Chara3D（setMode('battle') や play('slash') を頼める）
 //   b.faceUnit('a1', 度)  b.setLight('a1', 'torch'|'broken'|'lamp'|'none')  b.removeUnit('a1')
-//   b.follow('a1')  カメラが追う   b.view({ tilt, yaw, dist, lookY })  画角（lookY＝見る高さを上げる）（なめらかに変わる）
+//   b.follow('a1')  カメラが追う   b.view({ tilt, yaw, dist, lookY, pitch })  画角（lookY＝見る高さを上げる、pitch＝その場で見上げる角度）
+//   b.lookUp(度)  その場で見上げる（0で戻す）   b.addScenery({ type:'crane'|'warehouse'|'lamp'|'land', c, r, ... })  背景の建物（部品 scenery.js）（なめらかに変わる）
 //   setStage に floor:{ key:'water'|'plank'|'stone' }（マスごとの床。water は海＝通れない）、floorDefault、
 //     env:{ bg, fog:[近,遠], water:true, moon:強さ } を付けると屋外（埠頭など）になる
 //   b.addProp({ url, x, z, y, height, rotY, sway })  盤の外の大きな置き物（クトゥルフなど）。x,z はマス、height は背の高さ（マス）
@@ -24,9 +25,10 @@
 
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
+import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.4.1';
+var VERSION = '0.5.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -38,10 +40,10 @@ var DEFAULTS = {
   self:  { color:0xffd8a0, power:3, dist:2.8 },   // 自分の足元のほのかな明かり
   face:  { color:0xfff1e0, power:1.2, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
-  cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:50, minTilt:3, maxLook:40, maxTilt:85, ease:4.5, follow:5 },
+  cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:50, minTilt:3, maxLook:40, maxPitch:55, maxTilt:85, ease:4.5, follow:5 },
   walk: 0.32,            // 1マス歩く秒数
   turn: 9,               // 振り向きの速さ（大きいほど速い）
-  dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6,   // 指でなぞった時の回る量
+  dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6, dragPitch: 0.3,   // 指でなぞった時の回る量
   maxRatio: 1.5          // 画面の細かさの上限（重さ対策）
 };
 
@@ -154,7 +156,7 @@ function create(opt){
   var world = new THREE.Group(); scene.add(world);
   var stage = { cols:1, rows:1, cells:{}, obs:[] }, blocked = {};
   var units = {}, followId = null;
-  var cam = { tilt:C.tilt, yaw:C.yaw, dist:C.dist, gt:C.tilt, gy:C.yaw, gd:C.dist, ly:0, gly:0, tx:0, tz:0, gx:0, gz:0 };
+  var cam = { tilt:C.tilt, yaw:C.yaw, dist:C.dist, gt:C.tilt, gy:C.yaw, gd:C.dist, ly:0, gly:0, pi:0, gpi:0, tx:0, tz:0, gx:0, gz:0 };
   var shadows = true;
 
   function cx(c){ return c + .5 - stage.cols/2; }
@@ -192,10 +194,10 @@ function create(opt){
     world.add(mesh);
   }
 
-  var waterMat = null, props = [];
+  var waterMat = null, props = [], scen = [];
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[] };
-    clearWorld(); blocked = {}; waterMat = null; props = [];
+    clearWorld(); blocked = {}; waterMat = null; props = []; scen = [];
     var env = s.env || {}, bg = env.bg != null ? env.bg : DEFAULTS.bg;
     R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = env.fog ? env.fog[0] : 14; scene.fog.far = env.fog ? env.fog[1] : 30;
     if (env.moon){ var mo = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); mo.position.set(-8, 14, -12); world.add(mo); }
@@ -236,6 +238,12 @@ function create(opt){
     floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; world.add(floor);
     var under = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color:0x0a0806, roughness:1 }));
     under.rotation.x = -Math.PI/2; under.position.y = -.02; under.receiveShadow = true; world.add(under);
+  }
+  // 背景の建物（部品 Scenery）。c, r＝マスの位置（盤の外でもよい、小数も可）、rotY＝向き（度）
+  function addScenery(o){
+    var b = Scenery.build(THREE, o); if (!b) return;
+    b.obj.position.set((o.c||0) - stage.cols/2, o.y || 0, (o.r||0) - stage.rows/2); b.obj.rotation.y = (o.rotY||0)*Math.PI/180;
+    world.add(b.obj); if (b.tick) scen.push(b.tick);
   }
   // 盤の外の大きな置き物（骨のないモデル）。ゆっくり揺れる（sway＝揺れの大きさ）
   var gl = new GLTFLoader();
@@ -300,7 +308,7 @@ function create(opt){
     });
   }
   function follow(id){ followId = id; }
-  function view(v){ if (v.tilt!=null) cam.gt = v.tilt; if (v.yaw!=null) cam.gy = v.yaw; if (v.dist!=null) cam.gd = v.dist; cam.gly = v.lookY || 0; }
+  function view(v){ if (v.tilt!=null) cam.gt = v.tilt; if (v.yaw!=null) cam.gy = v.yaw; if (v.dist!=null) cam.gd = v.dist; cam.gly = v.lookY || 0; cam.gpi = v.pitch || 0; }
   function setShadows(on){
     shadows = !!on; R.shadowMap.enabled = shadows;
     Object.keys(units).forEach(function(id){ setLight(id, units[id].lkind); });
@@ -339,6 +347,7 @@ function create(opt){
       }
     });
     if (waterMat){ waterMat.normalMap.offset.x = now*OUTDOOR.wave*.6; waterMat.normalMap.offset.y = now*OUTDOOR.wave; }
+    scen.forEach(function(f){ f(now); });
     props.forEach(function(p){ if (!p.sway) return; var a = now*.35 + p.t;   // 巨体の呼吸（ゆっくり上下・わずかに傾く）
       p.g.position.y = p.y + Math.sin(a)*.25*p.sway; p.g.rotation.z = Math.sin(a*.7)*.012*p.sway; p.g.rotation.x = Math.cos(a*.5)*.01*p.sway; });
     var F = followId && units[followId];
@@ -349,7 +358,8 @@ function create(opt){
     var tr = cam.tilt*Math.PI/180, yr = cam.yaw*Math.PI/180, hd = Math.cos(tr)*cam.dist;
     camera.position.set(cam.tx + Math.sin(yr)*hd, Math.sin(tr)*cam.dist, cam.tz + Math.cos(yr)*hd);
     cam.ly = ease(cam.ly, cam.gly, C.ease, dt);
-    camera.position.y += cam.ly; camera.lookAt(cam.tx, .4 + cam.ly, cam.tz);
+    camera.lookAt(cam.tx, .4 + cam.ly, cam.tz);
+    cam.pi = ease(cam.pi, cam.gpi, C.ease, dt); if (cam.pi > .01) camera.rotateX(cam.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
     R.render(scene, camera);
   }
   function resize(){
@@ -380,8 +390,8 @@ function create(opt){
       if (moved > 8){ cam.gy -= dx*DEFAULTS.dragYaw;
         // 上になぞる：まず角度を寝かせ、いちばん寝かせたら見る高さを上げて見上げる（下になぞると逆の順で戻る）
         var nt = cam.gt + dy*DEFAULTS.dragTilt;
-        if (dy < 0 && nt < C.minTilt){ cam.gly = Math.min(C.maxLook, cam.gly + (C.minTilt - nt)*DEFAULTS.dragLook); nt = C.minTilt; }
-        else if (dy > 0 && cam.gly > 0){ cam.gly = Math.max(0, cam.gly - dy*DEFAULTS.dragTilt*DEFAULTS.dragLook); nt = cam.gt; }
+        if (dy < 0 && nt < C.minTilt){ cam.gpi = Math.min(C.maxPitch, cam.gpi - dy*DEFAULTS.dragPitch); nt = C.minTilt; }
+        else if (dy > 0 && cam.gpi > 0){ cam.gpi = Math.max(0, cam.gpi - dy*DEFAULTS.dragPitch); nt = cam.gt; }
         cam.gt = Math.max(C.minTilt, Math.min(C.maxTilt, nt)); } }
     else if (a.length===2 && pinch0){ var d = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
       cam.gd = Math.max(C.minDist, Math.min(C.maxDist, dist0 * pinch0 / Math.max(20, d))); }
@@ -411,7 +421,7 @@ function create(opt){
     else if (key==='sway'){ D.torch.sway = v; }
   }
 
-  return { tune:tune, setStage:setStage, addProp:addProp, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
+  return { tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, view:view, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, THREE:THREE };
