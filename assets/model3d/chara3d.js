@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.3.0';
+var VERSION = '1.3.1';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -126,7 +126,7 @@ var POSE = {
   // 普段：体をゆらゆら左右に、首をゆっくりかしげる、腕も少し揺れる
   cute: function(self, t, w){
     var P = DEFAULTS.cute, B = self.B, a = t*2.6*P.speed, s = Math.sin(a);
-    rotM(self, B.Hips, 'z', s*P.sway*w);
+    rotM(self, B.Spine, 'z', s*P.sway*w);   // 腰は動かさない（足が滑って浮いて見えるため）
     rotM(self, B.Spine2, 'z', -s*P.sway*.6*w);
     rotM(self, B.Spine1, 'x', Math.sin(a*2)*1.2*w);   // 呼吸
     rotM(self, B.Head, 'z', Math.sin(t*1.3*P.speed)*P.tilt*w);
@@ -136,14 +136,14 @@ var POSE = {
   // 戦闘：前かがみで拳を前に構え、小さく弾む
   ready: function(self, t, w){
     var P = DEFAULTS.ready, B = self.B, a = t*3.2*P.speed, s = Math.sin(a);
-    rotM(self, B.Hips, 'y', P.twist*w);
+    rotM(self, B.Spine, 'y', P.twist*w);
     rotM(self, B.Spine, 'x', (P.lean + s*P.bob)*w);
     rotM(self, B.Spine2, 'y', -P.twist*.5*w);
     rotM(self, B.Head, 'x', (-P.lean*.6 - s*P.bob*.5)*w);
     rotM(self, B.LeftArm, 'x', -P.arm*w); rotM(self, B.LeftArm, 'z', -P.close*w);
     rotM(self, B.RightArm, 'x', -P.arm*w); rotM(self, B.RightArm, 'z', P.close*w);
     rotM(self, B.LeftForeArm, 'x', (-P.fore + s*3)*w); rotM(self, B.RightForeArm, 'x', (-P.fore - s*3)*w);
-    rotM(self, B.Hips, 'z', Math.sin(a*.5)*1.5*w);
+    rotM(self, B.Spine1, 'z', Math.sin(a*.5)*1.5*w);
   }
 };
 

@@ -30,6 +30,7 @@
 <div id="ver"></div>
 <div id="msg"></div>
 <div id="bar">
+  <button id="bMove">移動</button>
   <button id="bMap">マップ：埠頭</button>
   <button id="bLight">光：懐中電灯</button>
   <button id="bWho">操作：探索者A</button>
@@ -46,7 +47,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v0.7.0';
+  var PAGE_VER = 'v0.7.1';
   var $ = function(id){ return document.getElementById(id); };
   $('sv').textContent = '3D盤 見本 ' + PAGE_VER;
 
@@ -114,7 +115,7 @@
     B.setStage(M.make()); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(u); });
     B.follow(lead); B.view(M.view);
-    $('bMap').textContent = 'マップ：' + M.name; $('bUp').textContent = '見上げる';
+    $('bMap').textContent = 'マップ：' + M.name; moving = false; $('bMove').textContent = '移動'; $('bUp').textContent = '見上げる';
   }
   var LNAME = { torch:'懐中電灯', broken:'壊れかけ', lamp:'電気', none:'なし' }, LORDER = ['torch','broken','lamp','none'];
   var B = null, lead = 'a1', busy = false, lights = { a1:'torch', a2:'broken' }, shadow = true;
@@ -136,13 +137,17 @@
     var path = []; for (var kk=kt; kk!==k0; kk=prev[kk]) path.unshift([kk%100, Math.floor(kk/100)]);
     return path;
   }
+  // 移動：ボタンを押すとマスの線が出て、行き先を押すと歩く。着いたら線は消える
+  var moving = false;
+  function setMove(on){ moving = on; B.showGrid(on); $('bMove').textContent = on ? 'やめる' : '移動'; if (on) say('行き先のマスを押してください'); }
   async function walk(c, r){
+    if (!moving){ say('「移動」を押してから行き先を選びます'); return; }
     if (busy) return; var u = UNITS.filter(function(x){ return x.id===lead; })[0];
     if (B.isBlocked(c, r) || occupied(c, r, u.id)){ say('そこへは行けない'); return; }
     var path = findPath(u, c, r); if (!path){ say('道がない'); return; }
     busy = true;
     for (var i=0;i<path.length;i++){ await B.moveUnit(u.id, path[i][0], path[i][1]); u.c = path[i][0]; u.r = path[i][1]; }
-    busy = false;
+    busy = false; setMove(false);
   }
 
   function start(){
@@ -173,6 +178,7 @@
   }
   window.addEventListener('board3d-ready', start); window.addEventListener('chara3d-ready', start); start();
 
+  $('bMove').onclick = function(){ if (!busy) setMove(!moving); };
   $('bMap').onclick = function(){ if (busy) return; loadMap(mapId==='dock' ? 'room' : 'dock'); };
   $('bLight').onclick = function(){ var k = LORDER[(LORDER.indexOf(lights[lead])+1) % LORDER.length]; lights[lead] = k; B.setLight(lead, k); this.textContent = '光：' + LNAME[k]; };
   $('bWho').onclick = function(){ lead = lead==='a1' ? 'a2' : 'a1'; B.follow(lead); var u = UNITS.filter(function(x){ return x.id===lead; })[0];
@@ -190,7 +196,7 @@
     try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
     try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
     $('start').style.display = 'none';
-    say('床を押すと歩く／なぞると回る／2本指で寄る・引く');
+    say('「移動」→行き先を押すと歩く／なぞると回る／2本指で寄る・引く');
   };
 })();
 </script>
