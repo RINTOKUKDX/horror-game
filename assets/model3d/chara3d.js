@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.2.2';
+var VERSION = '1.3.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -147,6 +147,20 @@ var POSE = {
   }
 };
 
+// 輪郭の光：視線に対して横を向いている面ほど光る（rim＝{ color, power, pow }）
+function addRim(m, rim){
+  m.traverse(function(o){ if (!o.isMesh || !o.material) return;
+    o.material = Array.isArray(o.material) ? o.material.map(function(x){ return x.clone(); }) : o.material.clone();
+    [].concat(o.material).forEach(function(mt){
+      mt.onBeforeCompile = function(sh){
+        sh.uniforms.rimColor = { value:new THREE.Color(rim.color).multiplyScalar(rim.power) }; sh.uniforms.rimPow = { value:rim.pow };
+        sh.fragmentShader = 'uniform vec3 rimColor; uniform float rimPow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\n totalEmissiveRadiance += rimColor * pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), rimPow);');
+      };
+      mt.customProgramCacheKey = function(){ return 'rim'; };
+    }); });
+}
+
 function Inst(opt){
   var self = this;
   this.canvas = opt.canvas || null; this.parent = opt.parent || null;
@@ -170,6 +184,7 @@ function Inst(opt){
     var hi = top ? top.getWorldPosition(v).y : lo + (mx-lo)*1.12;   // 頭のてっぺんの骨がないモデル（Mixamo以外の骨）は一番上の骨から見積もる
     var s = (opt.height || DEFAULTS.height) / Math.max(0.01, hi - lo);
     m.scale.multiplyScalar(s); m.position.y = -lo*s;
+    if (opt.rim) addRim(m, opt.rim);   // 輪郭をうっすら光らせる（背景にまぎれないように）
     if (self.parent) m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = false; /* 自分の影は受けない（黒いギザギザ対策） */ } });
     self.holder.add(m); self.model = m;
     self.mixer = new THREE.AnimationMixer(m);

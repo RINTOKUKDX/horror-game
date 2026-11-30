@@ -46,7 +46,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v0.6.0';
+  var PAGE_VER = 'v0.7.0';
   var $ = function(id){ return document.getElementById(id); };
   $('sv').textContent = '3D盤 見本 ' + PAGE_VER;
 
@@ -84,7 +84,7 @@
     return { cols:28, rows:24, cells:cells, obs:OBS, floor:floor, floorDefault:'water',
       env:{ bg:0x0a1418, fog:[30, 320], moon:.9 } };
   }
-  var MAPS = { dock:{ name:'埠頭', make:dock, view:{ tilt:15, yaw:0, dist:21, lookY:5 },
+  var MAPS = { dock:{ name:'埠頭', make:dock, view:{ tilt:52, yaw:0, dist:13 }, upView:{ tilt:12, yaw:0, dist:21, lookY:5, pitch:38 },   // 戦闘用（上から近め）と見上げる演出用
       prop:{ url:'../assets/model3d/cthulhu.glb', x:14, z:-70, y:-62, height:180, rotY:0 },
       // 盤の外の景色（部品 scenery.js）。手前（+r）が陸地で倉庫と街灯、岸にクレーン
       scenery:[
@@ -114,7 +114,7 @@
     B.setStage(M.make()); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(u); });
     B.follow(lead); B.view(M.view);
-    $('bMap').textContent = 'マップ：' + M.name;
+    $('bMap').textContent = 'マップ：' + M.name; $('bUp').textContent = '見上げる';
   }
   var LNAME = { torch:'懐中電灯', broken:'壊れかけ', lamp:'電気', none:'なし' }, LORDER = ['torch','broken','lamp','none'];
   var B = null, lead = 'a1', busy = false, lights = { a1:'torch', a2:'broken' }, shadow = true;
@@ -178,7 +178,9 @@
   $('bWho').onclick = function(){ lead = lead==='a1' ? 'a2' : 'a1'; B.follow(lead); var u = UNITS.filter(function(x){ return x.id===lead; })[0];
     this.textContent = '操作：' + u.name; $('bLight').textContent = '光：' + LNAME[lights[lead]]; };
   $('bShadow').onclick = function(){ shadow = !shadow; B.setShadows(shadow); this.textContent = '影：' + (shadow ? 'あり' : 'なし'); };
-  $('bUp').onclick = function(){ var up = B.pitch() < 20; B.lookUp(up ? 40 : 0); this.textContent = up ? '見下ろす' : '見上げる'; };
+  $('bUp').onclick = function(){ var M = MAPS[mapId], up = this.textContent === '見上げる';
+    if (up){ if (M.upView) B.view(M.upView); else B.lookUp(40); } else B.view(M.view);
+    this.textContent = up ? '戦闘の画角へ' : '見上げる'; };
   $('bCam').onclick = function(){ B.view(MAPS[mapId].view); $('bUp').textContent = '見上げる'; };
 
   // 全画面・横向き
