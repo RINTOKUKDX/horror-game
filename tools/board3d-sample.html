@@ -34,6 +34,7 @@
   <button id="bLight">光：懐中電灯</button>
   <button id="bWho">操作：探索者A</button>
   <button id="bShadow">影：あり</button>
+  <button id="bUp">見上げる</button>
   <button id="bCam">画角を戻す</button>
 </div>
 <div id="start"><b>タップして始める</b><span>全画面・横向きになります</span><span id="sv"></span></div>
@@ -45,7 +46,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v0.4.1';
+  var PAGE_VER = 'v0.5.0';
   var $ = function(id){ return document.getElementById(id); };
   $('sv').textContent = '3D盤 見本 ' + PAGE_VER;
 
@@ -81,10 +82,18 @@
     put(18,5,5); put(15,14,5); put(10,4,5); put(5,14,5); put(24,7,5);   // 樽
     put(9,2,16); put(18,2,16); put(9,9,16); put(18,11,16); put(25,7,16); put(25,8,16); put(2,13,16); put(2,14,16); put(12,17,16);   // 係船柱
     return { cols:28, rows:24, cells:cells, obs:OBS, floor:floor, floorDefault:'water',
-      env:{ bg:0x0a1418, fog:[26, 150], moon:.9 } };
+      env:{ bg:0x0a1418, fog:[30, 320], moon:.9 } };
   }
-  var MAPS = { dock:{ name:'埠頭', make:dock, view:{ tilt:10, yaw:0, dist:17, lookY:6 },
-      prop:{ url:'../assets/model3d/cthulhu.glb', x:14, z:-22, y:-20, height:60, rotY:0 } },
+  var MAPS = { dock:{ name:'埠頭', make:dock, view:{ tilt:15, yaw:0, dist:21, lookY:5 },
+      prop:{ url:'../assets/model3d/cthulhu.glb', x:14, z:-70, y:-62, height:180, rotY:0 },
+      // 盤の外の景色（部品 scenery.js）。手前（+r）が陸地で倉庫と街灯、岸にクレーン
+      scenery:[
+        { type:'land', c:14, r:21, w:150, d:6 }, { type:'land', c:14, r:62, w:170, d:76 },
+        { type:'crane', c:-9, r:21 }, { type:'crane', c:37, r:21, h:38, arm:52 },
+        { type:'warehouse', c:-22, r:44, rotY:180 }, { type:'warehouse', c:4, r:48, rotY:180, w:20 }, { type:'warehouse', c:28, r:46, rotY:180, w:24, h:10 },
+        { type:'warehouse', c:52, r:44, rotY:180 }, { type:'warehouse', c:-10, r:70, rotY:180, w:30, h:12, d:18 }, { type:'warehouse', c:30, r:72, rotY:180, w:30, h:12, d:18 },
+        { type:'lamp', c:3, r:24.4, rotY:180 }, { type:'lamp', c:25, r:24.4, rotY:180, flicker:true }, { type:'lamp', c:8.5, r:17.6, rotY:90 }, { type:'lamp', c:19.5, r:17.6, rotY:-90 },
+        { type:'lamp', c:-1.5, r:19, rotY:90 }, { type:'lamp', c:29.5, r:19, rotY:-90 }, { type:'lamp', c:-6, r:30, rotY:180 }, { type:'lamp', c:36, r:30, rotY:180 } ] },
     room:{ name:'見本の部屋', make:sampleRoom, view:{ tilt:52, yaw:0, dist:8.5 } } };
   var mapId = 'dock';
   var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb';
@@ -102,7 +111,7 @@
     var M = MAPS[id]; mapId = id; busy = false;
     UNITS.forEach(function(u){ B.removeUnit(u.id); });
     UNITS = START[id].map(function(u){ var o = Object.assign({}, u); if (lights[o.id]) o.light = lights[o.id]; return o; });
-    B.setStage(M.make()); if (M.prop) B.addProp(M.prop);
+    B.setStage(M.make()); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(u); });
     B.follow(lead); B.view(M.view);
     $('bMap').textContent = 'マップ：' + M.name;
@@ -169,7 +178,8 @@
   $('bWho').onclick = function(){ lead = lead==='a1' ? 'a2' : 'a1'; B.follow(lead); var u = UNITS.filter(function(x){ return x.id===lead; })[0];
     this.textContent = '操作：' + u.name; $('bLight').textContent = '光：' + LNAME[lights[lead]]; };
   $('bShadow').onclick = function(){ shadow = !shadow; B.setShadows(shadow); this.textContent = '影：' + (shadow ? 'あり' : 'なし'); };
-  $('bCam').onclick = function(){ B.view(MAPS[mapId].view); };
+  $('bUp').onclick = function(){ var up = B.pitch() < 20; B.lookUp(up ? 40 : 0); this.textContent = up ? '見下ろす' : '見上げる'; };
+  $('bCam').onclick = function(){ B.view(MAPS[mapId].view); $('bUp').textContent = '見上げる'; };
 
   // 全画面・横向き
   function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
