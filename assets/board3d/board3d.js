@@ -30,13 +30,18 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.9.0';
+var VERSION = '0.10.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
   exposure: 1.35,        // 全体の明るさ（夜の探索）
   // 通常の明るさ（懐中電灯なし・真っ暗ではない場面）。setLighting('normal') で切り替え
-  normal: { hemi:[0xc0ccd8, 0x4a4034, 1.7], sun:[0xfff2e0, 3.4], exposure:1.3, bg:0x7a8792, fog:[50, 300], water:0x2e4a56 },
+  //   ゲームエンジン（Unreal・Unity・Filament）の目安に合わせた値：
+  //   ・影の中の明るさ＝日なたの2〜3割（空の光で影を真っ黒にしない）
+  //   ・下からの照り返し＝地面の色×日差し（影側の顔や服が沈まない）
+  //   ・足元は丸い影を濃く置かず、接地の影として薄く（本物の影と二重にしない）
+  //   ・色の整え方は AgX（白飛びしにくく、色が転びにくい標準）
+  normal: { hemi:[0xc4d2e2, 0x8a7a66, 1.6], sun:[0xfff1dc, 3.2], exposure:1.25, bg:0x8a98a4, fog:[50, 300], water:0x2e4a56, blob:.28, tone:'agx' },
   hemi: [0x6a7a9a, 0x2a1c10, 1.1],   // 周りのうす明かり（暗い所も家具や床がうっすら見える）
   torch: { color:0xffe2b0, power:65, dist:8.5, angle:38, penumbra:0.55, height:1.15, sway:1.6 },   // 懐中電灯（angle＝片側の角度）
   broken:{ color:0xffd29a, power:38, dist:5.5, angle:34, penumbra:0.6 },                          // 壊れかけ（チカチカ）
@@ -330,7 +335,7 @@ function create(opt){
     if (u.model && window.Chara3D){ var hold = new THREE.Group(); g.add(hold);
       k3 = window.Chara3D.create({ url:u.model, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height, rim:DEFAULTS.rim }); }
     var fl = new THREE.PointLight(DEFAULTS.face.color, DEFAULTS.face.power, DEFAULTS.face.dist, 2); scene.add(fl);
-    var U = { id:u.id, k3:k3, fl:fl, foot:foot, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
+    var U = { id:u.id, k3:k3, fl:fl, foot:foot, blob:blob, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
       mv:null, light:null, lkind:'none', target:new THREE.Object3D(), t:Math.random()*10 };
     g.position.set(U.x, 0, U.z); scene.add(g); scene.add(U.target);
     units[u.id] = U; setLight(u.id, u.light || (u.side==='ally' ? 'torch' : 'none'));
@@ -346,6 +351,8 @@ function create(opt){
     R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = fog[0]; scene.fog.far = fog[1];
     var h = dark ? D.hemi : N.hemi; hemi.color.set(h[0]); hemi.groundColor.set(h[1]); hemi.intensity = h[2];
     R.toneMappingExposure = dark ? D.exposure : N.exposure;
+    var tm = (!dark && N.tone === 'agx' && THREE.AgXToneMapping) ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    if (R.toneMapping !== tm){ R.toneMapping = tm; scene.traverse(function(o){ var m = o.material; if (m) [].concat(m).forEach(function(x){ x.needsUpdate = true; }); }); }
     sun.visible = !dark; sun.color.set(N.sun[0]); sun.intensity = N.sun[1]; sun.castShadow = shadows;
     if (moonLight) moonLight.visible = dark;
     if (waterMat) waterMat.color.set(dark ? OUTDOOR.water : N.water);
@@ -355,6 +362,7 @@ function create(opt){
     var dark = mode === 'dark';
     if (U.light) U.light.visible = dark;
     U.fl.visible = dark; U.foot.visible = dark && U.side==='ally';
+    if (U.blob) U.blob.material.opacity = dark ? DEFAULTS.blob.opacity : DEFAULTS.normal.blob;
     if (U.k3) U.k3.setRim(dark ? 1 : 0);
   }
   function setLight(id, kind){
