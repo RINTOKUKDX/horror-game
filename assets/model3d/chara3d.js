@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.3.1';
+var VERSION = '1.3.2';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -152,10 +152,11 @@ function addRim(m, rim){
   m.traverse(function(o){ if (!o.isMesh || !o.material) return;
     o.material = Array.isArray(o.material) ? o.material.map(function(x){ return x.clone(); }) : o.material.clone();
     [].concat(o.material).forEach(function(mt){
+      mt.roughness = Math.max(mt.roughness == null ? 1 : mt.roughness, .85);   // てかりを抑える（服の白い欠けに見えるため）
       mt.onBeforeCompile = function(sh){
         sh.uniforms.rimColor = { value:new THREE.Color(rim.color).multiplyScalar(rim.power) }; sh.uniforms.rimPow = { value:rim.pow };
         sh.fragmentShader = 'uniform vec3 rimColor; uniform float rimPow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
-          '#include <emissivemap_fragment>\n totalEmissiveRadiance += rimColor * pow(1.0 - clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), rimPow);');
+          '#include <emissivemap_fragment>\n totalEmissiveRadiance += rimColor * pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), rimPow);');
       };
       mt.customProgramCacheKey = function(){ return 'rim'; };
     }); });

@@ -29,7 +29,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.7.1';
+var VERSION = '0.8.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -39,16 +39,17 @@ var DEFAULTS = {
   broken:{ color:0xffd29a, power:38, dist:5.5, angle:34, penumbra:0.6 },                          // 壊れかけ（チカチカ）
   lamp:  { color:0xfff0d0, power:14, dist:12, height:2.4 },                                         // 電気（周り全部）
   self:  { color:0xffd8a0, power:3, dist:2.8 },   // 自分の足元のほのかな明かり
-  face:  { color:0xfff1e0, power:1.2, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）
+  face:  { color:0xfff1e0, power:.35, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
   cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:50, minTilt:3, maxLook:40, maxPitch:55, maxTilt:85, ease:4.5, follow:5 },
   walk: 0.32,            // 1マス歩く秒数
   turn: 9,               // 振り向きの速さ（大きいほど速い）
   dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6, dragPitch: 0.3,   // 指でなぞった時の回る量
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
-  see: { alpha:.22, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
+  see: { alpha:.1, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
-  rim: { color:0xc8d6f0, power:.28, pow:3.4 }         // キャラの輪郭の光（色・強さ・細さ）
+  rim: { color:0xc8d6f0, power:.12, pow:4 },
+  blob: { size:1.15, opacity:.75 }   // 足元の影（地面に立っているように見せる）         // キャラの輪郭の光（色・強さ・細さ）
 };
 
 // 屋外の決まり（海・月明かり）
@@ -119,7 +120,13 @@ function cellTex(kind){   // 1マス分の床（板・石）。マスの線は�
     var R = rnd(kind==='plank' ? 5 : 9), i;
     if (kind==='plank'){ for (i=0;i<4;i++){ g.fillStyle = shade('#4a3a2a', .75 + R()*.4); g.fillRect(i*16, 0, 15, h); }
       g.fillStyle = 'rgba(0,0,0,.5)'; for (i=0;i<4;i++) g.fillRect(i*16+15, 0, 1, h); }
-    else { g.fillStyle = '#3e3e42'; g.fillRect(0,0,w,h); for (i=0;i<14;i++){ g.fillStyle = shade('#4a4a50', .7 + R()*.5); g.fillRect(R()*w, R()*h, 6+R()*14, 4+R()*8); } }
+    else { g.fillStyle = '#3a3a3e'; g.fillRect(0,0,w,h); for (i=0;i<60;i++){ g.fillStyle = shade('#3e3e44', .85 + R()*.25); g.fillRect(R()*w, R()*h, 2+R()*4, 2+R()*3); } }
+  });
+}
+function blobTex(){   // 足元の影（まん中が濃く、外へぼける丸）
+  return canvasTex('blob', 64, 64, function(g, w){
+    var gr = g.createRadialGradient(w/2, w/2, 0, w/2, w/2, w/2); gr.addColorStop(0, 'rgba(0,0,0,.85)'); gr.addColorStop(.55, 'rgba(0,0,0,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, w, w);
   });
 }
 function waveTex(){   // 海のさざ波（法線の模様）
@@ -308,6 +315,8 @@ function create(opt){
     nose.rotation.x = Math.PI/2; nose.position.set(0, .95, .26); g.add(nose);
     var ring = new THREE.Mesh(new THREE.RingGeometry(.34, .42, 28), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:.55, depthWrite:false }));
     ring.rotation.x = -Math.PI/2; ring.position.y = .015; g.add(ring);
+    var BL = DEFAULTS.blob, blob = new THREE.Mesh(new THREE.PlaneGeometry(BL.size, BL.size), new THREE.MeshBasicMaterial({ map:blobTex(), transparent:true, opacity:BL.opacity, depthWrite:false }));
+    blob.rotation.x = -Math.PI/2; blob.position.y = .008; g.add(blob);
     var foot = new THREE.PointLight(DEFAULTS.self.color, u.side==='ally' ? DEFAULTS.self.power : 0, DEFAULTS.self.dist, 2); foot.position.y = .9; g.add(foot);
     var k3 = null;
     if (u.model && window.Chara3D){ var hold = new THREE.Group(); g.add(hold);
