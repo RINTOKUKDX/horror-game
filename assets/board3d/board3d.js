@@ -15,6 +15,7 @@
 //   b.chara('a1') → そのキャラの Chara3D（setMode('battle') や play('slash') を頼める）
 //   b.faceUnit('a1', 度)  b.setLight('a1', 'torch'|'broken'|'lamp'|'none')  b.removeUnit('a1')
 //   b.follow('a1')  カメラが追う   b.view({ tilt, yaw, dist, lookY, pitch })  画角（lookY＝見る高さを上げる、pitch＝その場で見上げる角度）
+//   b.setLighting('normal'|'dark')  場面の明るさ（通常＝懐中電灯なし／夜の探索＝暗闇と懐中電灯）。最初は通常
 //   b.showGrid(true/false)  歩けるマスの線をフェードで出す・消す（移動や攻撃を選んでいる時だけ出す）
 //   b.lookUp(度)  その場で見上げる（0で戻す）   b.addScenery({ type:'crane'|'warehouse'|'lamp'|'land', c, r, ... })  背景の建物（部品 scenery.js）（なめらかに変わる）
 //   setStage に floor:{ key:'water'|'plank'|'stone' }（マスごとの床。water は海＝通れない）、floorDefault、
@@ -29,16 +30,18 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.8.0';
+var VERSION = '0.9.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
-  exposure: 1.35,        // 全体の明るさ
+  exposure: 1.35,        // 全体の明るさ（夜の探索）
+  // 通常の明るさ（懐中電灯なし・真っ暗ではない場面）。setLighting('normal') で切り替え
+  normal: { hemi:[0xc0ccd8, 0x4a4034, 1.7], sun:[0xfff2e0, 3.4], exposure:1.3, bg:0x7a8792, fog:[50, 300], water:0x2e4a56 },
   hemi: [0x6a7a9a, 0x2a1c10, 1.1],   // 周りのうす明かり（暗い所も家具や床がうっすら見える）
   torch: { color:0xffe2b0, power:65, dist:8.5, angle:38, penumbra:0.55, height:1.15, sway:1.6 },   // 懐中電灯（angle＝片側の角度）
   broken:{ color:0xffd29a, power:38, dist:5.5, angle:34, penumbra:0.6 },                          // 壊れかけ（チカチカ）
   lamp:  { color:0xfff0d0, power:14, dist:12, height:2.4 },                                         // 電気（周り全部）
-  self:  { color:0xffd8a0, power:3, dist:2.8 },   // 自分の足元のほのかな明かり
+  self:  { color:0xffd8a0, power:.8, dist:3.2, height:2.4 },   // 自分のまわりのほのかな明かり（頭の上から。体に近いと白飛びするので離す）
   face:  { color:0xfff1e0, power:.35, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
   cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:50, minTilt:3, maxLook:40, maxPitch:55, maxTilt:85, ease:4.5, follow:5 },
@@ -160,6 +163,9 @@ function create(opt){
   var scene = new THREE.Scene();
   scene.fog = new THREE.Fog(DEFAULTS.bg, 14, 30);
   var H = DEFAULTS.hemi, hemi = new THREE.HemisphereLight(H[0], H[1], H[2]); scene.add(hemi);
+  var sun = new THREE.DirectionalLight(0xffffff, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = .03;
+  sun.visible = false; scene.add(sun); scene.add(sun.target);
+  var mode = 'normal', curEnv = {}, moonLight = null;
   var C = DEFAULTS.cam;
   var camera = new THREE.PerspectiveCamera(C.fov, 1, 0.1, 400);
 
@@ -217,9 +223,10 @@ function create(opt){
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[] };
     clearWorld(); blocked = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
-    var env = s.env || {}, bg = env.bg != null ? env.bg : DEFAULTS.bg;
-    R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = env.fog ? env.fog[0] : 14; scene.fog.far = env.fog ? env.fog[1] : 30;
-    if (env.moon){ var mo = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); mo.position.set(-8, 14, -12); world.add(mo); }
+    var env = curEnv = s.env || {};
+    moonLight = null; if (env.moon){ moonLight = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); moonLight.position.set(-8, 14, -12); world.add(moonLight); }
+    var sz = Math.max(stage.cols, stage.rows)/2 + 6, sc = sun.shadow.camera; sc.left = sc.bottom = -sz; sc.right = sc.top = sz; sc.near = 1; sc.far = 90; sc.updateProjectionMatrix();
+    sun.position.set(-14, 30, 12); sun.target.position.set(0, 0, 0);
     if (s.floor){ outdoorFloor(s, env); }
     else indoorFloor();
     Object.keys(stage.cells).forEach(function(k){
@@ -228,6 +235,7 @@ function create(opt){
       for (var y=r;y<r+(o.fh||1);y++) for (var x=c;x<c+(o.fw||1);x++) if (o.h>0) blocked[y*100+x] = o.h;
     });
     if (s.floor) walkGrid();
+    applyLighting();
     cam.gx = cam.tx = 0; cam.gz = cam.tz = 0;
   }
   // 屋外：マスごとの床（板・石）と海
@@ -317,7 +325,7 @@ function create(opt){
     ring.rotation.x = -Math.PI/2; ring.position.y = .015; g.add(ring);
     var BL = DEFAULTS.blob, blob = new THREE.Mesh(new THREE.PlaneGeometry(BL.size, BL.size), new THREE.MeshBasicMaterial({ map:blobTex(), transparent:true, opacity:BL.opacity, depthWrite:false }));
     blob.rotation.x = -Math.PI/2; blob.position.y = .008; g.add(blob);
-    var foot = new THREE.PointLight(DEFAULTS.self.color, u.side==='ally' ? DEFAULTS.self.power : 0, DEFAULTS.self.dist, 2); foot.position.y = .9; g.add(foot);
+    var foot = new THREE.PointLight(DEFAULTS.self.color, u.side==='ally' ? DEFAULTS.self.power : 0, DEFAULTS.self.dist, 2); foot.position.y = DEFAULTS.self.height; g.add(foot);
     var k3 = null;
     if (u.model && window.Chara3D){ var hold = new THREE.Group(); g.add(hold);
       k3 = window.Chara3D.create({ url:u.model, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height, rim:DEFAULTS.rim }); }
@@ -329,10 +337,31 @@ function create(opt){
     return U;
   }
   function removeUnit(id){ var U = units[id]; if (!U) return; if (U.k3) U.k3.dispose(); scene.remove(U.fl); if (U.light) scene.remove(U.light); scene.remove(U.g); scene.remove(U.target); delete units[id]; }
+  // 場面の明るさ：'normal'＝通常（太陽・空の光、キャラの光なし）、'dark'＝夜の探索（暗闇と懐中電灯）
+  function setLighting(m){ mode = m === 'dark' ? 'dark' : 'normal'; applyLighting(); }
+  function applyLighting(){
+    var D = DEFAULTS, N = D.normal, dark = mode === 'dark', env = curEnv;
+    var bg = dark ? (env.bg != null ? env.bg : D.bg) : (env.normalBg != null ? env.normalBg : N.bg);
+    var fog = dark ? (env.fog || [14, 30]) : (env.normalFog || N.fog);
+    R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = fog[0]; scene.fog.far = fog[1];
+    var h = dark ? D.hemi : N.hemi; hemi.color.set(h[0]); hemi.groundColor.set(h[1]); hemi.intensity = h[2];
+    R.toneMappingExposure = dark ? D.exposure : N.exposure;
+    sun.visible = !dark; sun.color.set(N.sun[0]); sun.intensity = N.sun[1]; sun.castShadow = shadows;
+    if (moonLight) moonLight.visible = dark;
+    if (waterMat) waterMat.color.set(dark ? OUTDOOR.water : N.water);
+    Object.keys(units).forEach(function(id){ unitLights(units[id]); });
+  }
+  function unitLights(U){
+    var dark = mode === 'dark';
+    if (U.light) U.light.visible = dark;
+    U.fl.visible = dark; U.foot.visible = dark && U.side==='ally';
+    if (U.k3) U.k3.setRim(dark ? 1 : 0);
+  }
   function setLight(id, kind){
     var U = units[id]; if (!U) return; if (U.light){ scene.remove(U.light); U.light.dispose && U.light.dispose(); }
     U.lkind = kind; U.light = makeLight(kind);
     if (U.light){ if (U.light.isSpotLight) U.light.target = U.target; scene.add(U.light); }
+    unitLights(U);
   }
   function faceUnit(id, deg){ var U = units[id]; if (U) U.dir = deg; }
   function moveUnit(id, c, r, sec){
@@ -348,7 +377,7 @@ function create(opt){
   function follow(id){ followId = id; }
   function view(v){ if (v.tilt!=null) cam.gt = v.tilt; if (v.yaw!=null) cam.gy = v.yaw; if (v.dist!=null) cam.gd = v.dist; cam.gly = v.lookY || 0; cam.gpi = v.pitch || 0; }
   function setShadows(on){
-    shadows = !!on; R.shadowMap.enabled = shadows;
+    shadows = !!on; R.shadowMap.enabled = shadows; sun.castShadow = shadows;
     Object.keys(units).forEach(function(id){ setLight(id, units[id].lkind); });
     scene.traverse(function(o){ if (o.material){ [].concat(o.material).forEach(function(m){ m.needsUpdate = true; }); } });
   }
@@ -479,8 +508,9 @@ function create(opt){
   //   walk（1マスの秒数）turn（振り向き）follow（カメラの追いかけ）sway（懐中電灯の揺れ）
   function tune(key, v){
     var D = DEFAULTS;
-    if (key==='exposure'){ D.exposure = v; R.toneMappingExposure = v; }
-    else if (key==='hemi'){ D.hemi[2] = v; hemi.intensity = v; }
+    if (key==='exposure'){ if (mode==='dark') D.exposure = v; else D.normal.exposure = v; R.toneMappingExposure = v; }
+    else if (key==='hemi'){ if (mode==='dark') D.hemi[2] = v; else D.normal.hemi[2] = v; hemi.intensity = v; }
+    else if (key==='sun'){ D.normal.sun[1] = v; sun.intensity = v; }
     else if (key==='torch' || key==='broken' || key==='lamp'){ D[key].power = v;
       Object.keys(units).forEach(function(id){ var U = units[id]; if (U.lkind===key && U.light) U.light.intensity = v; }); }
     else if (key==='face' || key==='self'){ D[key].power = v;
@@ -490,10 +520,10 @@ function create(opt){
     else if (key==='sway'){ D.torch.sway = v; }
   }
 
-  return { showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
+  return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, view:view, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
-    scene:scene, camera:camera, THREE:THREE };
+    scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
 
 window.Board3D = { VERSION:VERSION, DEFAULTS:DEFAULTS, LOOK:LOOK, create:create };

@@ -22,7 +22,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.3.2';
+var VERSION = '1.4.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -148,13 +148,14 @@ var POSE = {
 };
 
 // 輪郭の光：視線に対して横を向いている面ほど光る（rim＝{ color, power, pow }）
-function addRim(m, rim){
+function addRim(m, rim, self){
   m.traverse(function(o){ if (!o.isMesh || !o.material) return;
     o.material = Array.isArray(o.material) ? o.material.map(function(x){ return x.clone(); }) : o.material.clone();
     [].concat(o.material).forEach(function(mt){
       mt.roughness = Math.max(mt.roughness == null ? 1 : mt.roughness, .85);   // てかりを抑える（服の白い欠けに見えるため）
       mt.onBeforeCompile = function(sh){
-        sh.uniforms.rimColor = { value:new THREE.Color(rim.color).multiplyScalar(rim.power) }; sh.uniforms.rimPow = { value:rim.pow };
+        sh.uniforms.rimColor = { value:new THREE.Color(rim.color).multiplyScalar(rim.power * self.rimK) }; sh.uniforms.rimPow = { value:rim.pow };
+        mt.userData.rimU = sh.uniforms.rimColor; mt.userData.rimBase = new THREE.Color(rim.color).multiplyScalar(rim.power);
         sh.fragmentShader = 'uniform vec3 rimColor; uniform float rimPow;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
           '#include <emissivemap_fragment>\n totalEmissiveRadiance += rimColor * pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), rimPow);');
       };
@@ -167,6 +168,7 @@ function Inst(opt){
   this.canvas = opt.canvas || null; this.parent = opt.parent || null;
   this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
   this.elev = 35; this.azim = 0; this.light = 1;
+  this.rimK = 1;
   this.ready = false; this.want = 'idle'; this.cur = null; this.curName = '';
   this.t = Math.random()*10;
   this.mode = 'normal'; this.pw = { cute:0, ready:0 };   // 待機の動きの重み（切り替えをなめらかに）
@@ -185,7 +187,7 @@ function Inst(opt){
     var hi = top ? top.getWorldPosition(v).y : lo + (mx-lo)*1.12;   // 頭のてっぺんの骨がないモデル（Mixamo以外の骨）は一番上の骨から見積もる
     var s = (opt.height || DEFAULTS.height) / Math.max(0.01, hi - lo);
     m.scale.multiplyScalar(s); m.position.y = -lo*s;
-    if (opt.rim) addRim(m, opt.rim);   // 輪郭をうっすら光らせる（背景にまぎれないように）
+    if (opt.rim) addRim(m, opt.rim, self);   // 輪郭をうっすら光らせる（背景にまぎれないように）
     if (self.parent) m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = false; /* 自分の影は受けない（黒いギザギザ対策） */ } });
     self.holder.add(m); self.model = m;
     self.mixer = new THREE.AnimationMixer(m);
@@ -253,6 +255,9 @@ Inst.prototype.play = function(name, opt){
 Inst.prototype.setMode = function(m){ this.mode = m === 'battle' ? 'battle' : 'normal'; };
 Inst.prototype.view = function(elev, azim){ this.elev = elev; this.azim = azim; };
 Inst.prototype.setLight = function(v){ this.light = v; };
+// 輪郭の光の強さ（1＝そのまま、0＝消す）。明るい場面では消す
+Inst.prototype.setRim = function(k){ this.rimK = k; if (!this.model) return;
+  this.model.traverse(function(o){ if (o.isMesh) [].concat(o.material).forEach(function(m){ if (m.userData.rimU) m.userData.rimU.value.copy(m.userData.rimBase).multiplyScalar(k); }); }); };
 Inst.prototype.dispose = function(){ this.dead = true; if (this.parent && this.holder.parent) this.holder.parent.remove(this.holder); var i = list.indexOf(this); if (i>=0) list.splice(i,1); };
 
 Inst.prototype.draw = function(dt){
