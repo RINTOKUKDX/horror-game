@@ -30,7 +30,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.10.0';
+var VERSION = '0.10.1';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -54,6 +54,8 @@ var DEFAULTS = {
   turn: 9,               // 振り向きの速さ（大きいほど速い）
   dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6, dragPitch: 0.3,   // 指でなぞった時の回る量
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
+  // 性能が低めのスマホ（CPUが4つ以下かメモリ4GB以下）は自動で軽くする：画面の細かさ・影の細かさを下げる
+  lite: { maxRatio: 1, shadow: 512, sunShadow: 1024 },
   see: { alpha:.1, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
@@ -159,6 +161,8 @@ function circleTex(){
 function create(opt){
   var cv = opt.canvas, onTap = opt.onTap || function(){};
   var R = new THREE.WebGLRenderer({ canvas:cv, antialias:true });
+  var lite = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4;
+  if (lite){ DEFAULTS.maxRatio = DEFAULTS.lite.maxRatio; DEFAULTS.shadow = DEFAULTS.lite.shadow; }
   R.setPixelRatio(Math.min(window.devicePixelRatio || 1, DEFAULTS.maxRatio));
   R.outputColorSpace = THREE.SRGBColorSpace;
   R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = DEFAULTS.exposure;
@@ -168,7 +172,7 @@ function create(opt){
   var scene = new THREE.Scene();
   scene.fog = new THREE.Fog(DEFAULTS.bg, 14, 30);
   var H = DEFAULTS.hemi, hemi = new THREE.HemisphereLight(H[0], H[1], H[2]); scene.add(hemi);
-  var sun = new THREE.DirectionalLight(0xffffff, 0); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0005; sun.shadow.normalBias = .03;
+  var sun = new THREE.DirectionalLight(0xffffff, 0); sun.castShadow = true; var ss = lite ? DEFAULTS.lite.sunShadow : 2048; sun.shadow.mapSize.set(ss, ss); sun.shadow.bias = -0.0005; sun.shadow.normalBias = .03;
   sun.visible = false; scene.add(sun); scene.add(sun.target);
   var mode = 'normal', curEnv = {}, moonLight = null;
   var C = DEFAULTS.cam;
