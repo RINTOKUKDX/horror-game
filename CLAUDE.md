@@ -28,4 +28,5 @@
 - `assets/board3d/board3d.js` 3D盤（床・壁・家具を three.js で描く。懐中電灯の本物の光と影、なめらかに追うカメラ。見本 tools/board3d-sample.html）
 - `assets/board3d/scenery.js` 背景の建物（クレーン・倉庫・街灯・陸地を形の組み合わせで作る。3D盤の addScenery から使う）
 - `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える）
+- `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）

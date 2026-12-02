@@ -1,0 +1,221 @@
+// 手番の流れ（BattleTurns）
+// 戦闘の「順番と決まり」だけを受け持つ部品。盤の見た目（2D・3D）は知らない。
+// 素早い順（DEX）に手番が回る → 味方は行動の輪で行動を選ぶ → 技能はダイス → ダメージ → 敵は仮の考えで動く。
+// 見せ方は全部ページ側（view）に頼む。ページからは「始めて」「このマス（キャラ）が押された」だけを伝える。
+//
+//   var bt = BattleTurns.create({
+//     units: [{ id, name, side:'ally'|'enemy', c, r, hp, hpMax, dex }, ...],   ← 部品が hp・c・r を書きかえる。倒れた敵は外す
+//     skills: [{ id, name, rate, cost, dmg:'1D6', shoot:true, ... }],          ← shoot:true は見通しが要る（箱や柱でさえぎられる）
+//     actions: [...]（省略可。行動の輪の項目）,  rule: { ... }（省略可。DEFAULTS の一部を上書き）,
+//     view: {
+//       say(文)                       字幕
+//       turn(u, 巡)                   手番が回ってきた（カメラを向けるなど）
+//       bar('ring'|'cancel'|null)     下のボタン（行動の輪をもう一度／やめる／隠す）
+//       grid(true/false)              マスを見せる（移動・狙う時）
+//       cam('turn'|'target')          画角（手番のキャラ／狙う時は引いて敵まで見せる）
+//       openRing(u, actions, P, pick, close) → { close() }   行動の輪
+//       openSkills(u, skills, P, pick(sk, 回数), close)       技能表
+//       path(u, c, r) → [[c,r],...] / null    道   blocked(c, r)   unitAt(c, r) → u
+//       walk(u, path) → Promise       道にそって動かす（終わったら部品が u.c・u.r を最後のマスにする）
+//       face(u, 相手)  anim(u, 名前, opt)  canSee(u, 相手) → true/false（見通し）
+//       roll(opt) → Promise           ダイス（HorrorDice の roll と同じ形）
+//       damage(u, 数, { crit, i })     頭上に数字・光る   defeat(u) → Promise   倒れる演出
+//       update()                      HP の表示を直す     end('win'|'lose')     戦闘が終わった
+//     }
+//   });
+//   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
+(function(){
+  var VERSION = '1.0.0';
+
+  // 数値はここに集める（仮の数値。あとでルールの部品へ）
+  var DEFAULTS = {
+    moveCost: 1,        // 1マス動く行動P
+    dropCost: 1,        // 荷下ろしの行動P
+    ptsBase: 30, ptsDiv: 10,   // 行動P＝（DEX＋ptsBase）÷ptsDiv（切り捨て）
+    allyDex: 50, enemyDex: 40, // DEX が無い時
+    enemyStep: 3,       // 敵が1手番に動くマス
+    enemyReach: 1,      // 敵が殴れる距離（マス）
+    enemyHit: 45,       // 敵の命中（%）
+    enemyDmg: 4,        // 敵のダメージ（1〜この数）
+    hues: [0, 150, 215, 280, 95, 330],   // 連続の判定のダイスの色
+    wait: { ring:900, enemy:1100, next:400, back:350, aim:500, hit:380, end:900, enemyEnd:1400 }   // 間（ミリ秒）
+  };
+  var ACTIONS = [
+    { id:'move',  label:'移動',   icon:'move',  cost:DEFAULTS.moveCost },
+    { id:'skill', label:'技能',   icon:'skill', cost:3 },
+    { id:'item',  label:'アイテム', icon:'item' },
+    { id:'drop',  label:'荷下ろし', icon:'drop', cost:DEFAULTS.dropCost },
+    { id:'end',   label:'ターン終了', icon:'end' }
+  ];
+
+  function create(o){
+    var units = o.units, skills = o.skills || [], V = o.view || {}, R = Object.assign({}, DEFAULTS, o.rule || {});
+    var W = Object.assign({}, DEFAULTS.wait, (o.rule && o.rule.wait) || {}), actions = o.actions || ACTIONS;
+    var T = null;
+    function call(n){ var f = V[n]; if (!f) return; return f.apply(null, [].slice.call(arguments, 1)); }
+    function wait(ms){ return new Promise(function(ok){ setTimeout(ok, ms); }); }
+    function dexOf(u){ return u.dex || (u.side==='ally' ? R.allyDex : R.enemyDex); }
+    function ptsOf(u){ return Math.floor((dexOf(u) + R.ptsBase) / R.ptsDiv); }
+    function alive(u){ return u.hp > 0; }
+    function sideAlive(sd){ return units.some(function(u){ return u.side===sd && alive(u); }); }
+    function dist(a, b){ return Math.max(Math.abs(a.c-b.c), Math.abs(a.r-b.r)); }
+
+    function start(){
+      if (T || !sideAlive('ally') || !sideAlive('enemy')) return;
+      T = { round:0, order:[], i:0, cur:null, pts:0, mode:'', ring:null, pend:null };
+      nextTurn();
+    }
+    function stop(){ if (!T) return; if (T.ring){ try{ T.ring.close(); }catch(_){} } T = null; call('bar', null); call('grid', false); }
+    function finish(res){ call('say', res==='win' ? '敵をすべて倒した。' : '全員が倒れた……'); stop(); call('end', res); }
+    function nextTurn(){
+      if (!T) return;
+      if (!sideAlive('enemy')) return finish('win');
+      if (!sideAlive('ally')) return finish('lose');
+      if (T.i >= T.order.length){   // 新しい巡：素早い順に並べ直す
+        T.round++; T.i = 0;
+        T.order = units.filter(alive).slice().sort(function(a, b){ return dexOf(b) - dexOf(a); });
+      }
+      var u = T.order[T.i];
+      if (!u || !alive(u) || units.indexOf(u) < 0){ T.i++; nextTurn(); return; }
+      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null;
+      call('cam', 'turn'); call('turn', u, T.round);
+      call('say', (T.round>1 && T.i===0 ? '第'+T.round+'巡\n' : '') + u.name + ' の手番');
+      if (u.side==='ally') setTimeout(openRing, W.ring);
+      else setTimeout(function(){ enemyTurn(u); }, W.enemy);
+    }
+    function endTurn(){
+      if (!T) return;
+      if (T.ring){ try{ T.ring.close(); }catch(_){} T.ring = null; }
+      call('bar', null); call('grid', false);
+      T.i++; setTimeout(nextTurn, W.next);
+    }
+    function openRing(){
+      if (!T || !T.cur || T.ring || T.cur.side!=='ally') return;
+      T.mode = 'ring'; call('bar', null); call('grid', false);
+      T.ring = call('openRing', T.cur, actions, T.pts,
+        function(it){ T.ring = null; doAction(it); },
+        function(){ T.ring = null; T.mode = 'idle'; call('bar', 'ring'); call('say', 'キャラを押すか「行動の輪」で、もう一度開く'); });
+    }
+    function backToRing(msg){
+      if (!T) return; T.mode = ''; T.pend = null; call('bar', null); call('grid', false); call('cam', 'turn');
+      if (msg) call('say', msg);
+      if (T.pts <= 0){ call('say', T.cur.name+' は行動Pを使い切った'); setTimeout(endTurn, W.end); return; }
+      setTimeout(openRing, W.back);
+    }
+    function doAction(it){
+      var u = T.cur;
+      if (it.id==='move'){ T.mode = 'move'; call('bar', 'cancel'); call('grid', true); call('say', 'どこへ動く？（1マス'+R.moveCost+'P・残り'+T.pts+'P）'); return; }
+      if (it.id==='skill'){
+        T.mode = 'skill';
+        call('openSkills', u, skills, T.pts,
+          function(sk, n){ if (sk.dmg){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'×'+n+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
+          function(){ backToRing(); });
+        return;
+      }
+      if (it.id==='item'){ backToRing('アイテムはまだ使えない'); return; }
+      if (it.id==='drop'){ T.pts -= R.dropCost; backToRing(u.name+' は荷物を下ろした'); return; }
+      if (it.id==='end'){ call('say', u.name+' はターンを終えた'); endTurn(); return; }
+    }
+    // マスかキャラが押された（t＝押したキャラ。なければ null）
+    function tap(c, r, t){
+      if (!T) return; var u = T.cur; if (!u || u.side!=='ally') return;
+      if (T.mode==='idle'){ if (t===u) openRing(); return; }
+      if (T.mode==='move'){
+        if (t===u){ backToRing(); return; }
+        if (t || call('blocked', c, r)){ call('say', 'そこへは行けない'); return; }
+        var path = call('path', u, c, r);
+        if (!path || !path.length){ call('say', 'そこへは行けない'); return; }
+        var cost = path.length * R.moveCost;
+        if (cost > T.pts){ call('say', '行動Pが足りない（'+cost+'P いる・残り'+T.pts+'P）'); return; }
+        T.pts -= cost; T.mode = 'busy'; call('bar', null); call('grid', false);
+        walk(u, path).then(function(){ backToRing(); });
+        return;
+      }
+      if (T.mode==='target'){
+        if (t===u){ backToRing(); return; }
+        if (!t || t.side!=='enemy' || !alive(t)){ call('say', '狙う敵を押す'); return; }
+        var pd = T.pend;
+        if (pd.s.shoot && V.canSee && !V.canSee(u, t)){ call('say', 'あいだに物があって狙えない'); return; }
+        call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t);
+      }
+    }
+    function walk(u, path){
+      return Promise.resolve(call('walk', u, path)).then(function(){ var p = path[path.length-1]; u.c = p[0]; u.r = p[1]; });
+    }
+    // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
+    async function useSkill(u, sk, n, target){
+      T.mode = 'busy'; T.pts -= (sk.cost||0) * n;
+      if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await wait(W.aim); }
+      var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:R.hues[i % R.hues.length] });
+      var r = await call('roll', { skill:sk.name, checks:checks });
+      if (!T) return;
+      if (!r){ backToRing(); return; }
+      var hits = r.results.filter(function(x){ return x.success; }).map(function(x){ return { hue:x.hue, crit:x.outcome==='critical' }; });
+      var d = null;
+      if (target && sk.dmg && hits.length) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hits } });
+      if (!T) return;
+      if (!target){ backToRing(sk.name+'：'+r.successes+'/'+n+' 成功'); return; }
+      if (!d){ backToRing(u.name+' の'+sk.name+'は当たらなかった'); return; }
+      await showHits(target, d.hits);
+      if (!T) return;
+      if (!alive(target)) await defeat(target);
+      if (!T) return;
+      if (!sideAlive('enemy')){ nextTurn(); return; }
+      backToRing();
+    }
+    async function showHits(t, hits){
+      for (var i=0;i<hits.length;i++){
+        var h = hits[i]; t.hp = Math.max(0, t.hp - h.total);
+        call('damage', t, h.total, { crit:h.crit, i:i });
+        call('anim', t, 'hit', { restart:true }); call('update');
+        await wait(W.hit);
+      }
+    }
+    async function defeat(t){
+      call('say', t.name+' を倒した');
+      await call('defeat', t);
+      if (t.side==='enemy'){ var k = units.indexOf(t); if (k>=0) units.splice(k, 1); }
+      call('update');
+    }
+    // 敵の手番（仮）：一番近い味方へ近づき、届けば殴る
+    function enemyTurn(e){
+      if (!T) return;
+      var best = null, bd = 1e9;
+      units.forEach(function(a){ if (a.side!=='ally' || !alive(a)) return; var dd = dist(a, e); if (dd < bd){ bd = dd; best = a; } });
+      if (!best){ endTurn(); return; }
+      function attack(){
+        if (!T) return;
+        if (dist(best, e) > R.enemyReach){ call('say', e.name+' は様子をうかがっている'); setTimeout(endTurn, W.end); return; }
+        call('face', e, best); call('anim', e, 'slash');
+        var d = 1 + (Math.random()*100|0);
+        setTimeout(function(){
+          if (!T) return;
+          if (d <= R.enemyHit){
+            var dmg = 1 + (Math.random()*R.enemyDmg|0);
+            best.hp = Math.max(0, best.hp - dmg);
+            call('damage', best, dmg, { i:0 }); call('anim', best, best.hp>0 ? 'hit' : 'defeat', { restart:true });
+            call('say', e.name+' の攻撃！ '+best.name+' に '+dmg+' のダメージ' + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
+          } else { call('anim', best, 'afraid', { restart:true }); call('say', e.name+' の攻撃は外れた'); }
+          call('update'); setTimeout(endTurn, W.enemyEnd);
+        }, W.aim);
+      }
+      if (dist(best, e) <= R.enemyReach){ attack(); return; }
+      // 味方の周りのマスで、一番近く行ける所へ
+      var goal = null, gl = 1e9;
+      for (var dx=-1; dx<=1; dx++) for (var dy=-1; dy<=1; dy++){
+        if (!dx && !dy) continue; var c = best.c+dx, r = best.r+dy;
+        if (call('blocked', c, r) || call('unitAt', c, r)) continue;
+        var p = call('path', e, c, r); if (p && p.length < gl){ gl = p.length; goal = p; }
+      }
+      if (!goal){ attack(); return; }
+      walk(e, goal.slice(0, R.enemyStep)).then(attack);
+    }
+
+    return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },
+      cancel:function(){ if (T && (T.mode==='move' || T.mode==='target')) backToRing(); },
+      state:function(){ return T ? { round:T.round, cur:T.cur, pts:T.pts, mode:T.mode } : null; },
+      alive:alive, ptsOf:ptsOf };
+  }
+
+  window.BattleTurns = { VERSION:VERSION, DEFAULTS:DEFAULTS, ACTIONS:ACTIONS, create:create };
+})();

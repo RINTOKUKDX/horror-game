@@ -22,6 +22,11 @@
 //     env:{ bg, fog:[近,遠], water:true, moon:強さ } を付けると屋外（埠頭など）になる
 //   b.addProp({ url, x, z, y, height, rotY, sway })  盤の外の大きな置き物（クトゥルフなど）。x,z はマス、height は背の高さ（マス）
 //   b.setShadows(true/false)  影のオン・オフ（重い時用）   b.dispose()
+//   onTap は (c, r, id) で呼ばれる。c, r は押した所の床のマス。キャラの体に重なっていれば id にそのキャラが入る
+//   b.screenPos('a1', 高さ)  キャラの頭上などの画面上の位置 {x, y}（canvas の中の px）。頭上の数字に使う
+//   b.moveUnit(id, c, r, 秒, 'run')  5つ目で歩き方を変えられる（既定は walk）
+//   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
+//   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //
 // 1マス＝長さ1。数値はすべて DEFAULTS に集約。
 
@@ -30,7 +35,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.10.1';
+var VERSION = '0.11.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -59,7 +64,8 @@ var DEFAULTS = {
   see: { alpha:.1, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
-  blob: { size:1.15, opacity:.75 }   // 足元の影（地面に立っているように見せる）         // キャラの輪郭の光（色・強さ・細さ）
+  blob: { size:1.15, opacity:.75 },  // 足元の影（地面に立っているように見せる）   ※上の rim はキャラの輪郭の光（色・強さ・細さ）
+  tapUnit: { w:.42, h:1.6, pad:14 }  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
 };
 
 // 屋外の決まり（海・月明かり）
@@ -376,17 +382,47 @@ function create(opt){
     unitLights(U);
   }
   function faceUnit(id, deg){ var U = units[id]; if (U) U.dir = deg; }
-  function moveUnit(id, c, r, sec){
+  function moveUnit(id, c, r, sec, anim){
     var U = units[id]; if (!U) return Promise.resolve();
     var dx = c - U.c, dz = r - U.r; if (dx || dz) U.dir = Math.atan2(dz, dx)*180/Math.PI;
     var n = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
-    if (U.k3) U.k3.play('walk');
+    if (U.k3) U.k3.play(anim || 'walk');
     return new Promise(function(ok){
       U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), t:0, d:(sec!=null ? sec : DEFAULTS.walk*n), ok:ok };
       U.c = c; U.r = r;
     });
   }
   function follow(id){ followId = id; }
+  function focus(c, r){ followId = null; cam.gx = cx(c); cam.gz = cz(r); }   // マス（小数も可）を画面の中心へ（追うのはやめる）
+  // キャラの画面上の位置（canvas の中の px）。h＝足元からの高さ（マス）
+  var sp = new THREE.Vector3();
+  function screenPos(id, h){
+    var U = units[id]; if (!U) return null;
+    sp.set(U.x, h == null ? DEFAULTS.tapUnit.h : h, U.z).project(camera);
+    if (sp.z > 1) return null;
+    return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
+  }
+  // 押した所にいるキャラ（体のどこでも）。手前のキャラを優先
+  function unitAtScreen(px, py){
+    var b = cv.getBoundingClientRect(), x = px - b.left, y = py - b.top, T = DEFAULTS.tapUnit, best = null, bd = 1e9;
+    Object.keys(units).forEach(function(id){
+      var f = screenPos(id, 0), h = screenPos(id, T.h); if (!f || !h) return;
+      var hw = Math.abs(f.y - h.y) * T.w / T.h + T.pad;
+      if (x < f.x - hw || x > f.x + hw || y < h.y - T.pad || y > f.y + T.pad) return;
+      var d = camera.position.distanceTo(units[id].g.position); if (d < bd){ bd = d; best = id; }
+    });
+    return best;
+  }
+  // フェードで消してから外す
+  function fadeOutUnit(id, sec){
+    var U = units[id]; if (!U) return Promise.resolve();
+    var mats = [];
+    U.g.traverse(function(o){ if (!o.isMesh || !o.material) return;
+      o.material = [].concat(o.material).map(function(m){ var n = m.clone(); n.transparent = true; n.userData.op0 = m.opacity; mats.push(n); return n; });
+      if (o.material.length === 1) o.material = o.material[0]; o.castShadow = false; });
+    U.foot.visible = false;
+    return new Promise(function(ok){ U.fade = { t:0, d:sec || .8, mats:mats, ok:ok }; });
+  }
   function view(v){ if (v.tilt!=null) cam.gt = v.tilt; if (v.yaw!=null) cam.gy = v.yaw; if (v.dist!=null) cam.gd = v.dist; cam.gly = v.lookY || 0; cam.gpi = v.pitch || 0; }
   function setShadows(on){
     shadows = !!on; R.shadowMap.enabled = shadows; sun.castShadow = shadows;
@@ -408,6 +444,9 @@ function create(opt){
         U.g.position.y = Math.abs(Math.sin(k*Math.PI*Math.max(1, Math.round(m.d/DEFAULTS.walk))))*.05;
         if (U.k3) U.g.position.y = 0;   // 3Dキャラは歩きの動きがあるので弾ませない
         if (k>=1){ U.mv = null; U.g.position.y = 0; if (U.k3) setTimeout(function(){ if (!U.mv) U.k3.play('idle'); }, 60); m.ok(); } }
+      if (U.fade){ var fd = U.fade; fd.t += dt; var fk = Math.max(0, 1 - fd.t/fd.d);
+        fd.mats.forEach(function(m){ m.opacity = m.userData.op0 * fk; });
+        if (fk <= 0){ U.fade = null; setTimeout(function(){ removeUnit(U.id); fd.ok(); }, 0); } }
       if (U.k3 && U.k3.ready && U.body.visible){ U.body.visible = U.nose.visible = false; }
       U.face += angDiff(U.face, U.dir) * (1 - Math.exp(-DEFAULTS.turn*dt));
       U.g.position.x = U.x; U.g.position.z = U.z;
@@ -508,7 +547,11 @@ function create(opt){
   });
   function up(e){
     var p = P[e.pointerId]; if (!p) return; delete P[e.pointerId];
-    if (moved <= 8 && !pts().length){ var h = pick(e.clientX, e.clientY); if (h) onTap(h.c, h.r); }
+    if (moved <= 8 && !pts().length){
+      var id = unitAtScreen(e.clientX, e.clientY);
+      var h = pick(e.clientX, e.clientY);
+      if (id){ var U = units[id]; onTap(h ? h.c : U.c, h ? h.r : U.r, id); }
+      else if (h) onTap(h.c, h.r, null); }
     if (pts().length < 2) pinch0 = 0;
   }
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', function(e){ delete P[e.pointerId]; pinch0 = 0; moved = 99; });
@@ -533,7 +576,7 @@ function create(opt){
   }
 
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, view:view, setShadows:setShadows, pick:pick, dispose:dispose,
+    follow:follow, focus:focus, view:view, screenPos:screenPos, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
