@@ -47,7 +47,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.25.0';
+var VERSION = '0.25.1';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -73,8 +73,8 @@ var DEFAULTS = {
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
   // 性能が低めのスマホ（CPUが4つ以下かメモリ4GB以下）は自動で軽くする：画面の細かさ・影の細かさを下げる
   lite: { maxRatio: 1, shadow: 512, sunShadow: 1024 },
-  jump: { wind:.38, g:14, high:.6, land:.55, stop:.45, slowAt:.05, slow:.18, resume:.08 },   // 飛び降り：溜め（秒）、重力（マス/秒²・大きいほど速く落ちる）、跳び上がる高さ（マス）、着地の形のまま待つ（秒）。横は同じ速さで進む（本物の放物線）
-                         // stop＝頂点から落ち始めて、落ちる時間のこの割合の所で止まってダイス、slowAt＝止まる何秒手前（動きの時間）からスローにするか、slow＝スローの速さ（1＝ふつう）、resume＝動き出して元の速さに戻るまで（秒）
+  jump: { wind:.38, g:14, high:.25, land:.55, stop:.45, slowAt:.05, slow:1, resume:.08 },   // 飛び降り：溜め（秒）、重力（マス/秒²・大きいほど速く落ちる）、跳び上がる高さ（マス）、着地の形のまま待つ（秒）。横は同じ速さで進む（本物の放物線）
+                         // stop＝頂点から落ち始めて、落ちる時間のこの割合の所で止まってダイス、slowAt＝止まる何秒手前（動きの時間）からスローにするか、slow＝スローの速さ（1＝スローなし）、resume＝動き出して元の速さに戻るまで（秒）
   see: { alpha:.1, speed:5, every:.15, step:2, hold:7, low:.6, cells:false },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止、low＝見たい点よりこれ以上高い物だけ透かす＝低い木箱などは透かさない、cells＝動けるマスを隠す物も透かすか（false＝キャラを隠す物だけ））
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
@@ -594,7 +594,7 @@ function create(opt){
       if (U.jp && U.jp.end){ var jp = U.jp;
         if (jp.stopAt != null && !jp.stopped){   // ふつうの速さで落ちて、止まる一瞬手前だけスロー
           var rest = jp.stopAt*jp.d - jp.t;
-          if (rest < DEFAULTS.jump.slowAt && jp.ts === 1){ jp.ts = DEFAULTS.jump.slow; if (jp.onSlow) jp.onSlow(); }
+          if (rest < DEFAULTS.jump.slowAt && jp.ts === 1 && DEFAULTS.jump.slow < 1){ jp.ts = DEFAULTS.jump.slow; if (jp.onSlow) jp.onSlow(); }
           if (rest < .001){ jp.stopped = true; jp.ts = 0; jp.t = jp.stopAt*jp.d; jp.waiting = true;
             Promise.resolve(jp.onStop && jp.onStop()).then(function(){ jp.waiting = false; }); } }
         else if (jp.stopped && !jp.waiting) jp.ts = Math.min(1, jp.ts + dt/DEFAULTS.jump.resume);   // 終わったら、だんだん元の速さへ
