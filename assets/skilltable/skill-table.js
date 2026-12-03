@@ -5,7 +5,7 @@
 //
 //   var t = SkillTable.open({
 //     parent: 要素,
-//     skills: [{ id:'fist', name:'こぶし', rate:50, cost:3, cat:'combat', fav:true, usable:true, icon:'⚔' }, ...],
+//     skills: [{ id:'fist', name:'こぶし', rate:50, cost:3, cat:'combat', fav:true, usable:true, icon:'⚔', max:1 }, ...],   ← max＝回数の上限（省略は DEFAULTS.maxCount）
 //     points: 残り行動P,
 //     opt: { ... }                DEFAULTS の一部を上書き（省略可）
 //     pick: function(skill, count){ 確定したとき },
@@ -14,7 +14,7 @@
 //   t.close()   t.setPoints(n)
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -120,7 +120,7 @@
         var dr = el('div', 'st-drawer'), inn = el('div', 'st-drawer-in'), strip = el('div', 'st-strip');
         inn.appendChild(el('div', 'st-lbl', '回数'));
         var cost = s.cost||0, n = cost>0 ? Math.floor(points/cost) : 1;
-        n = Math.max(0, Math.min(D.maxCount, n));
+        n = Math.max(0, Math.min(s.max || D.maxCount, n));
         for (var c=1;c<=n;c++){ (function(c){
           var ch = el('div', 'st-chip'); ch.appendChild(el('b', '', '×'+c)); if (cost>0) ch.appendChild(el('span', '', (cost*c)+'P'));
           ch.addEventListener('click', function(e){ e.stopPropagation(); finish(s, c); });
