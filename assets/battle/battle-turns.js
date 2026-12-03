@@ -35,11 +35,12 @@
 //   view.fireButton(u, 技能, 回数, 品物, press) があると、遠距離（shoot）と投擲は、狙う敵を押したあと「射撃×3」などのボタンを出し、押して初めてダイスに進む。view.fireButton(null) で消す
 //   view.ammoOf(u, 技能) → 残りの弾（無限なら null）・view.useAmmo(u, 技能, 回数)：技能に ammo があると、残りが回数の上限になり、撃つと減る
 //   view.story({ skill, item, actor, target, results, hits, selfDmg }) → 行動のあとに字幕で出す文章（部品 BattleStory）。無ければ今までの短い文
+//   view.tell(文章) → Promise：文章をタップで読み進める窓で出す（部品 StoryBox）。無ければ字幕で出して少し待つ
 //   view.fumble(u, 技能, 品物) → ファンブルした時の自傷ダメージ（数）。部品が u の HP を減らす
 // 技能は1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると何回でも・回数も選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.10.0';
+  var VERSION = '1.11.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -224,7 +225,7 @@
       if (self){ u.hp = Math.max(0, u.hp - self); call('damage', u, self, { i:0 }); call('anim', u, u.hp>0 ? 'hit' : 'defeat', { restart:true }); call('update'); }
       // 行動のあとの文章（TRPG風）
       var text = V.story ? call('story', { skill:sk, item:item, actor:u, target:target, results:r.results, hits:d ? d.hits : [], selfDmg:selfDmg }) : '';
-      if (text){ call('say', text); await wait(Math.min(6000, 1800 + text.length*45)); if (!T) return; }
+      if (text){ if (V.tell) await call('tell', text); else { call('say', text); await wait(Math.min(6000, 1800 + text.length*45)); } if (!T) return; }
       if (!alive(u)){ fell(u); return; }
       if (d && !alive(target)) await defeat(target);
       if (!T) return;
@@ -280,8 +281,11 @@
             call('damage', best, dmg, { i:0 }); call('anim', best, best.hp>0 ? 'hit' : 'defeat', { restart:true });
             var how = best.stance==='cover' ? '（庇って半分）' : best.stance==='defend' ? '（防御で半分）' : '';
             var txt = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:true, outcome:'success' }], hits:[{ total:dmg }] }) : '';
+            if (txt && V.tell){ call('update'); Promise.resolve(call('tell', txt + how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''))).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }
             call('say', txt ? txt + how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : '') : e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'！ '+best.name+' に '+dmg+' のダメージ'+how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
-          } else { call('anim', best, 'afraid', { restart:true }); var tx2 = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:false, outcome:'fail' }], hits:[] }) : ''; call('say', tx2 || e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'は外れた'); }
+          } else { call('anim', best, 'afraid', { restart:true }); var tx2 = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:false, outcome:'fail' }], hits:[] }) : '';
+            if (tx2 && V.tell){ Promise.resolve(call('tell', tx2)).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }
+            call('say', tx2 || e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'は外れた'); }
           call('update'); setTimeout(endTurn, W.enemyEnd);
         }, W.aim);
       }

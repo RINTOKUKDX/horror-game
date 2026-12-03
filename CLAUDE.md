@@ -40,6 +40,7 @@
 - `assets/fx/aim-focus.js` 狙いの演出（遠距離で敵を選んだ後のワンクッション。肩越し＝黒い帯＋照準ロック／暗転＝二人だけ照らす。カメラはページ側で BattleCamera.shoulder）
 - `assets/battle/fire-button.js` 撃つボタン（照準のあと右に出す「射撃×3」「投擲」ボタン。弾・投げる物の残りを絵で並べる。押すとダイスへ。フェードで出入り）
 - `assets/battle/battle-story.js` 戦闘の語り（行動のあとに出すTRPG風の文章。判定・ダメージ・ファンブルで文が変わる。文は技能ごとの表に置き、乱数で選ぶ。自傷ダメージの式も技能ごと）
+- `assets/fx/story-box.js` 語りの窓（行動のあとの文章をど真ん中・幅90%に出す。後ろをぼかし、盤とキャラを止める。タップで次の文へ）
 - `assets/items/item-bag.js` 持ち物（品物と人ごとの持ち数、アイテム欄の画面。投擲で投げる物を選ぶ時に開く。見せ方・投げる動きはページ側）
 - `assets/update/auto-update.js` 自動更新（開いた時に新しい版があれば自動で読み直す。ページの head に meta page-ver を書いて読み込むだけ。版を上げる時は page-ver を変える）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）
