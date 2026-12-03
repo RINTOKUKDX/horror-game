@@ -15,7 +15,7 @@
     clear:  { name:'青空', top:0x3a74c4, horizon:0xb4cde2, fog:[60, 320], hemi:[0xbcd6f5, 0x8a7a62, 1.5], sun:[0xfff4e2, 3.6], el:55, az:135, exposure:1.25, water:0x2e5a70, mist:.12, mistH:.9, glow:.5 },
     dusk:   { name:'夕方', top:0x2e2c58, horizon:0xe0864a, fog:[35, 240], hemi:[0xd0a090, 0x6a4a34, 1.7], sun:[0xffa060, 3.4], el:16, az:200, exposure:1.3, water:0x3a3040, mist:.35, mistH:1.1, glow:.9 },
     cloudy: { name:'曇り', top:0x666d76, horizon:0x9aa0a6, fog:[22, 170], hemi:[0xb4bac0, 0x6e6a62, 2.3], sun:[0xdfe4ea, .7], el:60, az:135, exposure:1.15, water:0x3a4448, mist:.45, mistH:1.3, glow:.2 },
-    night:  { name:'夜',   top:0x0a1222, horizon:0x24344c, fog:[16, 110], hemi:[0x6a7ab0, 0x2a2430, 1.5], sun:[0xa4bce8, 1.6], el:42, az:60, exposure:1.35, water:0x0a1620, mist:.45, mistH:1.0, glow:.7 }
+    night:  { name:'夜',   top:0x0a1222, horizon:0x34465e, fog:[16, 110], hemi:[0x6a7ab0, 0x2a2430, 1.5], sun:[0xa4bce8, 1.6], el:42, az:60, exposure:1.35, water:0x0a1620, mist:.45, mistH:1.0, glow:.7 }
   };
   var LIST = Object.keys(PRESETS).map(function(id){ return { id:id, name:PRESETS[id].name }; });
 
