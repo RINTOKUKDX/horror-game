@@ -27,6 +27,7 @@
 //   b.moveUnit(id, c, r, 秒, 'run')  5つ目で歩き方を変えられる（既定は walk）
 //   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
 //   b.cellScreen(c, r, 高さ)  マス（小数も可）の画面上の位置 {x, y}（canvas の中の px。カメラの後ろなら null）
+//   b.markCells([[c,r],...])  そのマスをほんのり光らせ、それ以外を少し暗くする（フェード）。null で消す（移動できるマスを見せる時）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //
 // 1マス＝長さ1。数値はすべて DEFAULTS に集約。
@@ -36,7 +37,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.12.0';
+var VERSION = '0.13.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -66,7 +67,8 @@ var DEFAULTS = {
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
   blob: { size:1.15, opacity:.75 },  // 足元の影（地面に立っているように見せる）   ※上の rim はキャラの輪郭の光（色・強さ・細さ）
-  tapUnit: { w:.42, h:1.6, pad:14 }  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
+  tapUnit: { w:.42, h:1.6, pad:14 },  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
+  mark: { glow:'rgba(255,236,190,.20)', dark:.38, fade:5, px:8 }   // markCells：光らせるマスの色・それ以外の暗さ・フェードの速さ・1マスの細かさ  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
 };
 
 // 屋外の決まり（海・月明かり）
@@ -238,6 +240,7 @@ function create(opt){
   }
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[] };
+    markGoal = 0;
     clearWorld(); blocked = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
     var env = curEnv = s.env || {};
     moonLight = null; if (env.moon){ moonLight = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); moonLight.position.set(-8, 14, -12); world.add(moonLight); }
@@ -408,6 +411,28 @@ function create(opt){
     if (sp.z > 1) return null;
     return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
   }
+  // ===== 選べるマスを光らせ、それ以外を暗くする =====
+  var mark = null, markK = 0, markGoal = 0;
+  function markCells(list){
+    var M = DEFAULTS.mark;
+    if (!list){ markGoal = 0; return; }
+    var W = stage.cols*M.px, H = stage.rows*M.px, set = {};
+    list.forEach(function(q){ set[q[1]*100+q[0]] = 1; });
+    function canvasOf(fn){ var cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H; var g = cv2.getContext('2d'); fn(g); var t = new THREE.CanvasTexture(cv2); t.colorSpace = THREE.SRGBColorSpace; return t; }
+    var dark = canvasOf(function(g){ g.fillStyle = 'rgba(0,0,0,'+M.dark+')'; g.fillRect(0, 0, W, H);
+      Object.keys(set).forEach(function(k){ g.clearRect((k%100)*M.px, Math.floor(k/100)*M.px, M.px, M.px); }); });
+    var glow = canvasOf(function(g){ g.fillStyle = M.glow; Object.keys(set).forEach(function(k){ g.fillRect((k%100)*M.px + 1, Math.floor(k/100)*M.px + 1, M.px - 2, M.px - 2); }); });
+    if (!mark){
+      mark = new THREE.Group();
+      [false, true].forEach(function(add){
+        var m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent:true, opacity:0, depthWrite:false, blending:add ? THREE.AdditiveBlending : THREE.NormalBlending, fog:false }));
+        m.rotation.x = -Math.PI/2; m.renderOrder = 2; mark.add(m); });
+      scene.add(mark);
+    }
+    mark.position.set(0, .02, 0); mark.children.forEach(function(m){ m.scale.set(stage.cols, stage.rows, 1); });
+    [dark, glow].forEach(function(t, i){ var m = mark.children[i].material; if (m.map) m.map.dispose(); m.map = t; m.needsUpdate = true; });
+    markGoal = 1;
+  }
   // 押した所にいるキャラ（体のどこでも）。手前のキャラを優先
   function unitAtScreen(px, py){
     var b = cv.getBoundingClientRect(), x = px - b.left, y = py - b.top, T = DEFAULTS.tapUnit, best = null, bd = 1e9;
@@ -473,6 +498,8 @@ function create(opt){
     if (waterMat){ waterMat.normalMap.offset.x = now*OUTDOOR.wave*.6; waterMat.normalMap.offset.y = now*OUTDOOR.wave; }
     scen.forEach(function(f){ f(now); });
     seeTick(dt);
+    if (mark && markK !== markGoal){ markK += (markGoal - markK) * (1 - Math.exp(-DEFAULTS.mark.fade*dt)); if (Math.abs(markK - markGoal) < .01) markK = markGoal;
+      mark.visible = markK > 0; mark.children.forEach(function(m){ m.material.opacity = markK; }); }
     if (gridK !== gridGoal){ gridK += (gridGoal - gridK) * (1 - Math.exp(-DEFAULTS.grid.fade*dt)); if (Math.abs(gridK - gridGoal) < .01) gridK = gridGoal;
       if (gridLine){ gridLine.visible = gridK > 0; gridLine.material.opacity = DEFAULTS.grid.opacity * gridK; }
       gridMats.forEach(function(m){ var G = DEFAULTS.grid; m.emissiveIntensity = G.base + G.glow * .25 * gridK; }); }
@@ -582,7 +609,7 @@ function create(opt){
   }
 
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
