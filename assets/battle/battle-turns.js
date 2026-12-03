@@ -24,6 +24,8 @@
 //       stance(u, 構え|null)          構えの見せ方（しゃがむ・印）。構えの決まりは部品 GuardRules
 //     view.aim(撃つ人, 相手, 回数) → Promise（狙いの演出）・view.aimEnd()・view.shot(撃つ人, 相手, 何発目) があれば、遠距離（shoot）は
 //       狙いの演出 → ダイス → 撃った数だけ shot、当たった弾だけ damage と被弾の動き、の順になる
+//     投擲（技能に throw:true）：技能を選ぶと view.openItems(u, 回数, pick(品物), close) で投げる物を選ばせる → 狙う敵を押す（見通しが要る・点線は山なり）
+//       → 品物の dmg でダメージ。dmg が無い物（発煙筒など）は品物の msg を出すだけ。view.throwAt(u, t, 品物, 何個目) → Promise（飛ぶ動き）、view.useItem(u, 品物, 回数)（持ち数を減らす）
 //     敵に ranged:true, range:マス を付けると撃ってくる（見通しが要る）
 //       roll(opt) → Promise           ダイス（HorrorDice の roll と同じ形）
 //       damage(u, 数, { crit, i })     頭上に数字・光る   defeat(u) → Promise   倒れる演出
@@ -32,7 +34,7 @@
 //   });
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.6.0';
+  var VERSION = '1.7.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -118,7 +120,9 @@
       if (it.id==='skill'){
         T.mode = 'skill';
         call('openSkills', u, skills, T.pts,
-          function(sk, n){ if (sk.dmg){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'×'+n+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
+          function(sk, n){
+            if (sk.throw && V.openItems){ T.mode = 'item'; call('openItems', u, n, function(item){ T.mode = 'target'; T.pend = { s:Object.assign({}, sk, { dmg:item.dmg || '', name:sk.name+'（'+item.name+'）' }), n:n, item:item }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', item.name+'を投げる：狙う敵を押す'); }, function(){ backToRing(); }); return; }
+            if (sk.dmg){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'×'+n+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
           function(){ backToRing(); });
         return;
       }
@@ -157,10 +161,10 @@
         if (t===u){ backToRing(); return; }
         if (!t || t.side!=='enemy' || !alive(t)){ call('say', '狙う敵を押す'); return; }
         var pd = T.pend;
-        if (pd.s.shoot && V.canSee && !V.canSee(u, t)){ call('say', 'あいだに物があって狙えない'); return; }
+        if ((pd.s.shoot || pd.s.throw) && V.canSee && !V.canSee(u, t)){ call('say', 'あいだに物があって狙えない'); return; }
         // 狙いで一旦止まる演出（view.aimHold() が true）：1回目は狙うだけ（ほかの敵を押せば狙い直し）、同じ敵をもう一度押すと撃つ
         if (pd.s.shoot && V.aim && V.aimHold && V.aimHold() && T.aimT !== t){ T.aimT = t; call('face', u, t); call('aim', u, t, pd.n); call('say', t.name+' を狙っている\nもう一度押すと撃つ（ほかの敵を押すと狙い直す）'); return; }
-        call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t);
+        call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item);
       }
     }
     // 移動中に倒れた（飛び降りのダメージなど）
@@ -172,10 +176,11 @@
       return Promise.resolve(call('walk', u, path)).then(function(){ var p = path[path.length-1]; u.c = p[0]; u.r = p[1]; });
     }
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
-    async function useSkill(u, sk, n, target){
+    async function useSkill(u, sk, n, target, item){
       T.mode = 'busy'; T.pts -= (sk.cost||0) * n;
       var shoot = !!(target && sk.shoot && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
       var aimed = T.aimT === target; T.aimT = null;   // 一旦止まる演出で、もう狙い終わっている
+      if (item) call('useItem', u, item, n);   // 投げる物は使った時点で減る
       if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (shoot ? (aimed ? wait(W.next) : call('aim', u, target, n)) : wait(W.aim)); }
       function aimEnd(){ if (shoot) call('aimEnd', u, target); }
       var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:R.hues[i % R.hues.length] });
@@ -187,9 +192,11 @@
       if (target && sk.dmg && hits.length) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hits } });
       if (!T) return;
       if (!target){ backToRing(sk.name+'：'+r.successes+'/'+n+' 成功'); return; }
+      if (item && V.throwAt){ for (var ti=0; ti<n; ti++) await call('throwAt', u, target, item, ti); }
       if (shoot) await shots(u, target, r.results, d ? d.hits : []);
       aimEnd();
       if (!T) return;
+      if (item && !item.dmg && r.successes){ backToRing(item.msg || (item.name+'を投げた')); return; }
       if (!d){ backToRing(u.name+' の'+sk.name+'は当たらなかった'); return; }
       if (!shoot) await showHits(target, d.hits);
       if (!T) return;
@@ -264,7 +271,7 @@
 
     return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },
       cancel:function(){ if (T && (T.mode==='move' || T.mode==='target')) backToRing(); },
-      state:function(){ return T ? { round:T.round, cur:T.cur, pts:T.pts, mode:T.mode, shoot:!!(T.pend && T.pend.s.shoot) } : null; },
+      state:function(){ return T ? { round:T.round, cur:T.cur, pts:T.pts, mode:T.mode, shoot:!!(T.pend && T.pend.s.shoot), arc:!!(T.pend && T.pend.s.throw) } : null; },
       alive:alive, ptsOf:ptsOf };
   }
 
