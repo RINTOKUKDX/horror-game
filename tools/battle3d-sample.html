@@ -9,6 +9,8 @@
   .badge { position:absolute; transform:translate(-50%,-100%); padding:1px 7px; border-radius:9px; font-size:11px; color:#e8f0ff;
     background:rgba(30,60,120,.75); border:1px solid #8ab4ff; pointer-events:none; opacity:0; transition:opacity .4s; z-index:5; white-space:nowrap; }
   .badge.on { opacity:1; }
+  #spotDim { position:absolute; inset:0; pointer-events:none; opacity:0; transition:opacity .6s; }
+  #spotDim.on { opacity:1; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden;
     font-family:'Shippori Mincho','Noto Serif JP','Yu Mincho',serif; user-select:none; }
@@ -43,6 +45,7 @@
 <body>
 <div id="stage">
   <canvas id="cv"></canvas>
+  <div id="spotDim"></div>
   <div id="vig"></div>
   <div id="hp"></div>
   <div id="pts"></div>
@@ -74,7 +77,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.7.0';
+  var PAGE_VER = 'v1.8.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -287,13 +290,31 @@
   })();
   function clearBadges(){ Object.keys(badgeEls).forEach(function(k){ badgeEls[k].remove(); }); badgeEls = {}; }
 
+  // ===== 手番の目印（設定で選ぶ。A足元の輪・B頭の上の▼・Cスポットライト・D足元のマス＋HP欄）=====
+  var MARKS = { ring:'A：足元の光る輪', arrow:'B：頭の上の▼', spot:'C：スポットライト', tile:'D：足元のマス＋HP欄' };
+  var marks = { ring:true }; try{ var mj = JSON.parse(localStorage.getItem('battle3dMarks') || 'null'); if (mj) marks = mj; }catch(_){}
+  var markUnit = null;
+  function showMark(u){
+    markUnit = u || null; if (!B) return;
+    B.turnMark(u ? u.id : null, { ring:!!marks.ring, arrow:!!marks.arrow, beam:!!marks.spot, tile:!!marks.tile });
+    $('spotDim').classList.toggle('on', !!(u && marks.spot));
+    renderHP();
+  }
+  function markLabel(k){ return MARKS[k] + '：' + (marks[k] ? 'あり' : 'なし'); }
+  (function placeSpot(){   // スポットライトの時は、手番のキャラのまわりを少し暗く
+    var el = $('spotDim');
+    if (B && markUnit && el.classList.contains('on')){ var p = B.screenPos(markUnit.id, .9);
+      if (p) el.style.background = 'radial-gradient(circle at '+p.x+'px '+p.y+'px, rgba(0,0,0,0) 0, rgba(0,0,0,0) 70px, rgba(0,0,0,.5) 210px)'; }
+    requestAnimationFrame(placeSpot);
+  })();
+
   // ===== HP の表示 =====
   function renderHP(){
     var box = $('hp'); box.innerHTML = ''; var st = BT && BT.state(), cur = st && st.cur;
     UNITS.forEach(function(u){
       var d = document.createElement('div'); d.className = 'hpRow ' + u.side + (u.hp<=0 ? ' dead' : '') + (cur===u ? ' cur' : '');
       d.innerHTML = '<span class="nm"></span><span class="bar"><i></i></span><span class="v"></span>';
-      d.querySelector('.nm').textContent = u.name; d.querySelector('i').style.width = Math.max(0, u.hp/u.hpMax*100) + '%';
+      d.querySelector('.nm').textContent = (cur===u && marks.tile ? '▶ ' : '') + u.name; d.querySelector('i').style.width = Math.max(0, u.hp/u.hpMax*100) + '%';
       d.querySelector('.v').textContent = u.hp + '/' + u.hpMax; box.appendChild(d);
     });
     var p = $('pts'); if (st && cur && cur.side==='ally'){ p.textContent = cur.name + '　行動P ' + st.pts; p.classList.add('on'); } else p.classList.remove('on');
@@ -318,7 +339,7 @@
     say: say,
     // カメラは部品 BattleCamera：見えていれば動かさない。動かす時は関わる人をまとめて1つの画面に
     // カメラは部品 BattleCamera：何も選んでいない時は全体、選んでいる時は寄って回る、移動は真上
-    turn: function(u){ CAM.overview(); renderHP(); },
+    turn: function(u){ CAM.overview(); showMark(u); renderHP(); },
     bar: function(m){ var st = BT && BT.state(); $('turnBar').classList.toggle('on', !!m); $('bRing').style.display = m==='ring' ? '' : 'none'; $('bCancel').style.display = m==='cancel' ? '' : 'none';
       $('bDown').style.display = m==='cancel' && st && st.mode==='move' ? '' : 'none'; renderHP(); },
     grid: function(on){
@@ -376,14 +397,14 @@
       if (u.side==='enemy') await B.fadeOutUnit(u.id, .9);
     },
     update: renderHP,
-    end: function(res){ renderHP(); CAM.overview(); SND.bgm(null, { out:3 }); setTimeout(function(){ say(res==='win' ? '戦闘に勝った\n「最初から」でもう一度' : '戦闘に負けた\n「最初から」でもう一度'); }, 2600); }
+    end: function(res){ showMark(null); renderHP(); CAM.overview(); SND.bgm(null, { out:3 }); setTimeout(function(){ say(res==='win' ? '戦闘に勝った\n「最初から」でもう一度' : '戦闘に負けた\n「最初から」でもう一度'); }, 2600); }
   };
 
   function loadMap(id){
     var M = MAPS[id]; mapId = id;
     if (BT) BT.stop();
     UNITS.forEach(function(u){ B.removeUnit(u.id); B.zone('cover_'+u.id, null); });
-    clearBadges();
+    clearBadges(); showMark(null);
     UNITS = M.units.map(function(u){ var o = Object.assign({}, u); o.hpMax = o.hp; return o; });
     S = M.make(); B.setStage(S); if (started) SND.amb(M.amb, { vol:.6 }); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(Object.assign({ light:'none' }, u)); });
@@ -462,6 +483,7 @@
           { type:'button', key:'snd', label:'音：あり' }, { type:'button', key:'bgm', label:'BGM：仮の曲' } ] },
         { id:'cam', title:'場面ごとの画角', items:Object.keys(SCENES).map(function(id){ return { type:'button', key:'cam_'+id, label:SCENES[id].name }; })
           .concat([{ type:'button', key:'camReset', label:'画角をすべて初めに戻す' }]) },
+        { id:'mark', title:'手番の目印', items:Object.keys(MARKS).map(function(k){ return { type:'button', key:'mark_'+k, label:markLabel(k) }; }) },
         { id:'rules', title:'移動', items:[ { type:'button', key:'moveRules', label:'移動時のダメージ計算' } ] },
         { id:'move', title:'カメラの動き', items:[
           { key:'follow', label:'見る所が移る速さ', min:.5, max:12, step:.5, value:D.cam.follow },
@@ -476,6 +498,8 @@
         if (k==='bgm'){ openShelf(); return true; }
         if (k==='camReset'){ CT.resetAll(); CAM.hold(false); say('画角を初めに戻した'); return; }
         if (k.indexOf('cam_')===0){ tune(k.slice(4)); return true; }
+        if (k.indexOf('mark_')===0){ var mk = k.slice(5); marks[mk] = !marks[mk]; try{ localStorage.setItem('battle3dMarks', JSON.stringify(marks)); }catch(_){}
+          SP.setLabel(k, markLabel(mk)); var st = BT && BT.state(); showMark(st && st.cur); return; }
       } });
     SP.setLabel('map', 'マップ：' + MAPS[mapId].name + '（押すと切り替え）'); bgmLabel();
   }
