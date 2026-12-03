@@ -36,7 +36,8 @@
 - `assets/battle/move-rules.js` 移動のルール（平ら・斜め・よじ登る・よじ降りるの行動Pと飛び降りのダメージを計算するだけ。数値は DEFAULTS、変えた値は端末に覚える）
 - `assets/battle/move-rules-panel.js` 移動時のダメージ計算（移動のルールの数値を表で見て −／＋ で変える画面）
 - `assets/sound/bgm-shelf.js` 曲の棚（スマホの曲をまとめて取り込み端末に保存。試し聞き・選ぶ・消す。鳴らすのは音係）
-- `assets/board3d/aim-marks.js` 射線の目印（遠距離攻撃で狙う時、狙える敵に赤い二重の輪・弧の点線・照準、狙えない敵はさえぎる所まで灰色の点線と×。3D盤の scene に描く）
+- `assets/board3d/aim-marks.js` 射線の目印（遠距離攻撃で狙う時、狙える敵に赤い二重の輪・弧の点線・照準、狙えない敵はさえぎる所まで灰色の点線と×。3D盤の scene に描く。点線は直線、投擲だけ arc:true で山なり）
 - `assets/fx/aim-focus.js` 狙いの演出（遠距離で敵を選んだ後のワンクッション。肩越し＝黒い帯＋照準ロック／暗転＝二人だけ照らす。カメラはページ側で BattleCamera.shoulder）
+- `assets/items/item-bag.js` 持ち物（品物と人ごとの持ち数、アイテム欄の画面。投擲で投げる物を選ぶ時に開く。見せ方・投げる動きはページ側）
 - `assets/update/auto-update.js` 自動更新（開いた時に新しい版があれば自動で読み直す。ページの head に meta page-ver を書いて読み込むだけ。版を上げる時は page-ver を変える）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）

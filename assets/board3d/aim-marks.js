@@ -7,11 +7,12 @@
 // 使い方（ページ側）
 //   <script src="../assets/board3d/aim-marks.js"></script>
 //   var aim = AimMarks.create({ board:b });   // b＝Board3D.create の戻り値
-//   aim.show(撃つ人{c,r}, [{ c, r, ok:true }, { c, r, ok:false, block:{ c, r } }, ...])
+//   aim.show(撃つ人{c,r}, [{ c, r, ok:true }, { c, r, ok:false, block:{ c, r } }, ...], { arc:false })
+//     arc:true にすると点線が山なり（投擲用）。省略か false は直線（銃など）
 //   aim.hide()
 // 1マス＝長さ1。数値は DEFAULTS に集約。
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     red: 0xeb3c32, gray: 0x9a9a9a, white: 0xffe6dc,
     chest: 1.0,            // 点線の出る高さ・着く高さ（マス）
@@ -50,14 +51,14 @@
       for (var i=0;i<n;i++){ var d = new T.Mesh(geo, m); d.renderOrder = 6; root.add(d); list.push(d); }
       return { curve:curve, list:list, n:n, len:len };
     }
-    function show(from, targets){
-      clear(); goal = 1;
+    function show(from, targets, opt){
+      clear(); goal = 1; var arc = !!(opt && opt.arc);
       var a = world(from.c, from.r, D.chest);
       (targets || []).forEach(function(t){
         var b = world(t.c, t.r, D.chest), foot = world(t.c, t.r, .03);
         if (t.ok){
           var dist = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(.5); mid.y += D.arc + dist*D.arcPer;
-          var curve = new T.QuadraticBezierCurve3(a, mid, b);
+          var curve = arc ? new T.QuadraticBezierCurve3(a, mid, b) : new T.LineCurve3(a, b);
           var rings = [D.ring[0], D.ring[1]].map(function(rad, i){ var m = new T.Mesh(new T.PlaneGeometry(rad*2, rad*2), mat(D.red, ringTex(T))); m.rotation.x = -Math.PI/2; m.position.copy(foot); m.position.y += .01*i; root.add(m); return m; });
           var sg = sprite(D.white, sightTex(T), D.sight); sg.position.copy(world(t.c, t.r, D.sightH)); root.add(sg);
           items.push({ ok:true, line:dashes(curve, curve.getLength(), D.red), rings:rings, sight:sg });
