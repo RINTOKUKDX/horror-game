@@ -56,7 +56,7 @@ import * as Scenery from './scenery.js';
 import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.30.0';
+var VERSION = '0.30.1';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -460,17 +460,18 @@ function create(opt){
     var D = DEFAULTS, N = D.normal, dark = mode === 'dark', env = curEnv, S = (!dark && skyO) ? skyO : null;
     var bg = S ? S.horizon : dark ? (env.bg != null ? env.bg : D.bg) : (env.normalBg != null ? env.normalBg : N.bg);
     var fog = S ? S.fog : dark ? (env.fog || [14, 30]) : (env.normalFog || N.fog);
-    R.setClearColor(bg, 1); scene.fog.color.setHex(bg, THREE.LinearSRGBColorSpace); scene.fog.near = fog[0]; scene.fog.far = fog[1];   // 霧は色の変換の後に混ぜるので、色はそのままの値で（見た目＝指定の色）
+    R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = fog[0]; scene.fog.far = fog[1];
     var h = S ? S.hemi : dark ? D.hemi : N.hemi; hemi.color.set(h[0]); hemi.groundColor.set(h[1]); hemi.intensity = h[2];
     R.toneMappingExposure = S ? S.exposure : dark ? D.exposure : N.exposure;
-    scene.background = null; dome.visible = !!(S && S.top != null); if (dome.visible) dome.material.uniforms.uHor.value.setHex(S.horizon, THREE.LinearSRGBColorSpace);
+    scene.background = null; dome.visible = !!(S && S.top != null); if (dome.visible) dome.material.uniforms.uHor.value.set(S.horizon);
     var tm = (!dark && N.tone === 'agx' && THREE.AgXToneMapping) ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     if (R.toneMapping !== tm){ R.toneMapping = tm; scene.traverse(function(o){ var m = o.material; if (m) [].concat(m).forEach(function(x){ x.needsUpdate = true; }); }); }
     sun.visible = !dark; sun.color.set(S ? S.sun[0] : N.sun[0]); sun.intensity = S ? S.sun[1] : N.sun[1]; sun.castShadow = shadows;
     if (S){ var el = S.el*Math.PI/180, az = S.az*Math.PI/180; sun.position.set(35*Math.cos(el)*Math.cos(az), 35*Math.sin(el), 35*Math.cos(el)*Math.sin(az)); }
     else sun.position.set(-14, 30, 12);
     var sp = sun.position.clone().normalize();
-    MistFog.set(S ? { mist:S.mist || 0, height:S.mistH || MistFog.DEFAULTS.height, glow:S.glow != null ? S.glow : MistFog.DEFAULTS.glow, wind:S.wind != null ? S.wind : 1, sunDir:[sp.x, sp.y, sp.z], sunColor:S.sun[0], skyTop:S.top != null ? S.top : null }
+    MistFog.set(S ? { mist:S.mist || 0, height:S.mistH || MistFog.DEFAULTS.height, glow:S.glow != null ? S.glow : MistFog.DEFAULTS.glow, wind:S.wind != null ? S.wind : 1, sunDir:[sp.x, sp.y, sp.z], sunColor:S.sun[0], skyTop:S.top != null ? S.top : null,
+        thick:1 - Math.exp(-((S.mist || 0)*1.6 + 35/Math.max(1, S.fog[1]))) }   // 霧・モヤが濃いほど空も霧の色に
       : { mist:0, glow:0, skyTop:null });
     if (moonLight) moonLight.visible = dark;
     if (waterMat) waterMat.color.set(S ? S.water : dark ? OUTDOOR.water : N.water);
