@@ -23,7 +23,7 @@
     o = o || {}; var v = load();
     if (board && window.SkyWeather) SkyWeather.apply(board, v.sky, { bright:v.bright, haze:v.haze, mist:v.mist, mistH:v.mistH, wind:v.wind, fade:o.fade });
     if (board && board.setSurface && window.SurfaceLook) board.setSurface({ floor:SurfaceLook.make(v.floor), wall:SurfaceLook.make(v.wall) });
-    if (fx){ if (v.film > 0 || v.vignette > 0) fx.on({ film:v.film, vignette:v.vignette }); else fx.off(); }
+    if (fx){ if (v.film > 0 || v.vignette > 0) fx.on({ film:v.film, vignette:v.vignette, grain:0, dust:0, flicker:0 }); else fx.off(); }   // フィルムノイズは縦の傷だけ
   }
   window.LookSettings = { VERSION:VERSION, DEFAULTS:DEFAULTS, get:get, set:set, reset:reset, apply:apply };
 })();
