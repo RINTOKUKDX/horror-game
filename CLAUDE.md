@@ -32,5 +32,7 @@
 - `assets/board3d/camera-tuner.js` 画角を決める（場面ごとの基準の画角を指で決めて登録。上の帯のつまみで見る高さ・横位置・回る速さ。端末に覚える）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
 - `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
+- `assets/battle/move-rules.js` 移動のルール（平ら・斜め・よじ登る・よじ降りるの行動Pと飛び降りのダメージを計算するだけ。数値は DEFAULTS、変えた値は端末に覚える）
+- `assets/battle/move-rules-panel.js` 移動時のダメージ計算（移動のルールの数値を表で見て −／＋ で変える画面）
 - `assets/sound/bgm-shelf.js` 曲の棚（スマホの曲をまとめて取り込み端末に保存。試し聞き・選ぶ・消す。鳴らすのは音係）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）
