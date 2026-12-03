@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.7.0';
+var VERSION = '1.8.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -345,15 +345,17 @@ Inst.prototype.draw = function(dt){
   this.ctx.drawImage(g.domElement, 0, 0, W, H);
 };
 
+var frozen = false;   // Chara3D.freeze(true) で全部のキャラの動きを止める
 function loop(){
   var dt = Math.min(0.05, clock.getDelta());
-  if (!document.hidden) for (var i=0;i<list.length;i++) list[i].draw(dt);
+  if (!document.hidden && !frozen) for (var i=0;i<list.length;i++) list[i].draw(dt);
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
 
 window.Chara3D = {
   VERSION: VERSION,
+  freeze: function(on){ frozen = !!on; },
   DEFAULTS: DEFAULTS,
   preload: preload,
   create: function(opt){ return new Inst(opt); },
