@@ -12,6 +12,7 @@
 //   k.setMode('battle')  待機を戦闘の構えに（'normal' で普段の可愛い揺れ）。DEFAULTS.newIdle=false で前の待機に戻る
 //   k.play('walk')       ループする動き。一回だけの動きは k.play('slash') → 終わると待機へ戻る
 //   k.crouch(true)       その場にしゃがむ（false で立つ）。フェードでなめらかに
+//   k.pose('wind'|'air'|'land'|null)  跳ぶ時の形（溜め・空中のバンザイ・忍者の着地）。なめらかに切り替わる
 //   k.dispose()          消す
 //
 // 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
@@ -23,7 +24,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.5.0';
+var VERSION = '1.6.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -39,7 +40,15 @@ var DEFAULTS = {
   ambient: 2.4,     // 周りの明るさ
   sun: 2.0,         // 上からの光
   maxPx: 560,       // canvas の最大の大きさ（重さ対策）
-  squat: { thigh:85, knee:115, lean:28, head:-18, drop:.3, speed:5 }   // しゃがむ：太もも・ひざ・前かがみ・顔を上げる（度）・腰を下げる（背の高さに対する割合）・速さ
+  squat: { thigh:85, knee:115, lean:28, head:-18, drop:.3, speed:5 },   // しゃがむ：太もも・ひざ・前かがみ・顔を上げる（度）・腰を下げる（背の高さに対する割合）・速さ
+  // 跳ぶ時の形（k.pose(名前)）。数値は度。armF＝腕を前へ上げる（＋で上、－で後ろ）、armO＝腕を外へ開く、fore＝肘を曲げる
+  //   左右で違う所は L・R を付ける。drop＝腰を下げる割合。腕は戦闘の構え（腕が少し前）からの角度
+  poses: {
+    wind: { thigh:45, knee:65, lean:24, head:-10, armF:-40, armO:8, fore:20, drop:.13 },                   // 溜め：少ししゃがんで腕を後ろへ引く
+    air:  { thigh:22, knee:40, lean:-6, head:-8, armF:118, armO:14, fore:6, drop:0 },                      // 空中：両手を上にバンザイ
+    land: { thighL:70, kneeL:85, thighR:100, kneeR:140, lean:30, head:-32, armFL:-105, armOL:35, armFR:-15, armOR:8, foreL:-10, foreR:-40, drop:.34 }   // 着地：忍者のように深くしゃがみ、片手を前の地面へ、片手は後ろへ
+  },
+  poseSpeed: 12     // 形の切り替わる速さ（大きいほど速い）
 };
 
 // 動きの呼び名 → モデルの中の名前（なければ順に探す）
@@ -255,6 +264,8 @@ Inst.prototype.play = function(name, opt){
 // 映す角度。elev＝見下ろす角度（0＝真横、90＝真上）、azim＝キャラの向き（0＝こちらを向く、90＝画面の右を向く）
 // 待機の種類：'normal'＝普段（可愛い揺れ）、'battle'＝戦闘（構え）
 Inst.prototype.crouch = function(on){ this.squatGoal = on ? 1 : 0; };
+// 跳ぶ時の形：'wind'（溜め）・'air'（空中のバンザイ）・'land'（忍者の着地）。null で戻す。なめらかに切り替わる
+Inst.prototype.pose = function(name){ this.poseGoal = (name && DEFAULTS.poses[name]) ? name : null; };
 Inst.prototype.setMode = function(m){ this.mode = m === 'battle' ? 'battle' : 'normal'; };
 Inst.prototype.view = function(elev, azim){ this.elev = elev; this.azim = azim; };
 Inst.prototype.setLight = function(v){ this.light = v; };
@@ -297,7 +308,21 @@ Inst.prototype.draw = function(dt){
     rotM(this, B.LeftFoot, 'x', -(Q.knee-Q.thigh)*sw); rotM(this, B.RightFoot, 'x', -(Q.knee-Q.thigh)*sw);
     rotM(this, B.Spine, 'x', Q.lean*sw); rotM(this, B.Head, 'x', Q.head*sw);
   }
-  if (this.my0 != null) this.model.position.y = this.my0 - Q.drop*this.hgt*sw;
+  // 跳ぶ時の形（ほかの動きの上に重ねる）
+  var pw = this.posW || (this.posW = {}), pk = Math.min(1, dt*DEFAULTS.poseSpeed), pdrop = 0, pg = this.poseGoal, self2 = this;
+  Object.keys(DEFAULTS.poses).forEach(function(n){ pw[n] = (pw[n] || 0) + ((n === pg ? 1 : 0) - (pw[n] || 0))*pk; });
+  Object.keys(pw).forEach(function(n){ var w = pw[n]; if (w <= .002) return;
+    var P = DEFAULTS.poses[n], B = self2.B; function v(k, side){ var x = P[k+side]; return (x == null ? (P[k] || 0) : x)*w; }
+    if (!self2.saved) savePose(self2); self2.model.updateMatrixWorld(true);
+    rotM(self2, B.LeftUpLeg, 'x', -v('thigh','L')); rotM(self2, B.RightUpLeg, 'x', -v('thigh','R'));
+    rotM(self2, B.LeftLeg, 'x', v('knee','L')); rotM(self2, B.RightLeg, 'x', v('knee','R'));
+    rotM(self2, B.LeftFoot, 'x', -(v('knee','L') - v('thigh','L'))); rotM(self2, B.RightFoot, 'x', -(v('knee','R') - v('thigh','R')));
+    rotM(self2, B.Spine, 'x', v('lean','')); rotM(self2, B.Head, 'x', v('head',''));
+    rotM(self2, B.LeftArm, 'x', -v('armF','L')); rotM(self2, B.RightArm, 'x', -v('armF','R'));
+    rotM(self2, B.LeftArm, 'z', v('armO','L')); rotM(self2, B.RightArm, 'z', -v('armO','R'));
+    rotM(self2, B.LeftForeArm, 'x', -v('fore','L')); rotM(self2, B.RightForeArm, 'x', -v('fore','R'));
+    pdrop += (P.drop || 0)*w; });
+  if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop)*this.hgt;
   if (this.parent) return;   // 盤の中に立っているときは、描くのは盤の側
   this.holder.rotation.y = this.azim*Math.PI/180;
   // 画面上の見た目の大きさに合わせて canvas の大きさを決める（縦横比は映す範囲と同じ）
