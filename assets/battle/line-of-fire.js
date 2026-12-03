@@ -13,7 +13,7 @@
 //         rate（成功率に足す%）, dmg（ダメージに足す数）, note:['遠い −10%', '高所 +10%'], label:'−10%' }
 // 1マス＝長さ1。数値は DEFAULTS に集約。
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var DEFAULTS = {
     lvH: .5,              // 1段の高さ（マス）
     chest: 1.0,           // 線の出る高さ・着く高さ（立つ所から・マス）
@@ -21,9 +21,9 @@
     step: .08,            // 線を調べる細かさ（マス）
     edge: .05,            // かすめる程度はぶつからない（マス）
     // 距離の段階：upTo マスまで。rate＝成功率に足す%、color＝線の色
-    bands: [ { upTo:5,  rate:0,   color:0xeb3c32, name:'' },
-             { upTo:9,  rate:-10, color:0xf08c28, name:'遠い' },
-             { upTo:999, rate:-20, color:0xe8d040, name:'とても遠い' } ],
+    bands: [ { upTo:5,  rate:0,   color:0xe8d040, name:'' },          // 近い＝黄
+             { upTo:9,  rate:-10, color:0xf08c28, name:'遠い' },      // 遠い＝オレンジ
+             { upTo:999, rate:-20, color:0xeb3c32, name:'とても遠い' } ],   // とても遠い＝赤
     highPer: 10, highMax: 30,   // 相手より1段高いごとに成功率 ＋highPer%（最大 highMax）
     throwPer: 1, throwMax: 3,   // 投擲は1段高いごとにダメージ ＋throwPer（最大 throwMax）
     arcBase: .25, arcPer: .12,  // 投擲の山の高さ＝arcBase＋距離×arcPer（遠いほど山なり）
