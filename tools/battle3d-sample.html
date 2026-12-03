@@ -70,7 +70,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.3.1';
+  var PAGE_VER = 'v1.4.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -184,6 +184,16 @@
       if (hasObj(c, r)) return false; }
     return true;
   }
+  // 行動Pで歩いて行けるマス（道の探し方は findPath と同じ）
+  function reach(u, steps){
+    var seen = {}, out = [], q = [[u.c, u.r, 0]]; seen[u.r*100+u.c] = 1;
+    while (q.length){ var p = q.shift(); if (p[2] >= steps) continue;
+      for (var dy=-1;dy<=1;dy++) for (var dx=-1;dx<=1;dx++){ if (!dx && !dy) continue;
+        var x = p[0]+dx, y = p[1]+dy, k = y*100+x; if (!inside(x, y) || seen[k] || blocked(x, y) || unitAt(x, y)) continue;
+        if (dx && dy && (blocked(p[0]+dx, p[1]) || blocked(p[0], p[1]+dy))) continue;
+        seen[k] = 1; out.push([x, y]); q.push([x, y, p[2]+1]); } }
+    return out;
+  }
   function nearestFoe(u){ var best = null, bd = 1e9; UNITS.forEach(function(e){ if (e.side===u.side || e.hp<=0) return;
     var d = Math.max(Math.abs(e.c-u.c), Math.abs(e.r-u.r)); if (d < bd){ bd = d; best = e; } }); return best; }
   function chara(u){ return B && B.chara(u.id); }
@@ -207,20 +217,26 @@
   var view = {
     say: say,
     // カメラは部品 BattleCamera：見えていれば動かさない。動かす時は関わる人をまとめて1つの画面に
-    turn: function(u){ CAM.show(u.side==='ally' ? [u] : [u, nearestFoe(u)]); renderHP(); },
+    // カメラは部品 BattleCamera：何も選んでいない時は全体、選んでいる時は寄って回る、移動は真上
+    turn: function(u){ if (u.side==='ally') CAM.closeUp(u, 'right'); else CAM.overview(); renderHP(); },
     bar: function(m){ $('turnBar').classList.toggle('on', !!m); $('bRing').style.display = m==='ring' ? '' : 'none'; $('bCancel').style.display = m==='cancel' ? '' : 'none'; renderHP(); },
-    grid: function(on){ B.showGrid(on); },
+    grid: function(on){
+      var st = BT && BT.state(), u = st && st.cur;
+      if (on && st.mode==='move'){ B.markCells(reach(u, Math.floor(st.pts / BattleTurns.DEFAULTS.moveCost))); CAM.top(u); }   // 動けるマスを光らせ、真上から
+      else { B.markCells(null); B.showGrid(on); }
+    },
     // 狙う時は、手番のキャラと敵が全員入るように（入っていれば動かさない）
     cam: function(m){ var st = BT && BT.state(), u = st && st.cur; if (!u) return;
-      if (m==='target') CAM.show([u].concat(UNITS.filter(function(e){ return e.side!==u.side && e.hp>0; }))); },
+      if (m==='target') CAM.overview(); },
     openRing: function(u, items, pts, pick, close){
       renderHP(); var p = ringPos();
-      return ActionRing.open({ parent:stage, x:p.x, y:p.y, items:items, points:pts, opt:{ radius:p.rad }, pick:pick, close:close });
+      CAM.closeUp(u, 'right');   // 行動の輪は左下なので、キャラは右寄りに
+      return ActionRing.open({ parent:stage, x:p.x, y:p.y, items:items, points:pts, opt:{ radius:p.rad }, pick:pick, close:function(){ CAM.overview(); close(); } });
     },
-    openSkills: function(u, skills, pts, pick, close){ SkillTable.open({ parent:stage, skills:skills, points:pts, pick:pick, close:close }); },
+    openSkills: function(u, skills, pts, pick, close){ CAM.closeUp(u, 'left'); SkillTable.open({ parent:stage, skills:skills, points:pts, pick:pick, close:close }); },
     path: findPath, blocked: blocked, unitAt: unitAt, canSee: canSee,
     walk: async function(u, path){
-      var end = path[path.length-1]; CAM.show([u, { c:end[0], r:end[1] }]);   // 歩く前に、今の場所と行き先が入るように
+      var end = path[path.length-1]; if (CAM.mode()==='show') CAM.show([u, { c:end[0], r:end[1] }]);   // 真上・全体の時はそのまま。いつもの画角なら行き先まで入るように
       SND.se('フローリングの上を歩く1', { max:path.length*Board3D.DEFAULTS.walk + .15, rate:u.side==='ally' ? 1.35 : 1, vol:.7 });   // 足音（着いたらフェードで消える）
       for (var i=0;i<path.length;i++){ await B.moveUnit(u.id, path[i][0], path[i][1], null, u.side==='ally' ? 'run' : 'walk'); u.c = path[i][0]; u.r = path[i][1]; }
       var k = chara(u); if (k) k.play('idle');
@@ -246,7 +262,7 @@
       if (u.side==='enemy') await B.fadeOutUnit(u.id, .9);
     },
     update: renderHP,
-    end: function(res){ renderHP(); SND.bgm(null, { out:3 }); setTimeout(function(){ say(res==='win' ? '戦闘に勝った\n「最初から」でもう一度' : '戦闘に負けた\n「最初から」でもう一度'); }, 2600); }
+    end: function(res){ renderHP(); CAM.overview(); SND.bgm(null, { out:3 }); setTimeout(function(){ say(res==='win' ? '戦闘に勝った\n「最初から」でもう一度' : '戦闘に負けた\n「最初から」でもう一度'); }, 2600); }
   };
 
   function loadMap(id){
@@ -256,7 +272,7 @@
     UNITS = M.units.map(function(u){ var o = Object.assign({}, u); o.hpMax = o.hp; return o; });
     S = M.make(); B.setStage(S); if (started) SND.amb(M.amb, { vol:.6 }); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(Object.assign({ light:'none' }, u)); });
-    CAM = BattleCamera.create({ board:B, view:M.view }); CAM.show(UNITS, true);   // 最初は全員が入るように
+    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, view:M.view, cols:S.cols, rows:S.rows }); CAM.overview();   // 最初はマップ全体
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
     window.battleTurns = BT; window.battleUnits = UNITS;   // 確認用
     $('bMap').textContent = 'マップ：' + M.name;
