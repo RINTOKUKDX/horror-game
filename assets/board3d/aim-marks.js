@@ -9,10 +9,12 @@
 //   var aim = AimMarks.create({ board:b });   // b＝Board3D.create の戻り値
 //   aim.show(撃つ人{c,r}, [{ c, r, ok:true }, { c, r, ok:false, block:{ c, r } }, ...], { arc:false })
 //     arc:true にすると点線が山なり（投擲用）。省略か false は直線（銃など）
+//     目標ごとに渡せるもの（部品 LineOfFire の結果をそのまま使える）：
+//       color＝点線の色、lift＝山の高さ（山なりの形を判定と同じにする）、cut＝ぶつかる所（線の何割か）、h＝着く高さ、label＝'−10%' など
 //   aim.hide()
 // 1マス＝長さ1。数値は DEFAULTS に集約。
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var DEFAULTS = {
     red: 0xeb3c32, gray: 0x9a9a9a, white: 0xffe6dc,
     chest: 1.0,            // 点線の出る高さ・着く高さ（マス）
@@ -34,6 +36,8 @@
   function ringTex(T){ return tex(T, 'ring', function(g, s){ g.strokeStyle = '#fff'; g.lineWidth = 9; g.setLineDash([16, 10]); g.beginPath(); g.arc(s/2, s/2, s/2 - 8, 0, Math.PI*2); g.stroke(); }); }
   function sightTex(T){ return tex(T, 'sight', function(g, s){ g.strokeStyle = '#fff'; g.lineWidth = 7; g.beginPath(); g.arc(s/2, s/2, s*.3, 0, Math.PI*2); g.stroke();
     g.lineWidth = 5; g.beginPath(); g.moveTo(s/2, 6); g.lineTo(s/2, s*.32); g.moveTo(s/2, s*.68); g.lineTo(s/2, s-6); g.moveTo(6, s/2); g.lineTo(s*.32, s/2); g.moveTo(s*.68, s/2); g.lineTo(s-6, s/2); g.stroke(); }); }
+  function labelTex(T, text, col){ return tex(T, 'lb'+text+col, function(g, s){ g.font = 'bold 54px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 10; g.strokeStyle = 'rgba(0,0,0,.85)'; g.strokeText(text, s/2, s/2); g.fillStyle = '#'+('00000'+col.toString(16)).slice(-6); g.fillText(text, s/2, s/2); }); }
   function crossTex(T){ return tex(T, 'cross', function(g, s){ g.strokeStyle = '#fff'; g.lineWidth = 16; g.lineCap = 'round'; g.beginPath(); g.moveTo(22, 22); g.lineTo(s-22, s-22); g.moveTo(s-22, 22); g.lineTo(22, s-22); g.stroke(); }); }
 
   function create(o){
@@ -51,21 +55,32 @@
       for (var i=0;i<n;i++){ var d = new T.Mesh(geo, m); d.renderOrder = 6; root.add(d); list.push(d); }
       return { curve:curve, list:list, n:n, len:len };
     }
+    // a→b の線。lift があればその高さの山なり（判定と同じ形）、無ければ arc の時だけ決まった山
+    function lineOf(a, b, arc, lift){
+      if (lift > 0){ var m = a.clone().add(b).multiplyScalar(.5); m.y += lift*2; return new T.QuadraticBezierCurve3(a, m, b); }
+      if (arc){ var mid = a.clone().add(b).multiplyScalar(.5); mid.y += D.arc + a.distanceTo(b)*D.arcPer; return new T.QuadraticBezierCurve3(a, mid, b); }
+      return new T.LineCurve3(a, b);
+    }
+    // 線の途中（cut まで）だけ
+    function part(curve, cut){ return { getPoint:function(u, out){ return curve.getPoint(u*cut, out); } }; }
     function show(from, targets, opt){
       clear(); goal = 1; var arc = !!(opt && opt.arc);
       var a = world(from.c, from.r, D.chest);
       (targets || []).forEach(function(t){
-        var b = world(t.c, t.r, D.chest), foot = world(t.c, t.r, .03);
+        var b = world(t.c, t.r, t.h != null ? t.h : D.chest), foot = world(t.c, t.r, .03);
+        var curve = lineOf(a, b, arc, t.lift || 0);
         if (t.ok){
-          var dist = a.distanceTo(b), mid = a.clone().add(b).multiplyScalar(.5); mid.y += D.arc + dist*D.arcPer;
-          var curve = arc ? new T.QuadraticBezierCurve3(a, mid, b) : new T.LineCurve3(a, b);
-          var rings = [D.ring[0], D.ring[1]].map(function(rad, i){ var m = new T.Mesh(new T.PlaneGeometry(rad*2, rad*2), mat(D.red, ringTex(T))); m.rotation.x = -Math.PI/2; m.position.copy(foot); m.position.y += .01*i; root.add(m); return m; });
+          var col = t.color != null ? t.color : D.red;
+          var rings = [D.ring[0], D.ring[1]].map(function(rad, i){ var m = new T.Mesh(new T.PlaneGeometry(rad*2, rad*2), mat(col, ringTex(T))); m.rotation.x = -Math.PI/2; m.position.copy(foot); m.position.y += .01*i; root.add(m); return m; });
           var sg = sprite(D.white, sightTex(T), D.sight); sg.position.copy(world(t.c, t.r, D.sightH)); root.add(sg);
-          items.push({ ok:true, line:dashes(curve, curve.getLength(), D.red), rings:rings, sight:sg });
+          if (t.label){ var lb = sprite(0xffffff, labelTex(T, t.label, col), D.sight*1.2); lb.position.copy(world(t.c, t.r, D.sightH + D.sight*.8)); root.add(lb); }
+          items.push({ ok:true, line:dashes(curve, curve.getLength(), col), rings:rings, sight:sg });
         } else {
-          var bp = t.block ? world(t.block.c, t.block.r, D.chest) : a.clone().lerp(b, .5);
-          var line = new T.LineCurve3(a, bp), cx = sprite(D.red, crossTex(T), D.cross); cx.position.copy(bp); root.add(cx);
-          items.push({ ok:false, line:dashes(line, a.distanceTo(bp), D.gray), cross:cx });
+          var cut = t.cut != null ? t.cut : null, line, len, bp;
+          if (cut != null){ line = part(curve, cut); len = Math.max(.3, curve.getLength()*cut); bp = curve.getPoint(cut); }
+          else { bp = t.block ? world(t.block.c, t.block.r, D.chest) : a.clone().lerp(b, .5); line = new T.LineCurve3(a, bp); len = a.distanceTo(bp); }
+          var cx = sprite(D.red, crossTex(T), D.cross); cx.position.copy(bp); root.add(cx);
+          items.push({ ok:false, line:dashes(line, len, D.gray), cross:cx });
         }
       });
       start();

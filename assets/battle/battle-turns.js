@@ -41,7 +41,7 @@
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.16.0';
+  var VERSION = '1.17.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -68,6 +68,7 @@
     var W = Object.assign({}, DEFAULTS.wait, (o.rule && o.rule.wait) || {}), actions = o.actions || ACTIONS;
     var T = null;
     function call(n){ var f = V[n]; if (!f) return; return f.apply(null, [].slice.call(arguments, 1)); }
+    function clampRate(v){ return Math.max(1, Math.min(99, Math.round(v))); }
     function wait(ms){ return new Promise(function(ok){ setTimeout(ok, ms); }); }
     function dexOf(u){ return u.dex || (u.side==='ally' ? R.allyDex : R.enemyDex); }
     function ptsOf(u){ return Math.floor((dexOf(u) + R.ptsBase) / R.ptsDiv); }
@@ -172,7 +173,7 @@
         if (t===u){ backToRing(); return; }
         if (!t || t.side!=='enemy' || !alive(t)){ call('say', '狙う敵を押す'); return; }
         var pd = T.pend;
-        if ((pd.s.shoot || pd.s.throw) && V.canSee && !V.canSee(u, t)){ call('say', 'あいだに物があって狙えない'); return; }
+        if ((pd.s.shoot || pd.s.throw) && V.canSee && !V.canSee(u, t, pd.s)){ call('say', 'あいだに物があって狙えない'); return; }
         // 撃つボタンがある時：敵を押すと狙い（銃は狙いの演出）とボタンが出る。ボタンを押すとダイスへ。ほかの敵を押すと狙い直し
         if ((pd.s.shoot || pd.s.throw) && V.fireButton){
           if (T.fireT === t) return;
@@ -181,7 +182,8 @@
           call('fireButton', u, pd.s, pd.n, pd.item, function(){
             if (!T || T.mode!=='target' || T.fireT!==t) return;
             call('fireButton', null); T.fireT = null; call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item); });
-          call('say', t.name+(pd.s.throw ? ' を狙っている\nボタンで投げる（ほかの敵を押すと狙い直す）' : ' を狙っている\nボタンで撃つ（ほかの敵を押すと狙い直す）')); return;
+          var md = V.aimMod ? call('aimMod', u, t, pd.s) : null, mt = md && md.note.length ? '（'+md.note.join('・')+' → '+clampRate(pd.s.rate + md.rate)+'%）' : '';
+          call('say', t.name+' を狙っている'+mt+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : '\nボタンで撃つ（ほかの敵を押すと狙い直す）')); return;
         }
         // 狙いで一旦止まる演出（view.aimHold() が true）：1回目は狙うだけ（ほかの敵を押せば狙い直し）、同じ敵をもう一度押すと撃つ
         if (pd.s.shoot && V.aim && V.aimHold && V.aimHold() && T.aimT !== t){ T.aimT = t; call('face', u, t); call('aim', u, t, pd.n); call('say', t.name+' を狙っている\nもう一度押すと撃つ（ほかの敵を押すと狙い直す）'); return; }
@@ -206,6 +208,9 @@
       if (item) call('useItem', u, item, n);   // 投げる物は使った時点で減る
       if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (aimer ? (aimed ? wait(W.next) : call('aim', u, target, n, sk)) : wait(W.aim)); }
       function aimEnd(){ if (aimer) call('aimEnd', u, target); }
+      // 狙いの補正（view.aimMod）：距離・高さで成功率に ±、投擲は高い所からダメージに ＋
+      var md = target && (sk.shoot || sk.throw) && V.aimMod ? call('aimMod', u, target, sk) : null;
+      if (md){ sk = Object.assign({}, sk, { rate:clampRate(sk.rate + md.rate) }); if (md.dmg && sk.dmg) sk.dmg = sk.dmg + '+' + md.dmg; }
       var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:R.hues[i % R.hues.length] });
       var r = await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true });   // 攻撃は「命中判定」のカットイン
       if (!T) return;
