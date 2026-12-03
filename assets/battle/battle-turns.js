@@ -32,7 +32,7 @@
 //   });
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -107,7 +107,7 @@
         function(){ T.ring = null; T.mode = 'idle'; call('bar', 'ring'); call('say', 'キャラを押すか「行動の輪」で、もう一度開く'); });
     }
     function backToRing(msg){
-      if (!T) return; T.mode = ''; T.pend = null; call('bar', null); call('grid', false); call('cam', 'turn');
+      if (!T) return; if (T.aimT){ T.aimT = null; call('aimEnd'); } T.mode = ''; T.pend = null; call('bar', null); call('grid', false); call('cam', 'turn');
       if (msg) call('say', msg);
       if (T.pts <= 0){ call('say', T.cur.name+' は行動Pを使い切った'); setTimeout(endTurn, W.end); return; }
       setTimeout(openRing, W.back);
@@ -158,6 +158,8 @@
         if (!t || t.side!=='enemy' || !alive(t)){ call('say', '狙う敵を押す'); return; }
         var pd = T.pend;
         if (pd.s.shoot && V.canSee && !V.canSee(u, t)){ call('say', 'あいだに物があって狙えない'); return; }
+        // 狙いで一旦止まる演出（view.aimHold() が true）：1回目は狙うだけ（ほかの敵を押せば狙い直し）、同じ敵をもう一度押すと撃つ
+        if (pd.s.shoot && V.aim && V.aimHold && V.aimHold() && T.aimT !== t){ T.aimT = t; call('face', u, t); call('aim', u, t, pd.n); call('say', t.name+' を狙っている\nもう一度押すと撃つ（ほかの敵を押すと狙い直す）'); return; }
         call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t);
       }
     }
@@ -173,7 +175,8 @@
     async function useSkill(u, sk, n, target){
       T.mode = 'busy'; T.pts -= (sk.cost||0) * n;
       var shoot = !!(target && sk.shoot && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
-      if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (shoot ? call('aim', u, target, n) : wait(W.aim)); }
+      var aimed = T.aimT === target; T.aimT = null;   // 一旦止まる演出で、もう狙い終わっている
+      if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (shoot ? (aimed ? wait(W.next) : call('aim', u, target, n)) : wait(W.aim)); }
       function aimEnd(){ if (shoot) call('aimEnd', u, target); }
       var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:R.hues[i % R.hues.length] });
       var r = await call('roll', { skill:sk.name, checks:checks });
