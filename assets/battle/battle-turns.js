@@ -32,9 +32,10 @@
 //       update()                      HP の表示を直す     end('win'|'lose')     戦闘が終わった
 //     }
 //   });
+// 技能は1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると何回でも・回数も選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.7.0';
+  var VERSION = '1.8.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -88,7 +89,7 @@
       }
       var u = T.order[T.i];
       if (!u || !alive(u) || units.indexOf(u) < 0){ T.i++; nextTurn(); return; }
-      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null;
+      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null; T.used = {};
       if (u.stance && G){ G.clear(u); call('stance', u, null); }   // 構えは次の自分の手番まで
       call('cam', 'turn'); call('turn', u, T.round);
       call('say', (T.round>1 && T.i===0 ? '第'+T.round+'巡\n' : '') + u.name + ' の手番');
@@ -119,7 +120,7 @@
       if (it.id==='move'){ T.mode = 'move'; call('bar', 'cancel'); call('grid', true); call('say', 'どこへ動く？（残り'+T.pts+'P）'); return; }
       if (it.id==='skill'){
         T.mode = 'skill';
-        call('openSkills', u, skills, T.pts,
+        call('openSkills', u, skills.map(function(s){ return s.multi ? s : Object.assign({}, s, { max:1, usable: s.usable!==false && !T.used[s.id] }); }), T.pts,
           function(sk, n){
             if (sk.throw && V.openItems){ T.mode = 'item'; call('openItems', u, n, function(item){ T.mode = 'target'; T.pend = { s:Object.assign({}, sk, { dmg:item.dmg || '', name:sk.name+'（'+item.name+'）' }), n:n, item:item }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', item.name+'を投げる：狙う敵を押す'); }, function(){ backToRing(); }); return; }
             if (sk.dmg){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'×'+n+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
@@ -177,6 +178,7 @@
     }
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
     async function useSkill(u, sk, n, target, item){
+      if (!sk.multi) T.used[sk.id] = 1;   // 連射できない技能は、この手番はもう使えない
       T.mode = 'busy'; T.pts -= (sk.cost||0) * n;
       var shoot = !!(target && sk.shoot && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
       var aimed = T.aimT === target; T.aimT = null;   // 一旦止まる演出で、もう狙い終わっている
