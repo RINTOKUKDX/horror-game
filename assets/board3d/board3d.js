@@ -42,6 +42,10 @@
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
 //   b.turnMark(id|null, { ring, arrow, beam, tile })  手番の目印（足元の光る輪・頭の上の▼・上からの光・足元のマス）。フェードで出入り。null で消す
 //
+//   b.setSky({ top, horizon, fog:[近,遠], hemi:[空,地面,強さ], sun:[色,強さ], el, az, exposure, water })  空と天気の上書き（通常の明るさの時だけ効く）。null で元へ（部品 SkyWeather が渡す）
+//   b.setSurface({ floor:{ id, color:canvas, normal:canvas, bump, scale }, wall:{...} })  床と壁の質感（部品 SurfaceLook が描く）。null の所は元のまま
+//     floor＝部屋の床・屋外の石の床、wall＝壁・完全な壁・岩・段の地形
+//
 // 1マス＝長さ1。数値はすべて DEFAULTS に集約。
 
 import * as THREE from 'three';
@@ -49,7 +53,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.27.0';
+var VERSION = '0.28.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -88,6 +92,7 @@ var DEFAULTS = {
 };
 
 // 屋外の決まり（海・月明かり）
+var WALL_CLS = { wall:1, solid:1, rock:1 };   // 「壁」の質感を貼る家具
 var OUTDOOR = { water:0x0c1c22, waterY:-0.45, wave:0.035, moon:0x7a9ab4, posts:0x2a2018 };
 
 // 家具の見た目（戦闘盤の cls と同じ名前）
@@ -242,6 +247,7 @@ function create(opt){
     }
     mesh.position.set(x, gy + h/2, z); mesh.castShadow = mesh.receiveShadow = true;
     world.add(mesh); seeThrough(mesh);
+    if (L.shape!=='cyl' && WALL_CLS[o.cls]) lookBox(mesh, w*fw, h, w*fh);
   }
 
   var waterMat = null, props = [], scen = [], fades = [], gridLine = null, gridMats = [], gridK = 0, gridGoal = 0;
@@ -265,15 +271,16 @@ function create(opt){
     var top = mat('#888', pattern('stone', '#8a8478')), side = mat('#888', pattern('stone', '#6a6458'));
     keys.forEach(function(k){
       var n = L[k]; if (!(n > 0)) return; var c = k%100, r = Math.floor(k/100), H = n*DEFAULTS.lv;
-      var m = new THREE.Mesh(new THREE.BoxGeometry(1, H, 1), [side, side, top, side, side, side]);
+      var sd = side.clone(), m = new THREE.Mesh(new THREE.BoxGeometry(1, H, 1), [sd, sd, top.clone(), sd, sd, sd]);
       m.position.set(cx(c), H/2, cz(r)); m.castShadow = m.receiveShadow = true; world.add(m);
       if (n >= 3) seeThrough(m);   // 高い段はキャラを隠したら透ける
+      lookBox(m, 1, H, 1);
     });
   }
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[], levels:s.levels||{} };
     markGoal = 0;
-    clearWorld(); blocked = {}; tops = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
+    clearWorld(); looked = []; blocked = {}; tops = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
     var env = curEnv = s.env || {};
     moonLight = null; if (env.moon){ moonLight = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); moonLight.position.set(-8, 14, -12); world.add(moonLight); }
     var sz = Math.max(stage.cols, stage.rows)/2 + 6, sc = sun.shadow.camera; sc.left = sc.bottom = -sz; sc.right = sc.top = sz; sc.near = 1; sc.far = 90; sc.updateProjectionMatrix();
@@ -288,6 +295,7 @@ function create(opt){
     });
     terrain();
     if (s.floor) walkGrid();
+    looked.forEach(lookApply);
     applyLighting();
     cam.gx = cam.tx = 0; cam.gz = cam.tz = 0;
   }
@@ -299,7 +307,7 @@ function create(opt){
       var t = at(c, r);
       if (t==='water'){ blocked[r*100+c] = 'water'; continue; }
       var th = t==='plank' ? .18 : 1.2;
-      if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9, emissive:0xffffff, emissiveMap:cellTex(t), emissiveIntensity:DEFAULTS.grid.base }), side, side, side]; gridMats.push(mats[t][2]); }
+      if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9, emissive:0xffffff, emissiveMap:cellTex(t), emissiveIntensity:DEFAULTS.grid.base }), side, side, side]; gridMats.push(mats[t][2]); if (t==='stone') lookReg(mats[t][2], 'floor', 1, 1); }
       // 後でまとめて1つにする（軽くするため）。上の面（模様）と横・下（無地）を別々にまとめる
       var tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI/2); tg.translate(cx(c), 0, cz(r));
       var bg = new THREE.BoxGeometry(1, th, 1); bg.translate(cx(c), -th/2 - .004, cz(r));
@@ -332,6 +340,7 @@ function create(opt){
   }
   function indoorFloor(){
     var floor = new THREE.Mesh(new THREE.PlaneGeometry(stage.cols, stage.rows), mat('#3a2c22', floorTex(stage.cols, stage.rows), { roughness:.85 }));
+    lookReg(floor.material, 'floor', stage.cols, stage.rows);
     floor.rotation.x = -Math.PI/2; floor.receiveShadow = true; world.add(floor);
     var under = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color:0x0a0806, roughness:1 }));
     under.rotation.x = -Math.PI/2; under.position.y = -.02; under.receiveShadow = true; world.add(under);
@@ -391,19 +400,60 @@ function create(opt){
   }
   function removeUnit(id){ var U = units[id]; if (!U) return; if (U.k3) U.k3.dispose(); scene.remove(U.fl); if (U.light) scene.remove(U.light); scene.remove(U.g); scene.remove(U.target); delete units[id]; }
   // 場面の明るさ：'normal'＝通常（太陽・空の光、キャラの光なし）、'dark'＝夜の探索（暗闇と懐中電灯）
+  // ===== 空と天気・床と壁の質感の上書き =====
+  var skyO = null, skyCv = null, skyT = null, skyKey = '';
+  function setSky(s){ skyO = s || null; applyLighting(); }
+  function skyTex(top, hor){   // 上（空の色）→ 下（地平線＝霧の色）のグラデーション
+    if (!skyCv){ skyCv = document.createElement('canvas'); skyCv.width = 4; skyCv.height = 128; skyT = new THREE.CanvasTexture(skyCv); skyT.colorSpace = THREE.SRGBColorSpace; }
+    var k = top + ',' + hor; if (k === skyKey) return skyT; skyKey = k;
+    var g = skyCv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 128), hx = function(n){ return '#' + ('00000' + n.toString(16)).slice(-6); };
+    gr.addColorStop(0, hx(top)); gr.addColorStop(.75, hx(hor)); gr.addColorStop(1, hx(hor)); g.fillStyle = gr; g.fillRect(0, 0, 4, 128);
+    skyT.needsUpdate = true; return skyT;
+  }
+  var surf = { floor:null, wall:null }, looked = [], lookTexs = {};
+  function setSurface(o){ o = o || {};
+    var nf = o.floor || null, nw = o.wall || null;
+    if ((nf && nf.id) === (surf.floor && surf.floor.id) && (nw && nw.id) === (surf.wall && surf.wall.id)) return;
+    surf = { floor:nf, wall:nw }; looked.forEach(lookApply); }
+  function lookReg(m, role, rx, ry){
+    m.userData.look = { role:role, rx:rx, ry:ry, map:m.map, nmap:m.normalMap, color:m.color.getHex(), em:m.emissiveMap || null };
+    looked.push(m);
+  }
+  // 箱の面ごとに模様の回数を合わせる（0,1＝左右の面 2＝上 3＝下 4,5＝前後の面）
+  function lookBox(mesh, wx, h, wz){
+    [].concat(mesh.material).forEach(function(m, i){ if (i===3) return;
+      lookReg(m, 'wall', i===2 ? wx : (i<2 ? wz : wx), i===2 ? wz : h); });
+  }
+  function lookTex(S, kind, rx, ry){
+    var base = lookTexs[S.id + kind];
+    if (!base){ base = lookTexs[S.id + kind] = new THREE.CanvasTexture(S[kind]); base.wrapS = base.wrapT = THREE.RepeatWrapping; base.anisotropy = 8;
+      base.colorSpace = kind==='color' ? THREE.SRGBColorSpace : THREE.NoColorSpace; }
+    var k = S.id + kind + rx.toFixed(2) + 'x' + ry.toFixed(2), t = lookTexs[k];
+    if (!t){ t = lookTexs[k] = base.clone(); t.repeat.set(rx*S.scale, ry*S.scale); t.needsUpdate = true; }
+    return t;
+  }
+  function lookApply(m){
+    var L = m.userData.look, S = surf[L.role];
+    if (!S){ m.map = L.map; m.normalMap = L.nmap; m.color.setHex(L.color); if (L.em) m.emissiveMap = L.em; }
+    else { m.map = lookTex(S, 'color', L.rx, L.ry); m.normalMap = lookTex(S, 'normal', L.rx, L.ry); m.normalScale.set(S.bump, S.bump); m.color.setHex(0xffffff); if (L.em) m.emissiveMap = m.map; }
+    m.needsUpdate = true;
+  }
   function setLighting(m){ mode = m === 'dark' ? 'dark' : 'normal'; applyLighting(); }
   function applyLighting(){
-    var D = DEFAULTS, N = D.normal, dark = mode === 'dark', env = curEnv;
-    var bg = dark ? (env.bg != null ? env.bg : D.bg) : (env.normalBg != null ? env.normalBg : N.bg);
-    var fog = dark ? (env.fog || [14, 30]) : (env.normalFog || N.fog);
+    var D = DEFAULTS, N = D.normal, dark = mode === 'dark', env = curEnv, S = (!dark && skyO) ? skyO : null;
+    var bg = S ? S.horizon : dark ? (env.bg != null ? env.bg : D.bg) : (env.normalBg != null ? env.normalBg : N.bg);
+    var fog = S ? S.fog : dark ? (env.fog || [14, 30]) : (env.normalFog || N.fog);
     R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = fog[0]; scene.fog.far = fog[1];
-    var h = dark ? D.hemi : N.hemi; hemi.color.set(h[0]); hemi.groundColor.set(h[1]); hemi.intensity = h[2];
-    R.toneMappingExposure = dark ? D.exposure : N.exposure;
+    var h = S ? S.hemi : dark ? D.hemi : N.hemi; hemi.color.set(h[0]); hemi.groundColor.set(h[1]); hemi.intensity = h[2];
+    R.toneMappingExposure = S ? S.exposure : dark ? D.exposure : N.exposure;
+    scene.background = S && S.top != null ? skyTex(S.top, S.horizon) : null;
     var tm = (!dark && N.tone === 'agx' && THREE.AgXToneMapping) ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     if (R.toneMapping !== tm){ R.toneMapping = tm; scene.traverse(function(o){ var m = o.material; if (m) [].concat(m).forEach(function(x){ x.needsUpdate = true; }); }); }
-    sun.visible = !dark; sun.color.set(N.sun[0]); sun.intensity = N.sun[1]; sun.castShadow = shadows;
+    sun.visible = !dark; sun.color.set(S ? S.sun[0] : N.sun[0]); sun.intensity = S ? S.sun[1] : N.sun[1]; sun.castShadow = shadows;
+    if (S){ var el = S.el*Math.PI/180, az = S.az*Math.PI/180; sun.position.set(35*Math.cos(el)*Math.cos(az), 35*Math.sin(el), 35*Math.cos(el)*Math.sin(az)); }
+    else sun.position.set(-14, 30, 12);
     if (moonLight) moonLight.visible = dark;
-    if (waterMat) waterMat.color.set(dark ? OUTDOOR.water : N.water);
+    if (waterMat) waterMat.color.set(S ? S.water : dark ? OUTDOOR.water : N.water);
     Object.keys(units).forEach(function(id){ unitLights(units[id]); });
   }
   function unitLights(U){
@@ -764,7 +814,7 @@ function create(opt){
     else if (key==='sway'){ D.torch.sway = v; }
   }
 
-  return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
+  return { setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
     level:level, height:height, jumpUnit:jumpUnit, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
