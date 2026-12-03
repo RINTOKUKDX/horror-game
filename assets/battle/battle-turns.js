@@ -28,7 +28,7 @@
 //       → 品物の dmg でダメージ。dmg が無い物（発煙筒など）は品物の msg を出すだけ。view.throwAt(u, t, 品物, 何個目) → Promise（飛ぶ動き）、view.useItem(u, 品物, 回数)（持ち数を減らす）
 //     敵に ranged:true, range:マス を付けると撃ってくる（見通しが要る）
 //       roll(opt) → Promise           ダイス（HorrorDice の roll と同じ形）
-//       damage(u, 数, { crit, i })     頭上に数字・光る   defeat(u) → Promise   倒れる演出
+//       damage(u, 数, { crit, i })     頭上に数字・光る   miss(u, { i })   外れた時、数字の所に MISS   defeat(u) → Promise   倒れる演出
 //       update()                      HP の表示を直す     end('win'|'lose')     戦闘が終わった
 //     }
 //   });
@@ -41,7 +41,7 @@
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.17.0';
+  var VERSION = '1.18.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -224,7 +224,7 @@
       if (shoot) await shots(u, target, r.results, d ? d.hits : []);
       aimEnd();
       if (!T) return;
-      if (d && !shoot) await showHits(target, d.hits);
+      if (!shoot && sk.dmg) await showHits(target, r.results, d ? d.hits : []);   // 当たり・外れを判定の順に
       if (!T) return;
       // 行動のあとの語り。ファンブルは「暴発だ。」のあとにダメージロール → 自分にダメージ → 結果の文
       var st = V.story ? call('story', { skill:sk, item:item, actor:u, target:target, results:r.results, hits:d ? d.hits : [] }) : null;
@@ -260,15 +260,18 @@
         call('shot', u, t, i);
         if (results[i].success && hits[j]){ var h = hits[j++]; t.hp = Math.max(0, t.hp - h.total);
           call('damage', t, h.total, { crit:h.crit, i:j-1 }); call('anim', t, 'hit', { restart:true }); call('update'); }
+        else if (!results[i].success) call('miss', t, { i:i });   // 外れた弾は銃声と同時に MISS
         await wait(W.shot);
       }
       await wait(W.hit);
     }
-    async function showHits(t, hits){
-      for (var i=0;i<hits.length;i++){
-        var h = hits[i]; t.hp = Math.max(0, t.hp - h.total);
-        call('damage', t, h.total, { crit:h.crit, i:i });
-        call('anim', t, 'hit', { restart:true }); call('update');
+    async function showHits(t, results, hits){
+      var j = 0;
+      for (var i=0;i<results.length;i++){
+        if (results[i].success && hits[j]){ var h = hits[j++]; t.hp = Math.max(0, t.hp - h.total);
+          call('damage', t, h.total, { crit:h.crit, i:i });
+          call('anim', t, 'hit', { restart:true }); call('update'); }
+        else if (!results[i].success) call('miss', t, { i:i });
         await wait(W.hit);
       }
     }
@@ -303,7 +306,7 @@
             if (txt && V.tell){ call('update'); var pg = txt.pages.slice(); if (how || best.hp<=0) pg[pg.length-1] += how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''); Promise.resolve(call('tell', pg)).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }
             if (txt) txt = txt.pages.join('\n');
             call('say', txt ? txt + how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : '') : e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'！ '+best.name+' に '+dmg+' のダメージ'+how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
-          } else { call('anim', best, 'afraid', { restart:true }); var tx2 = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:false, outcome:'fail' }], hits:[] }) : '';
+          } else { call('anim', best, 'afraid', { restart:true }); call('miss', best, { i:0 }); var tx2 = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:false, outcome:'fail' }], hits:[] }) : '';
             if (tx2 && V.tell){ Promise.resolve(call('tell', tx2.pages)).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }
             if (tx2) tx2 = tx2.pages.join('\n');
             call('say', tx2 || e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'は外れた'); }
