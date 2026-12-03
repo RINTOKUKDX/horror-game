@@ -10,10 +10,11 @@
 //
 //   var cam = BattleCamera.create({ board:b, cols, rows, preset:function(id){ return {…}; } });
 //   cam.overview()  cam.closeUp(u, 'ring'|'skill')  cam.top(u)  cam.show([{ c, r }, ...])
+//   cam.aside(大きさ, 横位置)  全体の画角のまま引いて横にずらし、マップを画面の横位置（0＝左端〜1＝右端）に小さく映す（技能表を開いている時など）
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.2.0';
+  var VERSION = '3.3.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -64,6 +65,11 @@
         raf = requestAnimationFrame(f);
       })();
     }
+    // 横に寄せる：全体の画角（角度・向き）のまま、カメラを引いて横にずらし、マップが画面の xc（左端0〜右端1）あたりに size 倍の大きさで映るように
+    function doAside(size, xc){ stopOrbit(); mode = 'aside';
+      var v = P('overview'), d = overDist(v) / Math.max(.1, size), yaw = (v.yaw != null ? v.yaw : B.yaw())*Math.PI/180;
+      var visW = 2*d*Math.tan(B.camera.fov*Math.PI/360)*aspect(), sh = (.5 - xc)*visW;   // 画面の真ん中から xc までの距離（マス）
+      B.focus((cols-1)/2 + Math.cos(yaw)*sh, (rows-1)/2 - Math.sin(yaw)*sh); look(Object.assign({}, v, { dist:d })); }
     // 移動：全体の画角（角度・向き・高さ）のまま、キャラを中心に zoom 倍だけ寄る
     function doTop(u, v){ stopOrbit(); mode = 'top'; var ov = P('overview');
       var d = overDist(ov) / Math.max(1, v.zoom || 1), f = clampFocus(u.c, u.r, d, ov);
@@ -102,6 +108,7 @@
       overview:function(){ cmd(function(){ doOverview(P('overview')); }); },
       closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },
       top:function(u){ cmd(function(){ doTop(u, P('move')); }); },
+      aside:function(size, xc){ cmd(function(){ doAside(size, xc); }); },
       show:function(list, force){ cmd(function(){ doShow(list, force); }); },
       preview:function(id, u, v){
         v = Object.assign({}, D.presets[id] || {}, v || {});
