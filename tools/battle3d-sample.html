@@ -70,7 +70,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.3.0';
+  var PAGE_VER = 'v1.3.1';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -302,6 +302,13 @@
 
   // 全画面・横向き
   function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  async function goFull(){
+    var el = document.documentElement;
+    try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
+  }
+  // 曲を選ぶ画面などで全画面が外れたら、次に画面を触った時に全画面・横向きへ戻す（スマホは触った時しか全画面にできない）
+  document.addEventListener('pointerup', function(){ if (started && !isFull()) goFull(); }, true);
   $('start').onclick = async function(){
     var el = document.documentElement;
     try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
