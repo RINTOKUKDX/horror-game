@@ -41,7 +41,7 @@
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.12.1';
+  var VERSION = '1.13.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -207,12 +207,12 @@
       if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (shoot ? (aimed ? wait(W.next) : call('aim', u, target, n)) : wait(W.aim)); }
       function aimEnd(){ if (shoot) call('aimEnd', u, target); }
       var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:R.hues[i % R.hues.length] });
-      var r = await call('roll', { skill:sk.name, checks:checks });
+      var r = await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true });   // 攻撃は「命中判定」のカットイン
       if (!T) return;
       if (!r){ aimEnd(); backToRing(); return; }
       var hits = r.results.filter(function(x){ return x.success; }).map(function(x){ return { hue:x.hue, crit:x.outcome==='critical' }; });
       var d = null;
-      if (target && sk.dmg && hits.length) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hits } });
+      if (target && sk.dmg && hits.length) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hits }, cutin:'damage' });
       if (!T) return;
       if (!target){ backToRing(sk.name+'：'+r.successes+'/'+n+' 成功'); return; }
       if (item && V.throwAt){ for (var ti=0; ti<n; ti++) await call('throwAt', u, target, item, ti); }
@@ -230,7 +230,7 @@
         if (fm && fm.lead){ await tellPages([fm.lead]); if (!T) return; }
         var f = fm ? fm.formula : 1, self = 0;
         if (typeof f === 'number') self = f;
-        else { var fr = V.roll ? await call('roll', { formula:String(f), title:'ダメージロール', skill:sk.name }) : null; if (!T) return; self = fr ? fr.total : 0; }
+        else { var fr = V.roll ? await call('roll', { formula:String(f), title:'暴発のダメージ', skill:sk.name, cutin:'damage' }) : null; if (!T) return; self = fr ? fr.total : 0; }
         if (!self) self = V.fumble ? (call('fumble', u, sk, item) || 1) : 1;
         u.hp = Math.max(0, u.hp - self); call('damage', u, self, { i:0 }); call('anim', u, u.hp>0 ? 'hit' : 'defeat', { restart:true }); call('update');
         await tellPages([fm ? fm.result(self) : u.name+' は '+self+' のダメージを受けた']); if (!T) return;

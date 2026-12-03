@@ -1,5 +1,5 @@
 /* ============================================================================
-   ダイス部品（HorrorDice） v1.8.1
+   ダイス部品（HorrorDice） v1.10.0
    ※この部品を直したら、読み込む側（index.html・tools/dice-sample.html）の ?v= も同じ番号に上げる
    ----------------------------------------------------------------------------
    ゲーム本編・ダイス見本・戦闘盤など、どの画面からも同じダイスを呼ぶための部品。
@@ -33,6 +33,8 @@
      tapToClose  true にすると、結果が出て1秒後からどこかをタップでフェードアウトして閉じる（ゲーム用）。
                  このとき roll() は閉じ終わった時点で結果を返す。false（見本）は結果のあともう一度投げられる
      cutin       true にすると roll() のたびに「Dice Roll」のカットインを出してからダイスを見せる（roll({cutin:false}) で1回だけ止められる）
+                 roll({cutin:'hit'}) は「Dice Roll／命中判定」、roll({cutin:'damage'}) は「Damage Roll／ダメージ判定」の帯を出す（画像は CUTS）
+     ※10面ダイス（1D10など）は「0」の面を10と数える（1D100 の十の位・一の位はそのまま）
      blur        ダイスの間、後ろの画面をフェードでぼかす（初めからオン）。false で使わない、数で強さ（px）
      fadeEl      フェードアウトさせる要素（省略するとダイスの置き場所。ゲームは背景ごと消すため外枠を渡す）
 
@@ -40,7 +42,7 @@
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.9.0';
+  var VERSION='1.10.0';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
@@ -140,8 +142,11 @@
     }
     // ===== カットイン「Dice Roll」：左から右へスライドしながらフェードイン→少し止まる→右へフェードアウトしながらダイス画面へ =====
     var CUT_IN=600, CUT_HOLD=1600, CUT_OUT=600, cutBusy=false, cutTimers=[];
-    function playCutin(done){
+    var CUTS={ dice:'cutin-diceroll.webp', hit:'cutin-hit.webp', damage:'cutin-damage.webp' };   // カットインの帯の画像（assets/dice）
+    Object.keys(CUTS).forEach(function(k){ var im=new Image(); im.src=BASE+CUTS[k]; });   // 先に読んでおく
+    function playCutin(done,kind){
       var el=$('cut'); cutTimers.forEach(clearTimeout); cutTimers=[];
+      var img=el.querySelector('img'), want=BASE+(CUTS[kind]||CUTS.dice); if(img && img.src!==want) img.src=want;
       host.style.setProperty('--cin',CUT_IN+'ms'); host.style.setProperty('--cout',CUT_OUT+'ms'); host.style.setProperty('--ca',String(CFG.cutinAlpha));
       sndCutin(); cutBusy=true; host.classList.add('hd-intro'); el.className='hd-cut'; void el.offsetWidth; el.classList.add('in');
       cutTimers.push(setTimeout(function(){ el.className='hd-cut'; void el.offsetWidth; el.classList.add('out'); host.classList.remove('hd-intro'); },CUT_IN+CUT_HOLD));
@@ -716,7 +721,7 @@
         if(!ok&&!fum&&luckNow>0) offerLuck(v,rr);
       } else {
         var parts=[], sum=0;
-        dice.forEach(function(d,i){ var v=readValue(d); if(d.role==='d3') v=Math.ceil(v/2);
+        dice.forEach(function(d,i){ var v=readValue(d); if(d.role==='d3') v=Math.ceil(v/2); if(d.role==='n'&&d.sides===10&&v===0) v=10;
           if(d.role==='tens'){ return; } if(d.role==='ones'){ v=readValue(dice[i-1])*10+v; if(v===0) v=100; }
           parts.push(v); sum+=v; d.glow={f:upFace(d).f,color:'#d4a040'}; });
         virtualRolls.forEach(function(s){ var v=1+Math.floor(Math.random()*s); parts.push(v); sum+=v; });
@@ -757,7 +762,7 @@
       var l=$('list'); l.innerHTML=''; l.classList.add('on'); var hits=[], total=0;
       dmg.hits.forEach(function(h,i){
         var raw=0;
-        dice.forEach(function(d){ if(d.hit!==i) return; var v=readValue(d); if(d.role==='d3') v=Math.ceil(v/2); raw+=v; d.glow={f:upFace(d).f,color:h.crit?'#fff2b8':'#d4a040'}; });
+        dice.forEach(function(d){ if(d.hit!==i) return; var v=readValue(d); if(d.role==='d3') v=Math.ceil(v/2); if(d.role==='n'&&d.sides===10&&v===0) v=10; raw+=v; d.glow={f:upFace(d).f,color:h.crit?'#fff2b8':'#d4a040'}; });
         h.virt.forEach(function(s){ raw+=1+Math.floor(Math.random()*s); });
         raw+=dmg.mod||0; raw=Math.max(0,raw);
         var tot=h.crit?raw*2:raw; total+=tot;
@@ -887,7 +892,7 @@
       version:VERSION, cfg:CFG, defaults:DEF,
       dStyles:DSTYLES, tStyles:TRAYS, layouts:LAYOUTS,
       // 判定・式をセットしてダイスを待たせる。投げて止まると結果で解決する
-      roll:function(o){ blurOn(true); setup(o); if((o&&o.cutin!=null)?o.cutin:opts.cutin) playCutin(); return new Promise(function(res){ pending=res; }); },
+      roll:function(o){ blurOn(true); setup(o); var cu=(o&&o.cutin!=null)?o.cutin:opts.cutin; if(cu) playCutin(null, typeof cu==='string'?cu:'dice'); return new Promise(function(res){ pending=res; }); },
       cutin:function(){ playCutin(); }, // カットインだけ見る（見本用）
       setup:setup,
       setTarget:function(t){ target=t; if(isCheck()) bandText(); },
