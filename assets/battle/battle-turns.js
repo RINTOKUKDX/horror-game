@@ -34,13 +34,14 @@
 //   });
 //   view.fireButton(u, 技能, 回数, 品物, press) があると、遠距離（shoot）と投擲は、狙う敵を押したあと「射撃×3」などのボタンを出し、押して初めてダイスに進む。view.fireButton(null) で消す
 //   view.ammoOf(u, 技能) → 残りの弾（無限なら null）・view.useAmmo(u, 技能, 回数)：技能に ammo があると、残りが回数の上限になり、撃つと減る
-//   view.story({ skill, item, actor, target, results, hits, selfDmg }) → 行動のあとに字幕で出す文章（部品 BattleStory）。無ければ今までの短い文
-//   view.tell(文章) → Promise：文章をタップで読み進める窓で出す（部品 StoryBox）。無ければ字幕で出して少し待つ
-//   view.fumble(u, 技能, 品物) → ファンブルした時の自傷ダメージ（数）。部品が u の HP を減らす
+//   view.story({ skill, item, actor, target, results, hits }) → { pages:[文…], fumble:{ lead, formula, result(数) } | null }（部品 BattleStory）。無ければ今までの短い文
+//   view.tell([文…]) → Promise：文をタップで読み進める窓で出す（部品 StoryBox）。無ければ字幕で出して少し待つ
+//   ファンブルは lead を出す → view.roll({ formula }) でダメージロール → 部品が u の HP を減らす → result(出た数) を出す
+//   view.fumble(u, 技能, 品物) → ダイスが無い時の自傷ダメージ（数）
 // 技能は1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると何回でも・回数も選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.11.0';
+  var VERSION = '1.12.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -219,13 +220,20 @@
       if (!T) return;
       if (d && !shoot) await showHits(target, d.hits);
       if (!T) return;
-      // ファンブル：自分にダメージ
-      var selfDmg = r.results.map(function(x){ return x.outcome==='fumble' && V.fumble ? (call('fumble', u, sk, item) || 0) : 0; });
-      var self = selfDmg.reduce(function(a, b){ return a + b; }, 0);
-      if (self){ u.hp = Math.max(0, u.hp - self); call('damage', u, self, { i:0 }); call('anim', u, u.hp>0 ? 'hit' : 'defeat', { restart:true }); call('update'); }
-      // 行動のあとの文章（TRPG風）
-      var text = V.story ? call('story', { skill:sk, item:item, actor:u, target:target, results:r.results, hits:d ? d.hits : [], selfDmg:selfDmg }) : '';
-      if (text){ if (V.tell) await call('tell', text); else { call('say', text); await wait(Math.min(6000, 1800 + text.length*45)); } if (!T) return; }
+      // 行動のあとの語り。ファンブルは「暴発だ。」のあとにダメージロール → 自分にダメージ → 結果の文
+      var st = V.story ? call('story', { skill:sk, item:item, actor:u, target:target, results:r.results, hits:d ? d.hits : [] }) : null;
+      var text = st && (st.pages.length || st.fumble) ? 'y' : '';
+      if (st && st.pages.length){ await tellPages(st.pages); if (!T) return; }
+      if (r.results.some(function(x){ return x.outcome==='fumble'; })){
+        var fm = st && st.fumble;
+        if (fm && fm.lead){ await tellPages([fm.lead]); if (!T) return; }
+        var f = fm ? fm.formula : 1, self = 0;
+        if (typeof f === 'number') self = f;
+        else { var fr = V.roll ? await call('roll', { formula:String(f), title:'ダメージロール', skill:sk.name }) : null; if (!T) return; self = fr ? fr.total : 0; }
+        if (!self) self = V.fumble ? (call('fumble', u, sk, item) || 1) : 1;
+        u.hp = Math.max(0, u.hp - self); call('damage', u, self, { i:0 }); call('anim', u, u.hp>0 ? 'hit' : 'defeat', { restart:true }); call('update');
+        await tellPages([fm ? fm.result(self) : u.name+' は '+self+' のダメージを受けた']); if (!T) return;
+      }
       if (!alive(u)){ fell(u); return; }
       if (d && !alive(target)) await defeat(target);
       if (!T) return;
@@ -233,6 +241,11 @@
       var msg = '';
       if (!text){ if (item && !item.dmg && r.successes) msg = item.msg || (item.name+'を投げた'); else if (!d) msg = u.name+' の'+sk.name+'は当たらなかった'; }
       backToRing(msg);
+    }
+    // 語りを出す（語りの窓があればタップで進む。無ければ字幕で少し待つ）
+    async function tellPages(pages){
+      if (V.tell) return call('tell', pages);
+      var t = pages.join('\n'); call('say', t); await wait(Math.min(6000, 1800 + t.length*45));
     }
     // 撃った数だけ銃声（view.shot）。当たった弾の時だけ、相手がダメージの動き＋数字
     async function shots(u, t, results, hits){
@@ -281,10 +294,12 @@
             call('damage', best, dmg, { i:0 }); call('anim', best, best.hp>0 ? 'hit' : 'defeat', { restart:true });
             var how = best.stance==='cover' ? '（庇って半分）' : best.stance==='defend' ? '（防御で半分）' : '';
             var txt = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:true, outcome:'success' }], hits:[{ total:dmg }] }) : '';
-            if (txt && V.tell){ call('update'); Promise.resolve(call('tell', txt + how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''))).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }
+            if (txt && V.tell){ call('update'); var pg = txt.pages.slice(); if (how || best.hp<=0) pg[pg.length-1] += how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''); Promise.resolve(call('tell', pg)).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }
+            if (txt) txt = txt.pages.join('\n');
             call('say', txt ? txt + how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : '') : e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'！ '+best.name+' に '+dmg+' のダメージ'+how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
           } else { call('anim', best, 'afraid', { restart:true }); var tx2 = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:false, outcome:'fail' }], hits:[] }) : '';
-            if (tx2 && V.tell){ Promise.resolve(call('tell', tx2)).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }
+            if (tx2 && V.tell){ Promise.resolve(call('tell', tx2.pages)).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }
+            if (tx2) tx2 = tx2.pages.join('\n');
             call('say', tx2 || e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'は外れた'); }
           call('update'); setTimeout(endTurn, W.enemyEnd);
         }, W.aim);
