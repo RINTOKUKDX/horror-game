@@ -11,6 +11,7 @@
 //   k.view(仰角, 向き)   仰角＝見下ろす角度(度)、向き＝キャラが画面の手前から何度回っているか(度)
 //   k.setMode('battle')  待機を戦闘の構えに（'normal' で普段の可愛い揺れ）。DEFAULTS.newIdle=false で前の待機に戻る
 //   k.play('walk')       ループする動き。一回だけの動きは k.play('slash') → 終わると待機へ戻る
+//   k.play('fire', { holdAt:秒 })  その秒の形で止めて待つ（銃を構えたまま）。{ from:秒 } はその秒から再生、{ stay:true } は終わっても待機へ戻らず最後の形のまま
 //   k.crouch(true)       その場にしゃがむ（false で立つ）。フェードでなめらかに
 //   k.pose('wind'|'air'|'land'|'reach'|'pull'|null)  跳ぶ・よじ登る時の形（溜め・空中のバンザイ・忍者の着地・縁へ手を伸ばす・体を引き上げる）。なめらかに切り替わる
 //   k.dispose()          消す
@@ -24,7 +25,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.9.0';
+var VERSION = '1.10.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -212,7 +213,7 @@ function Inst(opt){
     self.hip = self.B.Hips || boneExact(m, 'Hip') || boneExact(m, 'Pelvis');
     self.mx0 = m.position.x; self.mz0 = m.position.z; self.my0 = m.position.y; self.hgt = opt.height || DEFAULTS.height;
     self.mixer.addEventListener('finished', function(e){
-      if (e.action === self.cur && !STAY[self.curName]) self.play(self.after || 'idle');
+      if (e.action === self.cur && !STAY[self.curName] && !self.stay) self.play(self.after || 'idle');
     });
     self.ready = true;
     self.play(self.want);
@@ -244,7 +245,7 @@ Inst.prototype.clipOf = function(name){
 // 動きを再生する。opt.after＝一回だけの動きが終わったあとの動き（既定は待機）
 Inst.prototype.play = function(name, opt){
   opt = opt || {};
-  this.want = name; this.after = opt.after || null;
+  this.want = name; this.after = opt.after || null; this.stay = !!opt.stay || opt.holdAt != null; this.holdAt = opt.holdAt != null ? opt.holdAt : null;
   if (!this.ready) return;
   if (name === this.curName && LOOP[name] && !opt.restart) return;
   var a, fade = opt.fade != null ? opt.fade : DEFAULTS.fade;
@@ -254,7 +255,7 @@ Inst.prototype.play = function(name, opt){
   } else {
     var c = this.clipOf(name); if (!c) return;
     a = this.mixer.clipAction(c).reset();
-    a.timeScale = opt.speed || 1;
+    a.timeScale = opt.speed || 1; if (opt.from) a.time = Math.min(opt.from, c.duration);
     if (LOOP[name]) a.setLoop(THREE.LoopRepeat); else { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
   }
   // 待機と歩くは同じ動きのデータを使うため、別の動きとして重ねられない。そのときは切り替えだけにする
@@ -282,6 +283,7 @@ Inst.prototype.draw = function(dt){
   if (cv){ if (!cv.isConnected) return; r = cv.getBoundingClientRect(); if (!r.width) return; }
   undoPose(this);   // 前の回で足した分を戻してから動かす
   this.mixer.update(dt);
+  if (this.holdAt != null && this.cur && this.cur.time >= this.holdAt){ this.cur.time = this.holdAt; this.cur.timeScale = 0; this.mixer.update(0); }   // 構えたまま止める
   this.t += dt;
   if (this.hip){   // その場で動く：腰の横のずれを打ち消す（狂信者の待機のように、動きのデータに移動が入っているモデル用）
     var m = this.model; m.position.x = this.mx0; m.position.z = this.mz0; m.updateMatrixWorld(true);
