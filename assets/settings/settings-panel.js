@@ -12,8 +12,10 @@
 //     onChange:function(key, value){ ... }  // 動かすたびに呼ばれる。開いた時にも今の値で一度ずつ呼ばれる
 //   });
 //   sp.get('exposure')  sp.open()  sp.close()  sp.reset()
+//   ボタンの項目：{ type:'button', key:'map', label:'マップ：埠頭' } → 押すと onAction(key) が呼ばれる。sp.setLabel(key, '文字') で表示を変える
+//   onAction が true を返すと、設定の窓を閉じる
 (function(){
-  var VERSION = '1.1.1';
+  var VERSION = '1.2.0';
   var DEFAULTS = { fade:.25, width:'min(46vw, 360px)' };
 
   var css = '\
@@ -37,12 +39,14 @@
 .spRow .l{display:flex;justify-content:space-between;font-size:12px;color:#cfc6b8}\
 .spRow .l b{font-weight:normal;color:#c7b07c;min-width:3em;text-align:right}\
 .spRow input{touch-action:none;width:100%;accent-color:#c7b07c;margin:2px 0 0}\
+.spAct{display:block;width:calc(100% - 24px);margin:4px 12px;font:inherit;font-size:13px;text-align:left;background:#1d1712;color:#e8e2da;border:1px solid #4a3f33;border-radius:4px;padding:7px 10px}\
+.spAct:active{border-color:#c7b07c}\
 .spReset{margin:4px 12px 10px;font:inherit;font-size:12px;background:none;color:#928b82;border:1px solid #4a3f33;border-radius:4px;padding:3px 10px}';
 
   function create(opt){
     if (!document.getElementById('spCss')){ var st = document.createElement('style'); st.id = 'spCss'; st.textContent = css; document.head.appendChild(st); }
     var saved = {}; try { saved = JSON.parse(localStorage.getItem(opt.key) || '{}') || {}; } catch(_){ saved = {}; }
-    var vals = {}, inputs = {}, items = {}, onChange = opt.onChange || function(){};
+    var vals = {}, inputs = {}, items = {}, acts = {}, onChange = opt.onChange || function(){}, onAction = opt.onAction || function(){};
     function save(){ try { localStorage.setItem(opt.key, JSON.stringify(vals)); } catch(_){} }
     function fmt(it, v){ return it.fmt ? it.fmt(v) : (Math.round(v*100)/100).toString(); }
 
@@ -65,7 +69,14 @@
       var body = document.createElement('div'); body.className = 'spBody';
       el.appendChild(t); el.appendChild(body); list.appendChild(el);
       var sec = { el:el, body:body }; secs.push(sec); t.onclick = function(){ openSec(sec); };
+      var hasRange = false;
       S.items.forEach(function(it){
+        if (it.type === 'button'){
+          var b = document.createElement('button'); b.className = 'spAct'; b.textContent = it.label; acts[it.key] = b;
+          b.onclick = function(){ if (onAction(it.key) === true) close(); };
+          body.appendChild(b); return;
+        }
+        hasRange = true;
         items[it.key] = it;
         var v = saved[it.key] != null ? +saved[it.key] : it.value; vals[it.key] = v;
         var row = document.createElement('div'); row.className = 'spRow';
@@ -81,9 +92,11 @@
         inputs[it.key] = { inp:inp, out:out };
         body.appendChild(row);
       });
-      var rs = document.createElement('button'); rs.className = 'spReset'; rs.textContent = 'この項目を元に戻す';
-      rs.onclick = function(){ S.items.forEach(function(it){ set(it.key, it.value); }); save(); };
-      body.appendChild(rs);
+      if (hasRange){
+        var rs = document.createElement('button'); rs.className = 'spReset'; rs.textContent = 'この項目を元に戻す';
+        rs.onclick = function(){ S.items.forEach(function(it){ if (it.type !== 'button') set(it.key, it.value); }); save(); };
+        body.appendChild(rs);
+      }
     });
     function set(k, v){ var it = items[k]; if (!it) return; vals[k] = v; var I = inputs[k]; I.inp.value = v; I.out.textContent = fmt(it, v); onChange(k, v); }
     function open(){ wrap.classList.add('on'); }
@@ -91,7 +104,8 @@
     btn.onclick = open; wrap.querySelector('.spBack').onclick = close; wrap.querySelector('.spHead button').onclick = close;
     Object.keys(vals).forEach(function(k){ onChange(k, vals[k]); });   // 覚えていた値をページへ伝える
     return { open:open, close:close, get:function(k){ return vals[k]; }, set:function(k, v){ set(k, v); save(); },
-      reset:function(){ Object.keys(items).forEach(function(k){ set(k, items[k].value); }); save(); }, button:btn };
+      reset:function(){ Object.keys(items).forEach(function(k){ set(k, items[k].value); }); save(); }, button:btn,
+      setLabel:function(k, t){ if (acts[k]) acts[k].textContent = t; } };
   }
   window.SettingsPanel = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
 })();

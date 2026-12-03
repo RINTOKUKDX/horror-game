@@ -27,8 +27,9 @@
 - `assets/skilltable/skill-table.js` 技能表（行動の輪の「技能」で出す横の表。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
 - `assets/board3d/board3d.js` 3D盤（床・壁・家具を three.js で描く。懐中電灯の本物の光と影、なめらかに追うカメラ。見本 tools/board3d-sample.html）
 - `assets/board3d/scenery.js` 背景の建物（クレーン・倉庫・街灯・陸地を形の組み合わせで作る。3D盤の addScenery から使う）
-- `assets/board3d/battle-camera.js` 戦闘のカメラ（何も選んでいない時は全体、行動・技能を選ぶ時は寄って回る、移動は真上。動きは見えていれば動かさない）
-- `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える）
+- `assets/board3d/battle-camera.js` 戦闘のカメラ（場面ごと：全体・行動の輪・技能表・移動・攻撃。画角は CameraTuner で登録した値を使う）
+- `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える。type:'button' の項目も置ける）
+- `assets/board3d/camera-tuner.js` 画角を決める（場面ごとの基準の画角を指で決めて登録。上の帯のつまみで見る高さ・横位置・回る速さ。端末に覚える）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
 - `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
 - `assets/sound/bgm-shelf.js` 曲の棚（スマホの曲をまとめて取り込み端末に保存。試し聞き・選ぶ・消す。鳴らすのは音係）

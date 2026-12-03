@@ -1,75 +1,98 @@
 // 戦闘のカメラ（BattleCamera）
 // ターン制の戦闘で「カメラをどう動かすか」だけを決める部品。描くのは3D盤（Board3D）。
-// 場面ごとの画角（きんきんさんの指定）：
-//   overview  何も選んでいない時：俯瞰でマップ全体
-//   closeUp   行動・技能を選んでいる時：キャラに寄って、メニューの反対側にキャラを置き、ジワッとキャラの周りを回る
-//   top       移動を選んでいる時：真上に近い角度から（動けるマスを光らせるのは3D盤の markCells）
-//   show      攻撃などの動き：関わる人が見えていれば動かさない。見えなければまとめて映す（行ったり来たりしない）
-// 回すのはプレイヤーの指でも（3D盤の操作）。寄りの時だけ部品がゆっくり回す。
+// 場面ごとの基準の画角は、ページから preset(場面) で受け取る（画角を決める部品 CameraTuner で登録した値）。
+//   overview  何も選んでいない時：マップ全体（dist が 0 ならマップが入る距離を自動で）
+//   ring      行動の輪を開いている時：キャラに寄って、ゆっくり回る（side＝キャラの横位置、spin＝回る速さ）
+//   skill     技能表を開いている時：同上
+//   move      移動を選んでいる時：手番のキャラを中心に
+//   attack    攻撃などの動き：関わる人が見えていれば動かさない。見えなければまとめて映す
 //
-//   var cam = BattleCamera.create({ board:b, cols, rows, view:{ tilt, dist } });
-//   cam.overview()   cam.closeUp(u, 'left'|'right')   cam.top(u)   cam.show([{ c, r }, ...])   cam.setMap(cols, rows, view)
+//   var cam = BattleCamera.create({ board:b, cols, rows, preset:function(id){ return {…}; } });
+//   cam.overview()  cam.closeUp(u, 'ring'|'skill')  cam.top(u)  cam.show([{ c, r }, ...])
+//   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
+//   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '2.0.0';
+  var VERSION = '3.0.0';
 
-  // 数値はここに集める
+  // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
-    safe: { l:.28, r:.16, t:.16, b:.22 },   // show：画面の内側とみなす範囲（端からの割合）
+    safe: { l:.28, r:.16, t:.16, b:.22 },   // attack：画面の内側とみなす範囲（端からの割合）
     head: 1.6,                              // 頭の高さ（マス）
-    overview: { tilt:62, fit:1.0 },        // 全体：角度・余白（大きいほど引く）
-    closeUp: { tilt:16, dist:4.6, lookY:.55, side:1.25, spin:5 },   // 寄り：角度・距離・見る高さ・キャラを横へずらす量（マス）・回る速さ（度/秒）
-    top: { tilt:82, dist:11 }               // 真上：角度・距離
+    fit: 1.0,                               // overview の自動の距離の余白
+    presets: {
+      overview: { tilt:62, yaw:0, dist:0, lookY:0, pitch:0 },
+      ring:     { tilt:16, yaw:0, dist:4.6, lookY:.55, pitch:0, side:-1.25, spin:5 },
+      skill:    { tilt:16, yaw:0, dist:4.6, lookY:.55, pitch:0, side:1.25, spin:5 },
+      move:     { tilt:82, yaw:0, dist:11, lookY:0, pitch:0 },
+      attack:   { tilt:56, dist:14, lookY:0, pitch:0 }
+    }
   };
 
   function create(o){
     var B = o.board, D = DEFAULTS, S = Object.assign({}, D.safe, o.safe || {}), H = o.head || D.head;
-    var cols = o.cols || 10, rows = o.rows || 10, base = o.view || { tilt:56, dist:12 }, mode = '', orbit = null, raf = 0;
-
+    var cols = o.cols || 10, rows = o.rows || 10, mode = '', orbit = null, raf = 0, held = false, last = null;
+    function P(id){ return Object.assign({}, D.presets[id] || {}, (o.preset && o.preset(id)) || {}); }
     function stopOrbit(){ orbit = null; cancelAnimationFrame(raf); }
     function aspect(){ var cv = B.renderer.domElement; return (cv.clientWidth || 1) / (cv.clientHeight || 1); }
+    function look(v, extra){ B.view(Object.assign({ tilt:v.tilt, dist:v.dist, lookY:v.lookY || 0, pitch:v.pitch || 0 }, v.yaw != null ? { yaw:v.yaw } : {}, extra || {})); }
 
-    // 何も選んでいない時：マップ全体
-    function overview(){
+    function doOverview(v){
       stopOrbit(); mode = 'overview';
-      var fov = B.camera.fov*Math.PI/180, t = D.overview.tilt*Math.PI/180, tan = Math.tan(fov/2);
-      var dz = rows*Math.sin(t)/2 / tan, dx = cols/2 / (tan*aspect());   // 縦と横の両方が入る距離
-      B.focus((cols-1)/2, (rows-1)/2); B.view({ tilt:D.overview.tilt, dist:Math.max(dz, dx)*D.overview.fit });
+      var dist = v.dist;
+      if (!dist){ var fov = B.camera.fov*Math.PI/180, t = v.tilt*Math.PI/180, tan = Math.tan(fov/2);
+        dist = Math.max(rows*Math.sin(t)/2 / tan, cols/2 / (tan*aspect())) * D.fit; }
+      B.focus((cols-1)/2, (rows-1)/2); look(Object.assign({}, v, { dist:dist }));
     }
-    // 選んでいる時：キャラに寄って、ゆっくり回る。side＝キャラを置く側（メニューの反対）
-    function closeUp(u, side){
+    // 寄って、ゆっくり回る。side が＋ならキャラは画面の左、－なら右
+    // editing＝画角を決めている間：回さず、指で動かした角度・距離はそのまま（横位置だけ合わせ続ける）
+    function doCloseUp(u, v, editing){
       stopOrbit(); mode = 'closeUp';
-      var C = D.closeUp, k = side === 'left' ? 1 : -1, yaw = B.yaw(), last = performance.now(), me = {};
-      orbit = me;
+      var yaw = v.yaw || 0, t0 = performance.now(), me = {}; orbit = me;
+      if (editing) look(v);
       (function f(){
         if (orbit !== me) return;
-        var now = performance.now(), dt = Math.min(.05, (now - last)/1000); last = now;
-        yaw += C.spin*dt; var y = yaw*Math.PI/180;
-        // 画面の右向き＝(cos y, -sin y)。見る所をキャラから右へずらすと、キャラは画面の左に来る
-        B.focus(u.c + Math.cos(y)*C.side*k, u.r - Math.sin(y)*C.side*k);
-        B.view({ tilt:C.tilt, dist:C.dist, yaw:yaw, lookY:C.lookY });
+        var now = performance.now(), dt = Math.min(.05, (now - t0)/1000); t0 = now;
+        if (editing) yaw = B.yaw(); else yaw += (v.spin || 0)*dt;
+        var y = yaw*Math.PI/180, sd = v.side || 0;
+        B.focus(u.c + Math.cos(y)*sd, u.r - Math.sin(y)*sd);   // 画面の右向き＝(cos y, -sin y)
+        if (!editing) look(v, { yaw:yaw });
         raf = requestAnimationFrame(f);
       })();
     }
-    // 移動を選んでいる時：真上に近い角度
-    function top(u){ stopOrbit(); mode = 'top'; B.focus(u.c, u.r); B.view({ tilt:D.top.tilt, dist:D.top.dist }); }
+    function doTop(u, v){ stopOrbit(); mode = 'top'; B.focus(u.c, u.r); look(v); }
 
-    // 動きを見せる時：見えていれば動かさない
     function inside(p, w, h){ return p && p.x >= w*S.l && p.x <= w*(1-S.r) && p.y >= h*S.t && p.y <= h*(1-S.b); }
     function seen(list){
       var cv = B.renderer.domElement, w = cv.clientWidth, h = cv.clientHeight;
       return list.every(function(q){ return inside(B.cellScreen(q.c, q.r, 0), w, h) && inside(B.cellScreen(q.c, q.r, H), w, h); });
     }
-    function show(list, force){
+    function doShow(list, force){
       list = list.filter(Boolean); if (!list.length) return;
-      if (mode !== 'show'){ stopOrbit(); B.view({ tilt:base.tilt, dist:base.dist }); mode = 'show'; force = true; }   // 全体・寄り・真上から、動きを見せるいつもの画角へ
+      if (mode !== 'show'){ stopOrbit(); look(P('attack')); mode = 'show'; force = true; }
       if (!force && seen(list)) return;
       var c0 = 1e9, c1 = -1e9, r0 = 1e9, r1 = -1e9;
       list.forEach(function(q){ c0 = Math.min(c0, q.c); c1 = Math.max(c1, q.c); r0 = Math.min(r0, q.r); r1 = Math.max(r1, q.r); });
       B.focus((c0 + c1)/2, (r0 + r1)/2);
     }
-    function setMap(c, r, v){ cols = c; rows = r; if (v) base = v; }
+    // 戦闘の流れからの指示（決めている間は覚えておくだけ）
+    function cmd(fn){ last = fn; if (!held) fn(); }
 
-    return { overview:overview, closeUp:closeUp, top:top, show:show, setMap:setMap, seen:seen, mode:function(){ return mode; }, stop:stopOrbit };
+    return {
+      overview:function(){ cmd(function(){ doOverview(P('overview')); }); },
+      closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },
+      top:function(u){ cmd(function(){ doTop(u, P('move')); }); },
+      show:function(list, force){ cmd(function(){ doShow(list, force); }); },
+      preview:function(id, u, v){
+        v = Object.assign({}, D.presets[id] || {}, v || {});
+        if (id === 'overview') doOverview(v);
+        else if (id === 'ring' || id === 'skill') doCloseUp(u, v, true);
+        else if (id === 'move') doTop(u, v);
+        else { stopOrbit(); mode = 'preview'; B.focus(u.c, u.r); look(v); }
+      },
+      hold:function(on){ held = !!on; if (!held){ mode = ''; if (last) last(); } else stopOrbit(); },
+      setMap:function(c, r){ cols = c; rows = r; },
+      seen:seen, mode:function(){ return mode; }, stop:stopOrbit
+    };
   }
 
   window.BattleCamera = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };

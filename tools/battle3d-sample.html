@@ -44,10 +44,6 @@
   <div id="hp"></div>
   <div id="pts"></div>
   <div id="bar">
-    <button id="bMap">マップ：埠頭</button>
-    <button id="bAgain">最初から</button>
-    <button id="bSnd">音：あり</button>
-    <button id="bBgm">BGM：仮の曲</button>
   </div>
   <div id="turnBar"><button id="bRing">行動の輪</button><button id="bCancel">やめる</button></div>
   <div id="diceBox"></div>
@@ -65,12 +61,14 @@
 <script src="../assets/sound/sound-box.js"></script>
 <script src="../assets/manifest.js"></script>
 <script src="../assets/sound/bgm-shelf.js"></script>
+<script src="../assets/settings/settings-panel.js"></script>
+<script src="../assets/board3d/camera-tuner.js"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
 <script type="module" src="../assets/model3d/chara3d.js"></script>
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.4.0';
+  var PAGE_VER = 'v1.5.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -148,7 +146,7 @@
   // BGM：曲の棚（部品 BgmShelf）から選ぶ。スマホの曲を取り込める。選んだ曲はこの端末に覚える。無ければ仮の曲
   var bgmKey = ''; try{ bgmKey = localStorage.getItem('battle3dBgmKey') || ''; }catch(_){}
   function playBgm(){ BgmShelf.url(bgmKey).then(function(u){ SND.bgm(u ? { url:u } : 'battle'); }); }
-  function bgmLabel(){ BgmShelf.name(bgmKey).then(function(n){ if (!n){ bgmKey = ''; n = '仮の曲'; } $('bBgm').textContent = 'BGM：' + (n.length > 10 ? n.slice(0, 10) + '…' : n); }); }
+  function bgmLabel(){ BgmShelf.name(bgmKey).then(function(n){ if (!n){ bgmKey = ''; n = '仮の曲'; } if (SP) SP.setLabel('bgm', 'BGM：' + n); }); }
   function swingSE(name){ var w = SWING[name]; if (!w) return false; lastSwing = name; SND.se(w[0], w[1]); return true; }
   SND.preload(['戦闘突入音', 'フローリングの上を歩く1', 'パンチの素振り1', 'キックの素振り1', '拳銃を撃つ', '打撃3', '重いキック1', 'ショット命中', 'バタンと倒れる']);
   var B = null, BT = null, CAM = null, DICE = null, mapId = 'dock', UNITS = [], S = null, started = false;
@@ -272,10 +270,11 @@
     UNITS = M.units.map(function(u){ var o = Object.assign({}, u); o.hpMax = o.hp; return o; });
     S = M.make(); B.setStage(S); if (started) SND.amb(M.amb, { vol:.6 }); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(Object.assign({ light:'none' }, u)); });
-    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, view:M.view, cols:S.cols, rows:S.rows }); CAM.overview();   // 最初はマップ全体
+    CT = CameraTuner.create({ key:'battle3dCamV1_' + id, board:B, scenes:SCENES });   // 画角はマップごとに覚える
+    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, preset:function(id){ return CT && CT.get(id); } }); CAM.overview();   // 最初はマップ全体
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
     window.battleTurns = BT; window.battleUnits = UNITS;   // 確認用
-    $('bMap').textContent = 'マップ：' + M.name;
+    if (SP) SP.setLabel('map', 'マップ：' + M.name + '（押すと切り替え）');
     renderHP();
     if (started) begin();
   }
@@ -289,7 +288,8 @@
 
   // 押した所：移動を選んでいる時は床のマスを優先（キャラの頭の向こうのマスも選べる）、それ以外は体に重なったキャラを優先
   function tapped(c, r, id){
-    if (!BT) return; var st = BT.state(), gu = unitAt(c, r), hu = id ? unitById(id) : null;
+    if (!BT || (CT && CT.editing())) return;   // 画角を決めている間は戦闘の操作をしない
+    var st = BT.state(), gu = unitAt(c, r), hu = id ? unitById(id) : null;
     var t = (st && st.mode==='move') ? (gu || (blocked(c, r) ? hu : null)) : (hu || gu);
     if (t && (t.c!==c || t.r!==r)){ c = t.c; r = t.r; }
     BT.tap(c, r, t);
@@ -299,22 +299,62 @@
     $('ver').textContent = '3D戦闘 見本 ' + PAGE_VER + ' ／ Board3D v' + Board3D.VERSION + ' ／ BattleTurns v' + BattleTurns.VERSION + ' ／ BattleCamera v' + BattleCamera.VERSION;
     B = Board3D.create({ canvas:$('cv'), onTap:tapped });
     window.board3d = B;   // 確認用
-    loadMap(mapId);
+    loadMap(mapId); setupSettings();
     setTimeout(function(){ $('cv').classList.add('on'); }, 50);
   }
   window.addEventListener('board3d-ready', boot); window.addEventListener('chara3d-ready', boot); boot();
 
   $('bRing').onclick = function(e){ e.stopPropagation(); BT && BT.reopen(); };
   $('bCancel').onclick = function(e){ e.stopPropagation(); BT && BT.cancel(); };
-  $('bMap').onclick = function(){ if (B) loadMap(mapId==='dock' ? 'room' : 'dock'); };
   bgmLabel();
-  $('bBgm').onclick = function(){
+  function openShelf(){
     SND.unlock();
     BgmShelf.open({ parent:stage, title:'戦闘のBGM', current:bgmKey,
       onPick:function(key){ bgmKey = key; try{ localStorage.setItem('battle3dBgmKey', key); }catch(_){} bgmLabel(); if (started) playBgm(); } });
   };
-  $('bSnd').onclick = function(){ var m = !SND.muted(); SND.mute(m); this.textContent = '音：' + (m ? 'なし' : 'あり'); };
-  $('bAgain').onclick = function(){ if (B) loadMap(mapId); };
+
+  // ===== 設定（部品 SettingsPanel）：見本の操作・場面ごとの画角・カメラの動き =====
+  var SP = null, CT = null;
+  var SCENES = {
+    overview:{ name:'何も選んでいない時（全体）', knobs:[{ key:'lookY', label:'見る高さ', min:0, max:4, step:.05 }] },
+    ring:{ name:'行動の輪を開いている時', knobs:[{ key:'side', label:'キャラの横位置（－右・＋左）', min:-3, max:3, step:.05 }, { key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }, { key:'spin', label:'回る速さ（度/秒）', min:0, max:30, step:.5 }] },
+    skill:{ name:'技能表を開いている時', knobs:[{ key:'side', label:'キャラの横位置（－右・＋左）', min:-3, max:3, step:.05 }, { key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }, { key:'spin', label:'回る速さ（度/秒）', min:0, max:30, step:.5 }] },
+    move:{ name:'移動を選んでいる時', knobs:[{ key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }] },
+    attack:{ name:'攻撃の時', take:['tilt', 'dist', 'pitch'], knobs:[{ key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }] }
+  };
+  Object.keys(SCENES).forEach(function(id){ SCENES[id].value = BattleCamera.DEFAULTS.presets[id]; });
+  // 画角を決める：設定を閉じて、上の帯で指で決めて登録
+  function tune(id){
+    var st = BT && BT.state(), u = (st && st.cur) || UNITS[0];
+    CAM.hold(true);
+    if (id==='move') B.markCells(reach(u, 6)); else B.markCells(null);
+    function back(){ B.markCells(null); CAM.hold(false); }
+    CT.edit(id, { show:function(v){ CAM.preview(id, u, v); }, done:function(){ back(); say('「'+SCENES[id].name+'」の画角を登録した'); }, cancel:back });
+  }
+  function setupSettings(){
+    var D = Board3D.DEFAULTS;
+    SP = SettingsPanel.create({ key:'battle3dSettings', button:{ right:'8px', top:'8px' },
+      sections:[
+        { id:'play', title:'見本', items:[
+          { type:'button', key:'map', label:'マップ' }, { type:'button', key:'again', label:'最初から' },
+          { type:'button', key:'snd', label:'音：あり' }, { type:'button', key:'bgm', label:'BGM：仮の曲' } ] },
+        { id:'cam', title:'場面ごとの画角', items:Object.keys(SCENES).map(function(id){ return { type:'button', key:'cam_'+id, label:SCENES[id].name }; })
+          .concat([{ type:'button', key:'camReset', label:'画角をすべて初めに戻す' }]) },
+        { id:'move', title:'カメラの動き', items:[
+          { key:'follow', label:'見る所が移る速さ', min:.5, max:12, step:.5, value:D.cam.follow },
+          { key:'ease', label:'角度・距離が変わる速さ', min:.5, max:12, step:.5, value:D.cam.ease } ] }
+      ],
+      onChange:function(k, v){ B.tune(k, v); },
+      onAction:function(k){
+        if (k==='map'){ loadMap(mapId==='dock' ? 'room' : 'dock'); return; }
+        if (k==='again'){ loadMap(mapId); return true; }
+        if (k==='snd'){ var m = !SND.muted(); SND.mute(m); SP.setLabel('snd', '音：' + (m ? 'なし' : 'あり')); return; }
+        if (k==='bgm'){ openShelf(); return true; }
+        if (k==='camReset'){ CT.resetAll(); CAM.hold(false); say('画角を初めに戻した'); return; }
+        if (k.indexOf('cam_')===0){ tune(k.slice(4)); return true; }
+      } });
+    SP.setLabel('map', 'マップ：' + MAPS[mapId].name + '（押すと切り替え）'); bgmLabel();
+  }
 
   // 全画面・横向き
   function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
