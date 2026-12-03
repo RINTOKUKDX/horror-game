@@ -457,7 +457,7 @@ function create(opt){
     if (S){ var el = S.el*Math.PI/180, az = S.az*Math.PI/180; sun.position.set(35*Math.cos(el)*Math.cos(az), 35*Math.sin(el), 35*Math.cos(el)*Math.sin(az)); }
     else sun.position.set(-14, 30, 12);
     var sp = sun.position.clone().normalize();
-    MistFog.set(S ? { mist:S.mist || 0, height:S.mistH || MistFog.DEFAULTS.height, glow:S.glow != null ? S.glow : MistFog.DEFAULTS.glow, sunDir:[sp.x, sp.y, sp.z], sunColor:S.sun[0] }
+    MistFog.set(S ? { mist:S.mist || 0, height:S.mistH || MistFog.DEFAULTS.height, glow:S.glow != null ? S.glow : MistFog.DEFAULTS.glow, wind:S.wind != null ? S.wind : 1, sunDir:[sp.x, sp.y, sp.z], sunColor:S.sun[0] }
       : { mist:0, glow:0 });
     if (moonLight) moonLight.visible = dark;
     if (waterMat) waterMat.color.set(S ? S.water : dark ? OUTDOOR.water : N.water);

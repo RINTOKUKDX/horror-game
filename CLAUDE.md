@@ -45,6 +45,7 @@
 - `assets/items/item-bag.js` 持ち物（品物と人ごとの持ち数、アイテム欄の画面。投擲で投げる物を選ぶ時に開く。見せ方・投げる動きはページ側）
 - `assets/update/auto-update.js` 自動更新（開いた時に新しい版があれば自動で読み直す。ページの head に meta page-ver を書いて読み込むだけ。版を上げる時は page-ver を変える）
 - `assets/board3d/sky-weather.js` 空と天気（夕方・青空・曇り・夜。空の色・霧・光の色と強さ・明るさを決めて3D盤の setSky へ。なめらかに切り替え。数値は PRESETS）
+- `assets/board3d/mist-fog.js` 霧（three.js の霧の描き方を差し替える。遠くの霞み＋地面近くほど濃く流れるモヤ＋日の方が光る。3D盤が読み込む。値は setSky の mist・mistH・glow・wind）
 - `assets/board3d/surface-look.js` 床と壁の質感（石畳・木の床・苔むした石・レンガなどの色と凹凸の絵をその場で描くだけ。貼るのは3D盤の setSurface）
 - `assets/look/look-settings.js` 見た目の設定（空と天気・明るさ・霧・フィルムノイズ・四隅の暗さ・質感を端末に覚え、各部品に頼んで盤に当てる。見本 tools/look-sample.html、戦闘の見本も同じ値を使う）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）
