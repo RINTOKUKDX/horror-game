@@ -25,6 +25,8 @@
 //   onTap は (c, r, id) で呼ばれる。c, r は押した所の床のマス。キャラの体に重なっていれば id にそのキャラが入る
 //   b.screenPos('a1', 高さ)  キャラの頭上などの画面上の位置 {x, y}（canvas の中の px）。頭上の数字に使う
 //   b.moveUnit(id, c, r, 秒, 'run')  5つ目で歩き方を変えられる（既定は walk）
+//   b.jumpUnit(id, c, r, { onJump, onPeak, onLand }) → Promise  飛び降りる：しゃがんで溜め → ぴょんと跳ぶ → 空中でゆっくり止まる
+//     onPeak() が Promise を返すと、それが終わるまで空中で止まる（ダイスなど）→ 続きを落ちて着地（着地で少ししゃがむ）
 //   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
 //   b.cellScreen(c, r, 高さ)  マス（小数も可）の画面上の位置 {x, y}（canvas の中の px。カメラの後ろなら null）
 //   b.markCells([[c,r],...])  そのマスをほんのり光らせ、それ以外を少し暗くする（フェード）。null で消す（移動できるマスを見せる時）
@@ -44,7 +46,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.19.0';
+var VERSION = '0.20.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -70,6 +72,7 @@ var DEFAULTS = {
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
   // 性能が低めのスマホ（CPUが4つ以下かメモリ4GB以下）は自動で軽くする：画面の細かさ・影の細かさを下げる
   lite: { maxRatio: 1, shadow: 512, sunShadow: 1024 },
+  jump: { wind:.35, rise:.45, fall:.32, high:.7, mid:.55, land:.25 },   // 飛び降り：溜め・上がる・落ちる（秒）、頂点の高さ（マス）、頂点までに進む割合、着地でしゃがむ（秒）
   see: { alpha:.1, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
@@ -412,6 +415,27 @@ function create(opt){
     unitLights(U);
   }
   function faceUnit(id, deg){ var U = units[id]; if (U) U.dir = deg; }
+  function jumpUnit(id, c, r, o){
+    var U = units[id]; if (!U) return Promise.resolve(); o = o || {}; var J = DEFAULTS.jump;
+    var dx = c - U.c, dz = r - U.r; if (dx || dz) U.dir = Math.atan2(dz, dx)*180/Math.PI;
+    if (U.k3){ U.k3.play('idle'); U.k3.crouch(true); }
+    return new Promise(function(ok){
+      var x0 = U.x, z0 = U.z, y0 = U.y, x1 = cx(c), z1 = cz(r), y1 = stand(c, r), top = Math.max(y0, y1) + J.high;
+      U.c = c; U.r = r;
+      setTimeout(function(){
+        if (U.k3) U.k3.crouch(false); if (o.onJump) o.onJump();
+        // 上がる：上に行くほどゆっくり（頂点で止まる）
+        U.jp = { t:0, d:J.rise, f:function(k){ var e = 1 - Math.pow(1 - k, 3); U.x = x0 + (x1-x0)*J.mid*e; U.z = z0 + (z1-z0)*J.mid*e; U.y = y0 + (top - y0)*e; },
+          end:function(){ Promise.resolve(o.onPeak && o.onPeak()).then(function(){
+            // 落ちる：だんだん速く
+            U.jp = { t:0, d:J.fall, f:function(k){ var e = k*k; U.x = x0 + (x1-x0)*(J.mid + (1-J.mid)*k); U.z = z0 + (z1-z0)*(J.mid + (1-J.mid)*k); U.y = top + (y1 - top)*e; },
+              end:function(){ U.jp = null; U.x = x1; U.z = z1; U.y = y1; U.g.position.y = y1;
+                if (U.k3){ U.k3.crouch(true); setTimeout(function(){ U.k3.crouch(false); }, J.land*1000); }
+                if (o.onLand) o.onLand(); setTimeout(ok, J.land*1000); } };
+          }); } };
+      }, J.wind*1000);
+    });
+  }
   function moveUnit(id, c, r, sec, anim){
     var U = units[id]; if (!U) return Promise.resolve();
     var dx = c - U.c, dz = r - U.r; if (dx || dz) U.dir = Math.atan2(dz, dx)*180/Math.PI;
@@ -561,6 +585,7 @@ function create(opt){
     var dt = Math.min(clock.getDelta(), .05), now = clock.elapsedTime;
     Object.keys(units).forEach(function(id){
       var U = units[id];
+      if (U.jp && U.jp.end){ var jp = U.jp; jp.t += dt; var jk = Math.min(1, jp.t/jp.d); jp.f(jk); U.g.position.y = U.y; if (jk >= 1){ var je = jp.end; jp.end = null; je(); } }   // end が無い＝空中で止まっている
       if (U.mv){ var m = U.mv; m.t += dt; var k = Math.min(1, m.t/m.d), s = k*k*(3-2*k);
         U.x = m.x0 + (m.x1-m.x0)*s; U.z = m.z0 + (m.z1-m.z0)*s;
         // 高さ：登る・降りる時は弧をえがく（降りる時は飛び降りるように）
@@ -715,7 +740,7 @@ function create(opt){
 
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    level:level, height:height, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    level:level, height:height, jumpUnit:jumpUnit, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
