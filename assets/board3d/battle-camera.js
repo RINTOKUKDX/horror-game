@@ -10,17 +10,19 @@
 //
 //   var cam = BattleCamera.create({ board:b, cols, rows, preset:function(id){ return {…}; } });
 //   cam.overview()  cam.closeUp(u, 'ring'|'skill')  cam.top(u)  cam.show([{ c, r }, ...])
+//   cam.shoulder(撃つ人, 相手)  撃つ人の肩越しに相手を見る（遠距離攻撃の狙い）
 //   cam.aside(大きさ, 横位置, 縦位置)  全体の画角のまま引いてずらし、マップを画面の横位置（0＝左端〜1＝右端）・縦位置（0＝上〜1＝下）に映す（技能表を開いている時など）
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.4.0';
+  var VERSION = '3.5.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
     safe: { l:.28, r:.16, t:.16, b:.22 },   // attack：画面の内側とみなす範囲（端からの割合）
     head: 1.6,                              // 頭の高さ（マス）
     fit: 1.0,                               // overview の自動の距離の余白
+    shoulder: { tilt:14, ahead:.55, side:.9, back:2.2, lookY:1 },   // 肩越し：見下ろす角度・相手までの何割の所を見るか・横へずらす（撃つ人が左に）・後ろへ引く・見る高さ
     keep: .55,                              // move：寄せてもキャラが画面の内側（真ん中からこの割合まで）に残るように
     edge: .8,                               // move：マップの端をどこまで画面の端に近づけてよいか（小さいほどマップの外が少し映る）
     presets: {
@@ -72,6 +74,11 @@
       var tanH = Math.tan(B.camera.fov*Math.PI/360), visW = 2*d*tanH*aspect(), visH = 2*d*tanH / Math.max(.2, Math.sin((v.tilt || 50)*Math.PI/180));
       var sh = (.5 - xc)*visW, sv = (yc - .5)*visH;   // 画面の真ん中から xc・yc までの距離（マス）。sv は奥行き方向（画面の上＝奥）
       B.focus((cols-1)/2 + Math.cos(yaw)*sh + Math.sin(yaw)*sv*AX.up, (rows-1)/2 - Math.sin(yaw)*sh + Math.cos(yaw)*sv*AX.up); look(Object.assign({}, v, { dist:d })); }
+    // 肩越し：撃つ人の後ろの低い所から相手を見る（撃つ人は画面の左寄り）
+    function doShoulder(a, t){ stopOrbit(); mode = 'shoulder'; var S2 = D.shoulder;
+      var dc = t.c - a.c, dr = t.r - a.r, d = Math.hypot(dc, dr) || 1, yaw = Math.atan2(dc, dr)*180/Math.PI + 180, y = yaw*Math.PI/180;
+      B.focus(a.c + dc*S2.ahead + Math.cos(y)*S2.side, a.r + dr*S2.ahead - Math.sin(y)*S2.side);
+      B.view({ tilt:S2.tilt, yaw:yaw, dist:d*S2.ahead + S2.back, lookY:S2.lookY, pitch:0 }); }
     // 移動：全体の画角（角度・向き・高さ）のまま、キャラを中心に zoom 倍だけ寄る
     function doTop(u, v){ stopOrbit(); mode = 'top'; var ov = P('overview');
       var d = overDist(ov) / Math.max(1, v.zoom || 1), f = clampFocus(u.c, u.r, d, ov);
@@ -110,6 +117,7 @@
       overview:function(){ cmd(function(){ doOverview(P('overview')); }); },
       closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },
       top:function(u){ cmd(function(){ doTop(u, P('move')); }); },
+      shoulder:function(a, t){ cmd(function(){ doShoulder(a, t); }); },
       aside:function(size, xc, yc){ cmd(function(){ doAside(size, xc, yc); }); },
       show:function(list, force){ cmd(function(){ doShow(list, force); }); },
       preview:function(id, u, v){

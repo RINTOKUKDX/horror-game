@@ -22,6 +22,8 @@
 //       face(u, 相手)  anim(u, 名前, opt)  canSee(u, 相手) → true/false（見通し）
 //       nextToCover(u) → true/false   障害物の隣か（行動の輪が「隠れる」か「防御」かになる）
 //       stance(u, 構え|null)          構えの見せ方（しゃがむ・印）。構えの決まりは部品 GuardRules
+//     view.aim(撃つ人, 相手, 回数) → Promise（狙いの演出）・view.aimEnd()・view.shot(撃つ人, 相手, 何発目) があれば、遠距離（shoot）は
+//       狙いの演出 → ダイス → 撃った数だけ shot、当たった弾だけ damage と被弾の動き、の順になる
 //     敵に ranged:true, range:マス を付けると撃ってくる（見通しが要る）
 //       roll(opt) → Promise           ダイス（HorrorDice の roll と同じ形）
 //       damage(u, 数, { crit, i })     頭上に数字・光る   defeat(u) → Promise   倒れる演出
@@ -30,7 +32,7 @@
 //   });
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.4.0';
+  var VERSION = '1.5.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -42,7 +44,7 @@
     enemyHit: 45,       // 敵の命中（%）
     enemyDmg: 4,        // 敵のダメージ（1〜この数）
     hues: [0, 150, 215, 280, 95, 330],   // 連続の判定のダイスの色
-    wait: { ring:900, enemy:1100, next:400, back:350, aim:500, hit:380, end:900, enemyEnd:1400 }   // 間（ミリ秒）
+    wait: { ring:900, enemy:1100, next:400, back:350, aim:500, hit:380, shot:300, end:900, enemyEnd:1400 }   // 間（ミリ秒）
   };
   var ACTIONS = [
     { id:'move',  label:'移動',   icon:'move',  cost:DEFAULTS.moveCost },
@@ -170,23 +172,39 @@
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
     async function useSkill(u, sk, n, target){
       T.mode = 'busy'; T.pts -= (sk.cost||0) * n;
-      if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await wait(W.aim); }
+      var shoot = !!(target && sk.shoot && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
+      if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (shoot ? call('aim', u, target, n) : wait(W.aim)); }
+      function aimEnd(){ if (shoot) call('aimEnd', u, target); }
       var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:R.hues[i % R.hues.length] });
       var r = await call('roll', { skill:sk.name, checks:checks });
       if (!T) return;
-      if (!r){ backToRing(); return; }
+      if (!r){ aimEnd(); backToRing(); return; }
       var hits = r.results.filter(function(x){ return x.success; }).map(function(x){ return { hue:x.hue, crit:x.outcome==='critical' }; });
       var d = null;
       if (target && sk.dmg && hits.length) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hits } });
       if (!T) return;
       if (!target){ backToRing(sk.name+'：'+r.successes+'/'+n+' 成功'); return; }
+      if (shoot) await shots(u, target, r.results, d ? d.hits : []);
+      aimEnd();
+      if (!T) return;
       if (!d){ backToRing(u.name+' の'+sk.name+'は当たらなかった'); return; }
-      await showHits(target, d.hits);
+      if (!shoot) await showHits(target, d.hits);
       if (!T) return;
       if (!alive(target)) await defeat(target);
       if (!T) return;
       if (!sideAlive('enemy')){ nextTurn(); return; }
       backToRing();
+    }
+    // 撃った数だけ銃声（view.shot）。当たった弾の時だけ、相手がダメージの動き＋数字
+    async function shots(u, t, results, hits){
+      var j = 0;
+      for (var i=0;i<results.length;i++){
+        call('shot', u, t, i);
+        if (results[i].success && hits[j]){ var h = hits[j++]; t.hp = Math.max(0, t.hp - h.total);
+          call('damage', t, h.total, { crit:h.crit, i:j-1 }); call('anim', t, 'hit', { restart:true }); call('update'); }
+        await wait(W.shot);
+      }
+      await wait(W.hit);
     }
     async function showHits(t, hits){
       for (var i=0;i<hits.length;i++){
