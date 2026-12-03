@@ -44,7 +44,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.18.0';
+var VERSION = '0.19.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -438,9 +438,9 @@ function create(opt){
     return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
   }
   // ===== 選べるマスを光らせ、それ以外を暗くする（マスの高さに合わせた板。隙間なくつながる）=====
-  var mark = null, markK = 0, markGoal = 0;
+  var mark = null, markK = 0, markGoal = 0, markList = null;
   function markCells(list){
-    var M = DEFAULTS.mark;
+    var M = DEFAULTS.mark; markList = list || null;
     if (!list){ markGoal = 0; return; }
     var set = {}; list.forEach(function(q){ set[q[1]*100+q[0]] = 1; });
     var gv = [], dv = [];
@@ -620,7 +620,7 @@ function create(opt){
       seeT = S.every;
       var pts = [], c, r;
       Object.keys(units).forEach(function(id){ var U = units[id]; pts.push([U.x, U.y + .2, U.z], [U.x, U.y + 1.3, U.z]); });
-      for (r=0;r<stage.rows;r+=S.step) for (c=0;c<stage.cols;c+=S.step) if (!blocked[r*100+c] || blocked[r*100+c]!=='water') pts.push([cx(c), .05, cz(r)]);
+      if (markGoal > 0 && markList) markList.forEach(function(q){ pts.push([cx(q[0]), stand(q[0], q[1]) + .05, cz(q[1])]); });   // 動けるマスを見せている時だけ、そのマス（その高さ）も
       fades.forEach(function(f){ f.hit = false; });
       pts.forEach(function(p){
         sv.set(p[0], p[1], p[2]); var d = camera.position.distanceTo(sv);

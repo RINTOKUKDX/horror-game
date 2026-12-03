@@ -5,6 +5,7 @@
 //   ring      行動の輪を開いている時：キャラに寄って、ゆっくり回る（side＝キャラの横位置、spin＝回る速さ）
 //   skill     技能表を開いている時：同上
 //   move      移動を選んでいる時：全体の画角のまま、手番のキャラを中心にして少し寄る（zoom＝寄る倍率だけ）
+//             キャラが端にいてマップの外が大きく映る時は、マップの内側へ寄せる（マップより画面が広ければ真ん中）
 //   attack    攻撃などの動き：関わる人が見えていれば動かさない。見えなければまとめて映す
 //
 //   var cam = BattleCamera.create({ board:b, cols, rows, preset:function(id){ return {…}; } });
@@ -12,13 +13,15 @@
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.1.0';
+  var VERSION = '3.2.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
     safe: { l:.28, r:.16, t:.16, b:.22 },   // attack：画面の内側とみなす範囲（端からの割合）
     head: 1.6,                              // 頭の高さ（マス）
     fit: 1.0,                               // overview の自動の距離の余白
+    keep: .55,                              // move：寄せてもキャラが画面の内側（真ん中からこの割合まで）に残るように
+    edge: .8,                               // move：マップの端をどこまで画面の端に近づけてよいか（小さいほどマップの外が少し映る）
     presets: {
       overview: { tilt:62, yaw:0, dist:0, lookY:0, pitch:0 },
       ring:     { tilt:16, yaw:0, dist:4.6, lookY:.55, pitch:0, side:-1.25, spin:5 },
@@ -63,7 +66,21 @@
     }
     // 移動：全体の画角（角度・向き・高さ）のまま、キャラを中心に zoom 倍だけ寄る
     function doTop(u, v){ stopOrbit(); mode = 'top'; var ov = P('overview');
-      B.focus(u.c, u.r); look(Object.assign({}, ov, { dist:overDist(ov) / Math.max(1, v.zoom || 1) })); }
+      var d = overDist(ov) / Math.max(1, v.zoom || 1), f = clampFocus(u.c, u.r, d, ov);
+      B.focus(f.c, f.r); look(Object.assign({}, ov, { dist:d })); }
+    // 見る所をマップの内側へ寄せる：画面の右向き・奥向きのそれぞれで、映る幅の半分がマップの端からはみ出さないように
+    function clampFocus(c, r, d, v){
+      var y = (v.yaw || 0)*Math.PI/180, t = Math.max(10, v.tilt || 60)*Math.PI/180, tan = Math.tan(B.camera.fov*Math.PI/360);
+      var Rx = Math.cos(y), Rz = -Math.sin(y), Fx = -Math.sin(y), Fz = -Math.cos(y);   // 画面の右向き・奥向き（マスの c・r 方向）
+      var mc = (cols-1)/2, mr = (rows-1)/2, dc = c - mc, dr = r - mr;
+      var a = dc*Rx + dr*Rz, b = dc*Fx + dr*Fz;                       // キャラの位置（マップの真ん中から、右・奥へ）
+      var ea = (Math.abs(Rx)*cols + Math.abs(Rz)*rows)/2, eb = (Math.abs(Fx)*cols + Math.abs(Fz)*rows)/2;   // マップの広がり
+      var va = d*tan*aspect()*D.edge, vb = d*tan/Math.sin(t)*D.edge;   // 映る広さの半分
+      function lim(p, e, w){ var m = Math.max(0, e - w); return Math.max(-m, Math.min(m, p)); }
+      var a0 = a, b0 = b; a = lim(a, ea, va); b = lim(b, eb, vb);
+      a = Math.max(a0 - va*D.keep, Math.min(a0 + va*D.keep, a)); b = Math.max(b0 - vb*D.keep, Math.min(b0 + vb*D.keep, b));   // キャラは画面の内側に残す
+      return { c:mc + a*Rx + b*Fx, r:mr + a*Rz + b*Fz };
+    }
 
     function inside(p, w, h){ return p && p.x >= w*S.l && p.x <= w*(1-S.r) && p.y >= h*S.t && p.y <= h*(1-S.b); }
     function seen(list){
