@@ -16,7 +16,8 @@
 //       openRing(u, actions, P, pick, close) → { close() }   行動の輪
 //       openSkills(u, skills, P, pick(sk, 回数), close)       技能表
 //       path(u, c, r) → [[c,r],...] / null    道   blocked(c, r)   unitAt(c, r) → u
-//       walk(u, path) → Promise       道にそって動かす（終わったら部品が u.c・u.r を最後のマスにする）
+//       walk(u, path) → Promise       道にそって動かす（終わったら部品が u.c・u.r を最後のマスにする。飛び降りのダメージで u.hp を減らしてもよい）
+//       pathCost(u, path) → 行動P     道の行動P（無ければ 1マス moveCost）
 //       face(u, 相手)  anim(u, 名前, opt)  canSee(u, 相手) → true/false（見通し）
 //       roll(opt) → Promise           ダイス（HorrorDice の roll と同じ形）
 //       damage(u, 数, { crit, i })     頭上に数字・光る   defeat(u) → Promise   倒れる演出
@@ -25,7 +26,7 @@
 //   });
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -104,7 +105,7 @@
     }
     function doAction(it){
       var u = T.cur;
-      if (it.id==='move'){ T.mode = 'move'; call('bar', 'cancel'); call('grid', true); call('say', 'どこへ動く？（1マス'+R.moveCost+'P・残り'+T.pts+'P）'); return; }
+      if (it.id==='move'){ T.mode = 'move'; call('bar', 'cancel'); call('grid', true); call('say', 'どこへ動く？（残り'+T.pts+'P）'); return; }
       if (it.id==='skill'){
         T.mode = 'skill';
         call('openSkills', u, skills, T.pts,
@@ -125,10 +126,10 @@
         if (t || call('blocked', c, r)){ call('say', 'そこへは行けない'); return; }
         var path = call('path', u, c, r);
         if (!path || !path.length){ call('say', 'そこへは行けない'); return; }
-        var cost = path.length * R.moveCost;
+        var cost = V.pathCost ? call('pathCost', u, path) : path.length * R.moveCost;
         if (cost > T.pts){ call('say', '行動Pが足りない（'+cost+'P いる・残り'+T.pts+'P）'); return; }
         T.pts -= cost; T.mode = 'busy'; call('bar', null); call('grid', false);
-        walk(u, path).then(function(){ backToRing(); });
+        walk(u, path).then(function(){ if (!alive(u)){ fell(u); return; } backToRing(); });
         return;
       }
       if (T.mode==='target'){
@@ -138,6 +139,11 @@
         if (pd.s.shoot && V.canSee && !V.canSee(u, t)){ call('say', 'あいだに物があって狙えない'); return; }
         call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t);
       }
+    }
+    // 移動中に倒れた（飛び降りのダメージなど）
+    function fell(u){
+      if (!T) return; call('update');
+      defeat(u).then(function(){ if (!T) return; if (!sideAlive('enemy') || !sideAlive('ally')){ nextTurn(); return; } endTurn(); });
     }
     function walk(u, path){
       return Promise.resolve(call('walk', u, path)).then(function(){ var p = path[path.length-1]; u.c = p[0]; u.r = p[1]; });
@@ -172,7 +178,7 @@
       }
     }
     async function defeat(t){
-      call('say', t.name+' を倒した');
+      call('say', t.side==='ally' ? t.name+' は倒れた' : t.name+' を倒した');
       await call('defeat', t);
       if (t.side==='enemy'){ var k = units.indexOf(t); if (k>=0) units.splice(k, 1); }
       call('update');
@@ -208,7 +214,7 @@
         var p = call('path', e, c, r); if (p && p.length < gl){ gl = p.length; goal = p; }
       }
       if (!goal){ attack(); return; }
-      walk(e, goal.slice(0, R.enemyStep)).then(attack);
+      walk(e, goal.slice(0, R.enemyStep)).then(function(){ if (!alive(e)){ fell(e); return; } attack(); });
     }
 
     return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },

@@ -28,6 +28,8 @@
 //   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
 //   b.cellScreen(c, r, 高さ)  マス（小数も可）の画面上の位置 {x, y}（canvas の中の px。カメラの後ろなら null）
 //   b.markCells([[c,r],...])  そのマスをほんのり光らせ、それ以外を少し暗くする（フェード）。null で消す（移動できるマスを見せる時）
+//   setStage に levels:{ key:段 } を付けると、段の地形になる（1段の高さは DEFAULTS.lv マス）。キャラは段の上に立ち、登り降りする
+//   b.level(c, r) → そのマスの段
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //
@@ -38,7 +40,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.14.0';
+var VERSION = '0.15.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -69,7 +71,8 @@ var DEFAULTS = {
   rim: { color:0xc8d6f0, power:.12, pow:4 },
   blob: { size:1.15, opacity:.75 },  // 足元の影（地面に立っているように見せる）   ※上の rim はキャラの輪郭の光（色・強さ・細さ）
   tapUnit: { w:.42, h:1.6, pad:14 },  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
-  mark: { glow:'rgba(255,236,190,.20)', dark:.38, fade:5, px:8 }   // markCells：光らせるマスの色・それ以外の暗さ・フェードの速さ・1マスの細かさ  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
+  lv: .5,              // 1段の高さ（マス）
+  mark: { glowColor:0x3a3020, glow:1, dark:.38, fade:5 }   // markCells：光らせるマスの色（足す光）・その濃さ・それ以外の暗さ・フェードの速さ  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
 };
 
 // 屋外の決まり（海・月明かり）
@@ -208,7 +211,7 @@ function create(opt){
   function addBlock(c, r, t){
     var o = stage.obs[t]; if (!o) return;
     var L = LOOK[o.cls] || LOOK.wood, fw = o.fw||1, fh = o.fh||1;
-    var x = cx(c) + (fw-1)/2, z = cz(r) + (fh-1)/2, mesh;
+    var x = cx(c) + (fw-1)/2, z = cz(r) + (fh-1)/2, mesh, gy = ground(c, r);
     if (L.flat){
       mesh = new THREE.Mesh(new THREE.PlaneGeometry(fw*.98, fh*.98),
         new THREE.MeshBasicMaterial({ map:circleTex(), transparent:true, depthWrite:false, blending:THREE.AdditiveBlending, fog:false }));
@@ -225,7 +228,7 @@ function create(opt){
       var sm = mat(L.side, sideMap), tm = mat(L.top, topMap, L.glow ? { emissive:L.glow, emissiveIntensity:.5 } : null);
       mesh = new THREE.Mesh(new THREE.BoxGeometry(w*fw - (o.join?0:.08), h, w*fh - (o.join?0:.08)), [sm, sm, tm, sm, sm, sm]);
     }
-    mesh.position.set(x, h/2, z); mesh.castShadow = mesh.receiveShadow = true;
+    mesh.position.set(x, gy + h/2, z); mesh.castShadow = mesh.receiveShadow = true;
     world.add(mesh); seeThrough(mesh);
   }
 
@@ -239,8 +242,21 @@ function create(opt){
     root.updateMatrixWorld(true);
     fades.push({ root:root, box:new THREE.Box3().setFromObject(root), mats:mats, cur:1, goal:1 });
   }
+  // ===== 段の地形 =====
+  function level(c, r){ return stage.levels[r*100+c] || 0; }
+  function ground(c, r){ return level(c, r) * DEFAULTS.lv; }
+  function terrain(){
+    var L = stage.levels, keys = Object.keys(L); if (!keys.length) return;
+    var top = mat('#888', pattern('stone', '#8a8478')), side = mat('#888', pattern('stone', '#6a6458'));
+    keys.forEach(function(k){
+      var n = L[k]; if (!(n > 0)) return; var c = k%100, r = Math.floor(k/100), H = n*DEFAULTS.lv;
+      var m = new THREE.Mesh(new THREE.BoxGeometry(1, H, 1), [side, side, top, side, side, side]);
+      m.position.set(cx(c), H/2, cz(r)); m.castShadow = m.receiveShadow = true; world.add(m);
+      if (n >= 3) seeThrough(m);   // 高い段はキャラを隠したら透ける
+    });
+  }
   function setStage(s){
-    stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[] };
+    stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[], levels:s.levels||{} };
     markGoal = 0;
     clearWorld(); blocked = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
     var env = curEnv = s.env || {};
@@ -254,6 +270,7 @@ function create(opt){
       addBlock(c, r, t);
       for (var y=r;y<r+(o.fh||1);y++) for (var x=c;x<c+(o.fw||1);x++) if (o.h>0) blocked[y*100+x] = o.h;
     });
+    terrain();
     if (s.floor) walkGrid();
     applyLighting();
     cam.gx = cam.tx = 0; cam.gz = cam.tz = 0;
@@ -352,7 +369,7 @@ function create(opt){
     var fl = new THREE.PointLight(DEFAULTS.face.color, DEFAULTS.face.power, DEFAULTS.face.dist, 2); scene.add(fl);
     var U = { id:u.id, k3:k3, fl:fl, foot:foot, blob:blob, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
       mv:null, light:null, lkind:'none', target:new THREE.Object3D(), t:Math.random()*10 };
-    g.position.set(U.x, 0, U.z); scene.add(g); scene.add(U.target);
+    U.y = ground(u.c, u.r); g.position.set(U.x, U.y, U.z); scene.add(g); scene.add(U.target);
     units[u.id] = U; setLight(u.id, u.light || (u.side==='ally' ? 'torch' : 'none'));
     return U;
   }
@@ -393,7 +410,7 @@ function create(opt){
     var n = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
     if (U.k3) U.k3.play(anim || 'walk');
     return new Promise(function(ok){
-      U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), t:0, d:(sec!=null ? sec : DEFAULTS.walk*n), ok:ok };
+      U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), y0:U.y, y1:ground(c, r), t:0, d:(sec!=null ? sec : DEFAULTS.walk*n), ok:ok };
       U.c = c; U.r = r;
     });
   }
@@ -403,35 +420,36 @@ function create(opt){
   var sp = new THREE.Vector3();
   function screenPos(id, h){
     var U = units[id]; if (!U) return null;
-    sp.set(U.x, h == null ? DEFAULTS.tapUnit.h : h, U.z).project(camera);
+    sp.set(U.x, U.y + (h == null ? DEFAULTS.tapUnit.h : h), U.z).project(camera);
     if (sp.z > 1) return null;
     return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
   }
   function cellScreen(c, r, h){
-    sp.set(cx(c), h || 0, cz(r)).project(camera);
+    sp.set(cx(c), (h || 0) + ground(Math.round(c), Math.round(r)), cz(r)).project(camera);
     if (sp.z > 1) return null;
     return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
   }
-  // ===== 選べるマスを光らせ、それ以外を暗くする =====
+  // ===== 選べるマスを光らせ、それ以外を暗くする（マスの高さに合わせた板。隙間なくつながる）=====
   var mark = null, markK = 0, markGoal = 0;
   function markCells(list){
     var M = DEFAULTS.mark;
     if (!list){ markGoal = 0; return; }
-    var W = stage.cols*M.px, H = stage.rows*M.px, set = {};
-    list.forEach(function(q){ set[q[1]*100+q[0]] = 1; });
-    function canvasOf(fn){ var cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H; var g = cv2.getContext('2d'); fn(g); var t = new THREE.CanvasTexture(cv2); t.colorSpace = THREE.SRGBColorSpace; return t; }
-    var dark = canvasOf(function(g){ g.fillStyle = 'rgba(0,0,0,'+M.dark+')'; g.fillRect(0, 0, W, H);
-      Object.keys(set).forEach(function(k){ g.clearRect((k%100)*M.px, Math.floor(k/100)*M.px, M.px, M.px); }); });
-    var glow = canvasOf(function(g){ g.fillStyle = M.glow; Object.keys(set).forEach(function(k){ g.fillRect((k%100)*M.px + 1, Math.floor(k/100)*M.px + 1, M.px - 2, M.px - 2); }); });
+    var set = {}; list.forEach(function(q){ set[q[1]*100+q[0]] = 1; });
+    var gv = [], dv = [];
+    for (var r=0;r<stage.rows;r++) for (var c=0;c<stage.cols;c++){
+      var y = ground(c, r) + .02, x0 = cx(c) - .5, z0 = cz(r) - .5, a = set[r*100+c] ? gv : dv;
+      a.push(x0, y, z0, x0, y, z0+1, x0+1, y, z0, x0+1, y, z0, x0, y, z0+1, x0+1, y, z0+1);
+    }
+    function geo(v){ var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g; }
     if (!mark){
       mark = new THREE.Group();
-      [false, true].forEach(function(add){
-        var m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent:true, opacity:0, depthWrite:false, blending:add ? THREE.AdditiveBlending : THREE.NormalBlending, fog:false }));
-        m.rotation.x = -Math.PI/2; m.renderOrder = 2; mark.add(m); });
-      scene.add(mark);
+      var gc = new THREE.Color(M.glowColor);
+      mark.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0, depthWrite:false, fog:false, side:THREE.DoubleSide })));
+      mark.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color:gc, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, side:THREE.DoubleSide })));
+      mark.children.forEach(function(m){ m.renderOrder = 2; }); scene.add(mark);
     }
-    mark.position.set(0, .02, 0); mark.children.forEach(function(m){ m.scale.set(stage.cols, stage.rows, 1); });
-    [dark, glow].forEach(function(t, i){ var m = mark.children[i].material; if (m.map) m.map.dispose(); m.map = t; m.needsUpdate = true; });
+    mark.children[0].geometry.dispose(); mark.children[0].geometry = geo(dv);
+    mark.children[1].geometry.dispose(); mark.children[1].geometry = geo(gv);
     markGoal = 1;
   }
   // 押した所にいるキャラ（体のどこでも）。手前のキャラを優先
@@ -473,9 +491,12 @@ function create(opt){
       var U = units[id];
       if (U.mv){ var m = U.mv; m.t += dt; var k = Math.min(1, m.t/m.d), s = k*k*(3-2*k);
         U.x = m.x0 + (m.x1-m.x0)*s; U.z = m.z0 + (m.z1-m.z0)*s;
-        U.g.position.y = Math.abs(Math.sin(k*Math.PI*Math.max(1, Math.round(m.d/DEFAULTS.walk))))*.05;
-        if (U.k3) U.g.position.y = 0;   // 3Dキャラは歩きの動きがあるので弾ませない
-        if (k>=1){ U.mv = null; U.g.position.y = 0; if (U.k3) setTimeout(function(){ if (!U.mv) U.k3.play('idle'); }, 60); m.ok(); } }
+        // 高さ：登る・降りる時は弧をえがく（降りる時は飛び降りるように）
+        var dy = m.y1 - m.y0, arc = dy ? Math.sin(k*Math.PI)*(.18 + Math.max(0, -dy)*.15) : 0;
+        U.y = m.y0 + dy*(dy > 0 ? Math.min(1, k*1.6) : k*k) + arc;
+        var bob = U.k3 ? 0 : Math.abs(Math.sin(k*Math.PI*Math.max(1, Math.round(m.d/DEFAULTS.walk))))*.05;   // 3Dキャラは歩きの動きがあるので弾ませない
+        U.g.position.y = U.y + bob;
+        if (k>=1){ U.mv = null; U.y = m.y1; U.g.position.y = U.y; if (U.k3) setTimeout(function(){ if (!U.mv) U.k3.play('idle'); }, 60); m.ok(); } }
       if (U.fade){ var fd = U.fade; fd.t += dt; var fk = Math.max(0, 1 - fd.t/fd.d);
         fd.mats.forEach(function(m){ m.opacity = m.userData.op0 * fk; });
         if (fk <= 0){ U.fade = null; setTimeout(function(){ removeUnit(U.id); fd.ok(); }, 0); } }
@@ -500,7 +521,7 @@ function create(opt){
     scen.forEach(function(f){ f(now); });
     seeTick(dt);
     if (mark && markK !== markGoal){ markK += (markGoal - markK) * (1 - Math.exp(-DEFAULTS.mark.fade*dt)); if (Math.abs(markK - markGoal) < .01) markK = markGoal;
-      mark.visible = markK > 0; mark.children.forEach(function(m){ m.material.opacity = markK; }); }
+      mark.visible = markK > 0; mark.children[0].material.opacity = markK*DEFAULTS.mark.dark; mark.children[1].material.opacity = markK*DEFAULTS.mark.glow; }
     if (gridK !== gridGoal){ gridK += (gridGoal - gridK) * (1 - Math.exp(-DEFAULTS.grid.fade*dt)); if (Math.abs(gridK - gridGoal) < .01) gridK = gridGoal;
       if (gridLine){ gridLine.visible = gridK > 0; gridLine.material.opacity = DEFAULTS.grid.opacity * gridK; }
       gridMats.forEach(function(m){ var G = DEFAULTS.grid; m.emissiveIntensity = G.base + G.glow * .25 * gridK; }); }
@@ -525,7 +546,7 @@ function create(opt){
     if (fades.length && (seeT -= dt) <= 0){
       seeT = S.every;
       var pts = [], c, r;
-      Object.keys(units).forEach(function(id){ var U = units[id]; pts.push([U.x, .2, U.z], [U.x, 1.3, U.z]); });
+      Object.keys(units).forEach(function(id){ var U = units[id]; pts.push([U.x, U.y + .2, U.z], [U.x, U.y + 1.3, U.z]); });
       for (r=0;r<stage.rows;r+=S.step) for (c=0;c<stage.cols;c+=S.step) if (!blocked[r*100+c] || blocked[r*100+c]!=='water') pts.push([cx(c), .05, cz(r)]);
       fades.forEach(function(f){ f.hit = false; });
       pts.forEach(function(p){
@@ -555,7 +576,16 @@ function create(opt){
   var ray = new THREE.Raycaster(), nd = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0,1,0), 0), hit = new THREE.Vector3();
   function pick(px, py){
     var b = cv.getBoundingClientRect(); nd.set((px-b.left)/b.width*2-1, -(py-b.top)/b.height*2+1);
-    ray.setFromCamera(nd, camera); if (!ray.ray.intersectPlane(plane, hit)) return null;
+    ray.setFromCamera(nd, camera);
+    // 段がある時は、高い段から順に「その高さの面」と交わる所を調べる
+    var maxL = 0; Object.keys(stage.levels).forEach(function(k){ maxL = Math.max(maxL, stage.levels[k]); });
+    for (var lv = maxL; lv > 0; lv--){
+      plane.constant = -lv*DEFAULTS.lv;
+      if (ray.ray.intersectPlane(plane, hit)){ var c1 = Math.floor(hit.x + stage.cols/2), r1 = Math.floor(hit.z + stage.rows/2);
+        if (level(c1, r1) === lv){ plane.constant = 0; return { c:c1, r:r1 }; } }
+    }
+    plane.constant = 0;
+    if (!ray.ray.intersectPlane(plane, hit)) return null;
     var c = Math.floor(hit.x + stage.cols/2), r = Math.floor(hit.z + stage.rows/2);
     return (c>=0 && r>=0 && c<stage.cols && r<stage.rows) ? { c:c, r:r } : null;
   }
@@ -612,7 +642,7 @@ function create(opt){
 
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    level:level, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
