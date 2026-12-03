@@ -25,7 +25,7 @@
 //   onTap は (c, r, id) で呼ばれる。c, r は押した所の床のマス。キャラの体に重なっていれば id にそのキャラが入る
 //   b.screenPos('a1', 高さ)  キャラの頭上などの画面上の位置 {x, y}（canvas の中の px）。頭上の数字に使う
 //   b.moveUnit(id, c, r, 秒, 'run')  5つ目で歩き方を変えられる（既定は walk）
-//   b.jumpUnit(id, c, r, { onJump, onPeak, onLand }) → Promise  飛び降りる：少ししゃがんで溜め → 腕を振り上げて跳ぶ（空中はバンザイ）→ 頂点から少し落ちた所で止まる
+//   b.jumpUnit(id, c, r, { onJump, onSlow, onPeak, onLand }) → Promise  飛び降りる：少ししゃがんで溜め → 腕を振り上げて跳ぶ（空中はバンザイ）→ 頂点から少し落ちた所で止まる
 //     onPeak() が Promise を返すと、それが終わるまで空中で止まる（ダイスなど）→ 続きを落ちて忍者のように着地（Chara3D の pose を使う）
 //   b.moveUnit(id, c, r, 秒, 動き, { climbDown })  1段以上の段差を登る時はよじ登る（時間は段の数で長くなる）。climbDown:true なら降りる時もよじ降りる（無ければ小さく跳んで降りる）
 //   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
@@ -47,7 +47,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.22.0';
+var VERSION = '0.23.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -73,8 +73,8 @@ var DEFAULTS = {
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
   // 性能が低めのスマホ（CPUが4つ以下かメモリ4GB以下）は自動で軽くする：画面の細かさ・影の細かさを下げる
   lite: { maxRatio: 1, shadow: 512, sunShadow: 1024 },
-  jump: { wind:.38, rise:.42, fall:.36, high:.75, mid:.55, land:.55, stop:.45, brake:.07, resume:.18 },   // 飛び降り：溜め・上がる・落ちる（秒）、頂点の高さ（マス）、頂点までに進む割合、着地の形のまま待つ（秒）
-                         // stop＝頂点から少し落ちた所（落ちる道のりの割合）で止まってダイス、brake＝止まる時の減速の短さ（秒・小さいほど急に止まる）、resume＝動き出して元の速さに戻るまで（秒）
+  jump: { wind:.38, rise:.42, fall:.36, high:.75, mid:.55, land:.55, stop:.45, slowAt:.05, slow:.18, resume:.08 },   // 飛び降り：溜め・上がる・落ちる（秒）、頂点の高さ（マス）、頂点までに進む割合、着地の形のまま待つ（秒）
+                         // stop＝頂点から少し落ちた所（落ちる道のりの割合）で止まってダイス、slowAt＝止まる何秒手前（動きの時間）からスローにするか、slow＝スローの速さ（1＝ふつう）、resume＝動き出して元の速さに戻るまで（秒）
   see: { alpha:.1, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
@@ -432,7 +432,7 @@ function create(opt){
           end:function(){
             // 落ちる：だんだん速く。少し落ちた所（stop）で短く減速して止まり、onPeak（ダイス）が終わるまで待つ
             U.jp = { t:0, d:J.fall, ts:1, stopAt:J.stop, f:function(k){ var e = k*k; U.x = x0 + (x1-x0)*(J.mid + (1-J.mid)*k); U.z = z0 + (z1-z0)*(J.mid + (1-J.mid)*k); U.y = top + (y1 - top)*e; },
-              onStop:function(){ return o.onPeak && o.onPeak(); },
+              onStop:function(){ return o.onPeak && o.onPeak(); }, onSlow:o.onSlow,
               end:function(){ U.jp = null; U.x = x1; U.z = z1; U.y = y1; U.g.position.y = y1;
                 if (K){ if (hasPose) K.pose('land'); else K.crouch(true); setTimeout(function(){ if (hasPose) K.pose(null); else K.crouch(false); }, J.land*1000); }   // 忍者のように着地
                 if (o.onLand) o.onLand(); setTimeout(ok, J.land*1000); } };
@@ -592,9 +592,10 @@ function create(opt){
     Object.keys(units).forEach(function(id){
       var U = units[id];
       if (U.jp && U.jp.end){ var jp = U.jp;
-        if (jp.stopAt != null && !jp.stopped){   // 止まる所へ近づくほど急に遅く（短い減速）
-          var rest = jp.stopAt*jp.d - jp.t; jp.ts = Math.max(0, Math.min(1, rest / DEFAULTS.jump.brake));
-          if (rest < .008){ jp.stopped = true; jp.ts = 0; jp.t = jp.stopAt*jp.d; jp.waiting = true;
+        if (jp.stopAt != null && !jp.stopped){   // ふつうの速さで落ちて、止まる一瞬手前だけスロー
+          var rest = jp.stopAt*jp.d - jp.t;
+          if (rest < DEFAULTS.jump.slowAt && jp.ts === 1){ jp.ts = DEFAULTS.jump.slow; if (jp.onSlow) jp.onSlow(); }
+          if (rest < .001){ jp.stopped = true; jp.ts = 0; jp.t = jp.stopAt*jp.d; jp.waiting = true;
             Promise.resolve(jp.onStop && jp.onStop()).then(function(){ jp.waiting = false; }); } }
         else if (jp.stopped && !jp.waiting) jp.ts = Math.min(1, jp.ts + dt/DEFAULTS.jump.resume);   // 終わったら、だんだん元の速さへ
         jp.t += dt*jp.ts; if (jp.stopped && jp.ts === 0 && !jp.waiting) jp.ts = .02;
@@ -697,12 +698,12 @@ function create(opt){
   function pick(px, py){
     var b = cv.getBoundingClientRect(); nd.set((px-b.left)/b.width*2-1, -(py-b.top)/b.height*2+1);
     ray.setFromCamera(nd, camera);
-    // 段がある時は、高い段から順に「その高さの面」と交わる所を調べる
-    var maxL = 0; Object.keys(stage.levels).forEach(function(k){ maxL = Math.max(maxL, stage.levels[k]); });
+    // 段や登れる置き物がある時は、高い段から順に「その高さの面」と交わる所を調べる（登れる置き物の上も選べる）
+    var maxL = 0; for (var rr=0; rr<stage.rows; rr++) for (var cc=0; cc<stage.cols; cc++) maxL = Math.max(maxL, height(cc, rr));
     for (var lv = maxL; lv > 0; lv--){
       plane.constant = -lv*DEFAULTS.lv;
       if (ray.ray.intersectPlane(plane, hit)){ var c1 = Math.floor(hit.x + stage.cols/2), r1 = Math.floor(hit.z + stage.rows/2);
-        if (level(c1, r1) === lv){ plane.constant = 0; return { c:c1, r:r1 }; } }
+        if (height(c1, r1) === lv){ plane.constant = 0; return { c:c1, r:r1 }; } }
     }
     plane.constant = 0;
     if (!ray.ray.intersectPlane(plane, hit)) return null;
