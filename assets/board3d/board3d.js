@@ -46,7 +46,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.21.0';
+var VERSION = '0.21.1';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -72,7 +72,7 @@ var DEFAULTS = {
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
   // 性能が低めのスマホ（CPUが4つ以下かメモリ4GB以下）は自動で軽くする：画面の細かさ・影の細かさを下げる
   lite: { maxRatio: 1, shadow: 512, sunShadow: 1024 },
-  jump: { wind:.38, rise:.42, fall:.36, high:.75, mid:.55, land:.55, stop:.22, brake:.07, resume:.18 },   // 飛び降り：溜め・上がる・落ちる（秒）、頂点の高さ（マス）、頂点までに進む割合、着地の形のまま待つ（秒）
+  jump: { wind:.38, rise:.42, fall:.36, high:.75, mid:.55, land:.55, stop:.45, brake:.07, resume:.18 },   // 飛び降り：溜め・上がる・落ちる（秒）、頂点の高さ（マス）、頂点までに進む割合、着地の形のまま待つ（秒）
                          // stop＝頂点から少し落ちた所（落ちる道のりの割合）で止まってダイス、brake＝止まる時の減速の短さ（秒・小さいほど急に止まる）、resume＝動き出して元の速さに戻るまで（秒）
   see: { alpha:.1, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
