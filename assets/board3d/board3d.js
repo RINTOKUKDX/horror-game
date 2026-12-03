@@ -20,7 +20,8 @@
 //   b.lookUp(度)  その場で見上げる（0で戻す）   b.addScenery({ type:'crane'|'warehouse'|'lamp'|'land', c, r, ... })  背景の建物（部品 scenery.js）（なめらかに変わる）
 //   setStage に floor:{ key:'water'|'plank'|'stone' }（マスごとの床。water は海＝通れない）、floorDefault、
 //     env:{ bg, fog:[近,遠], water:true, moon:強さ } を付けると屋外（埠頭など）になる
-//   b.addProp({ url, x, z, y, height, rotY, sway })  盤の外の大きな置き物（クトゥルフなど）。x,z はマス、height は背の高さ（マス）
+//   b.addProp({ id, url, x, z, y, height, rotY, sway })  盤の外の大きな置き物（クトゥルフなど）。x,z はマス、height は背の高さ（マス）
+//   b.moveProp(id, x, z, 秒)  その置き物をゆっくり歩かせる（沈んで持ち上がる1歩）
 //   b.setShadows(true/false)  影のオン・オフ（重い時用）   b.dispose()
 //   onTap は (c, r, id) で呼ばれる。c, r は押した所の床のマス。キャラの体に重なっていれば id にそのキャラが入る
 //   b.screenPos('a1', 高さ)  キャラの頭上などの画面上の位置 {x, y}（canvas の中の px）。頭上の数字に使う
@@ -55,7 +56,7 @@ import * as Scenery from './scenery.js';
 import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.29.0';
+var VERSION = '0.30.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -203,6 +204,7 @@ function create(opt){
 
   MistFog.install(THREE);   // 霧の描き方を差し替える（地を這う霧・流れるむら・日の方が光る）
   var scene = new THREE.Scene();
+  var dome = MistFog.skyDome(THREE); dome.visible = false; scene.add(dome);   // 空（霧と同じ色の式）
   scene.fog = new THREE.Fog(DEFAULTS.bg, 14, 30);
   var H = DEFAULTS.hemi, hemi = new THREE.HemisphereLight(H[0], H[1], H[2]); scene.add(hemi);
   var sun = new THREE.DirectionalLight(0xffffff, 0); sun.castShadow = true; var ss = lite ? DEFAULTS.lite.sunShadow : 2048; sun.shadow.mapSize.set(ss, ss); sun.shadow.bias = -0.0005; sun.shadow.normalBias = .03;
@@ -364,11 +366,22 @@ function create(opt){
       m.traverse(function(x){ if (x.isMesh){ x.castShadow = true; x.receiveShadow = true; if (x.material){ x.material.metalness = 0; } } });
       var holder = new THREE.Group(); m.position.y = -box.min.y*k; holder.add(m);
       holder.position.set(cx(o.x||0) - .5, o.y || 0, cz(o.z||0) - .5); holder.rotation.y = (o.rotY||0)*Math.PI/180;
-      world.add(holder); props.push({ g:holder, y:o.y||0, sway:o.sway==null ? 1 : o.sway, t:Math.random()*10 });
+      var P = { id:o.id, g:holder, y:o.y||0, sway:o.sway==null ? 1 : o.sway, t:Math.random()*10, walk:null }; props.push(P);
+      if (o.id && propGoal[o.id]){ var q = propGoal[o.id]; delete propGoal[o.id]; moveProp(o.id, q[0], q[1], 0); }
+      world.add(holder);
       if (o.onLoad) o.onLoad();
     });
   }
 
+  // 置き物を動かす（巨体が1歩進む：ゆっくり進みながら一度沈んで持ち上がる）。x, z はマス、sec＝かかる秒（0で即）
+  var propGoal = {};
+  function moveProp(id, x, z, sec){
+    var P = props.filter(function(p){ return p.id === id; })[0];
+    if (!P){ propGoal[id] = [x, z]; return; }
+    var tx = cx(x) - .5, tz = cz(z) - .5;
+    if (!sec){ P.g.position.x = tx; P.g.position.z = tz; P.walk = null; return; }
+    P.walk = { x0:P.g.position.x, z0:P.g.position.z, x1:tx, z1:tz, t:0, d:sec };
+  }
   // ===== キャラ（model があれば3Dキャラ、なければ仮の駒）=====
   function makeLight(kind){
     if (kind==='torch' || kind==='broken'){
@@ -447,18 +460,18 @@ function create(opt){
     var D = DEFAULTS, N = D.normal, dark = mode === 'dark', env = curEnv, S = (!dark && skyO) ? skyO : null;
     var bg = S ? S.horizon : dark ? (env.bg != null ? env.bg : D.bg) : (env.normalBg != null ? env.normalBg : N.bg);
     var fog = S ? S.fog : dark ? (env.fog || [14, 30]) : (env.normalFog || N.fog);
-    R.setClearColor(bg, 1); scene.fog.color.set(bg); scene.fog.near = fog[0]; scene.fog.far = fog[1];
+    R.setClearColor(bg, 1); scene.fog.color.setHex(bg, THREE.LinearSRGBColorSpace); scene.fog.near = fog[0]; scene.fog.far = fog[1];   // 霧は色の変換の後に混ぜるので、色はそのままの値で（見た目＝指定の色）
     var h = S ? S.hemi : dark ? D.hemi : N.hemi; hemi.color.set(h[0]); hemi.groundColor.set(h[1]); hemi.intensity = h[2];
     R.toneMappingExposure = S ? S.exposure : dark ? D.exposure : N.exposure;
-    scene.background = S && S.top != null ? skyTex(S.top, S.horizon) : null;
+    scene.background = null; dome.visible = !!(S && S.top != null); if (dome.visible) dome.material.uniforms.uHor.value.setHex(S.horizon, THREE.LinearSRGBColorSpace);
     var tm = (!dark && N.tone === 'agx' && THREE.AgXToneMapping) ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     if (R.toneMapping !== tm){ R.toneMapping = tm; scene.traverse(function(o){ var m = o.material; if (m) [].concat(m).forEach(function(x){ x.needsUpdate = true; }); }); }
     sun.visible = !dark; sun.color.set(S ? S.sun[0] : N.sun[0]); sun.intensity = S ? S.sun[1] : N.sun[1]; sun.castShadow = shadows;
     if (S){ var el = S.el*Math.PI/180, az = S.az*Math.PI/180; sun.position.set(35*Math.cos(el)*Math.cos(az), 35*Math.sin(el), 35*Math.cos(el)*Math.sin(az)); }
     else sun.position.set(-14, 30, 12);
     var sp = sun.position.clone().normalize();
-    MistFog.set(S ? { mist:S.mist || 0, height:S.mistH || MistFog.DEFAULTS.height, glow:S.glow != null ? S.glow : MistFog.DEFAULTS.glow, wind:S.wind != null ? S.wind : 1, sunDir:[sp.x, sp.y, sp.z], sunColor:S.sun[0] }
-      : { mist:0, glow:0 });
+    MistFog.set(S ? { mist:S.mist || 0, height:S.mistH || MistFog.DEFAULTS.height, glow:S.glow != null ? S.glow : MistFog.DEFAULTS.glow, wind:S.wind != null ? S.wind : 1, sunDir:[sp.x, sp.y, sp.z], sunColor:S.sun[0], skyTop:S.top != null ? S.top : null }
+      : { mist:0, glow:0, skyTop:null });
     if (moonLight) moonLight.visible = dark;
     if (waterMat) waterMat.color.set(S ? S.water : dark ? OUTDOOR.water : N.water);
     Object.keys(units).forEach(function(id){ unitLights(units[id]); });
@@ -706,8 +719,9 @@ function create(opt){
     if (gridK !== gridGoal){ gridK += (gridGoal - gridK) * (1 - Math.exp(-DEFAULTS.grid.fade*dt)); if (Math.abs(gridK - gridGoal) < .01) gridK = gridGoal;
       if (gridLine){ gridLine.visible = gridK > 0; gridLine.material.opacity = DEFAULTS.grid.opacity * gridK; }
       gridMats.forEach(function(m){ var G = DEFAULTS.grid; m.emissiveIntensity = G.base + G.glow * .25 * gridK; }); }
-    props.forEach(function(p){ if (!p.sway) return; var a = now*.35 + p.t;   // 巨体の呼吸（ゆっくり上下・わずかに傾く）
-      p.g.position.y = p.y + Math.sin(a)*.25*p.sway; p.g.rotation.z = Math.sin(a*.7)*.012*p.sway; p.g.rotation.x = Math.cos(a*.5)*.01*p.sway; });
+    props.forEach(function(p){ if (!p.sway && !p.walk) return; var a = now*.35 + p.t;   // 巨体の呼吸（ゆっくり上下・わずかに傾く）
+      var W = p.walk, bob = 0; if (W){ W.t += dt; var k = Math.min(1, W.t/W.d), e = k*k*(3-2*k); p.g.position.x = W.x0 + (W.x1-W.x0)*e; p.g.position.z = W.z0 + (W.z1-W.z0)*e; bob = -Math.sin(k*Math.PI)*2.5; if (k >= 1) p.walk = null; }
+      p.g.position.y = p.y + Math.sin(a)*.25*p.sway + bob; p.g.rotation.z = Math.sin(a*.7)*.012*p.sway; p.g.rotation.x = Math.cos(a*.5)*.01*p.sway; });
     var F = followId && units[followId];
     if (F){ cam.gx = F.x; cam.gz = F.z; }
     cam.tx = ease(cam.tx, cam.gx, C.follow, dt); cam.tz = ease(cam.tz, cam.gz, C.follow, dt);
@@ -718,7 +732,7 @@ function create(opt){
     cam.ly = ease(cam.ly, cam.gly, C.ease, dt);
     camera.lookAt(cam.tx, .4 + cam.ly, cam.tz);
     cam.pi = ease(cam.pi, cam.gpi, C.ease, dt); if (cam.pi > .01) camera.rotateX(cam.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
-    MistFog.attach(scene); MistFog.tick(now);
+    MistFog.attach(scene); MistFog.tick(now); dome.position.copy(camera.position);
     R.render(scene, camera);
   }
   // ===== 手前の物を薄くする：カメラからキャラと動けるマスへ線を引き、間にある物を薄くする =====
@@ -822,7 +836,7 @@ function create(opt){
     else if (key==='sway'){ D.torch.sway = v; }
   }
 
-  return { setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
+  return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
     level:level, height:height, jumpUnit:jumpUnit, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
