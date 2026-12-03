@@ -36,4 +36,5 @@
 - `assets/battle/move-rules.js` 移動のルール（平ら・斜め・よじ登る・よじ降りるの行動Pと飛び降りのダメージを計算するだけ。数値は DEFAULTS、変えた値は端末に覚える）
 - `assets/battle/move-rules-panel.js` 移動時のダメージ計算（移動のルールの数値を表で見て −／＋ で変える画面）
 - `assets/sound/bgm-shelf.js` 曲の棚（スマホの曲をまとめて取り込み端末に保存。試し聞き・選ぶ・消す。鳴らすのは音係）
+- `assets/update/auto-update.js` 自動更新（開いた時に新しい版があれば自動で読み直す。ページの head に meta page-ver を書いて読み込むだけ。版を上げる時は page-ver を変える）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）
