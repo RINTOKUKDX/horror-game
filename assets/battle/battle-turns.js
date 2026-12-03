@@ -41,7 +41,7 @@
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.13.0';
+  var VERSION = '1.14.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -142,8 +142,7 @@
         var need = G ? G.DEFAULTS.cost : 2;
         if (T.pts < need){ backToRing('行動Pが足りない（'+need+'P いる）'); return; }
         T.pts -= need; T.mode = 'busy'; G.set(u, it.id); call('stance', u, it.id); call('update');
-        call('say', u.name+' は'+({ hide:'物陰にしゃがんだ', defend:'防御の構えをとった', cover:'仲間を庇う構えをとった（まわり3×3）' })[it.id]+'\n（次の手番まで）');
-        setTimeout(endTurn, W.end); return;
+        tellPages([u.name+' は'+({ hide:'物陰にしゃがんだ', defend:'防御の構えをとった', cover:'仲間を庇う構えをとった（まわり3×3）' })[it.id]+'\n（次の手番まで）']).then(function(){ if (T) setTimeout(endTurn, W.next); }); return;
       }
       if (it.id==='end'){ call('say', u.name+' はターンを終えた'); endTurn(); return; }
     }
@@ -284,7 +283,7 @@
       function can(){ return hitDist(e, best) <= range && (!e.ranged || !V.canSee || V.canSee(e, best)); }
       function attack(){
         if (!T) return;
-        if (!can()){ call('say', e.name+' は様子をうかがっている' + (e.ranged && best.stance==='hide' ? '\n（'+best.name+' は物陰に隠れている）' : '')); setTimeout(endTurn, W.end); return; }
+        if (!can()){ tellPages([e.name+' は様子をうかがっている' + (e.ranged && best.stance==='hide' ? '\n（'+best.name+' は物陰に隠れている）' : '')]).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }   // 語りの窓（タップで進む）
         call('face', e, best); call('anim', e, e.ranged ? 'fire' : 'slash');
         var d = 1 + (Math.random()*100|0);
         setTimeout(function(){
