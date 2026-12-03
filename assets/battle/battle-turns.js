@@ -18,6 +18,7 @@
 //       path(u, c, r) → [[c,r],...] / null    道   blocked(c, r)   unitAt(c, r) → u
 //       walk(u, path) → Promise       道にそって動かす（終わったら部品が u.c・u.r を最後のマスにする。飛び降りのダメージで u.hp を減らしてもよい）
 //       pathCost(u, path) → 行動P     道の行動P（無ければ 1マス moveCost）
+//       confirmMove(u, path, P, 残りP) → { path, cost } / null / Promise   動く前に確かめる（飛び降りるか聞くなど。null でやめる）
 //       face(u, 相手)  anim(u, 名前, opt)  canSee(u, 相手) → true/false（見通し）
 //       nextToCover(u) → true/false   障害物の隣か（行動の輪が「隠れる」か「防御」かになる）
 //       stance(u, 構え|null)          構えの見せ方（しゃがむ・印）。構えの決まりは部品 GuardRules
@@ -29,7 +30,7 @@
 //   });
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -140,8 +141,14 @@
         if (!path || !path.length){ call('say', 'そこへは行けない'); return; }
         var cost = V.pathCost ? call('pathCost', u, path) : path.length * R.moveCost;
         if (cost > T.pts){ call('say', '行動Pが足りない（'+cost+'P いる・残り'+T.pts+'P）'); return; }
-        T.pts -= cost; T.mode = 'busy'; call('bar', null); call('grid', false);
-        walk(u, path).then(function(){ if (!alive(u)){ fell(u); return; } backToRing(); });
+        T.mode = 'ask';
+        Promise.resolve(V.confirmMove ? call('confirmMove', u, path, cost, T.pts) : { path:path, cost:cost }).then(function(m){
+          if (!T || T.cur!==u) return;
+          if (!m){ T.mode = 'move'; call('say', 'どこへ動く？（残り'+T.pts+'P）'); return; }
+          if (m.cost > T.pts){ T.mode = 'move'; call('say', '行動Pが足りない（'+m.cost+'P いる・残り'+T.pts+'P）'); return; }
+          T.pts -= m.cost; T.mode = 'busy'; call('bar', null); call('grid', false);
+          walk(u, m.path).then(function(){ if (!alive(u)){ fell(u); return; } backToRing(); });
+        });
         return;
       }
       if (T.mode==='target'){
