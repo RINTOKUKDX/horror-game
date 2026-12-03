@@ -28,6 +28,7 @@
 //   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
 //   b.cellScreen(c, r, 高さ)  マス（小数も可）の画面上の位置 {x, y}（canvas の中の px。カメラの後ろなら null）
 //   b.markCells([[c,r],...])  そのマスをほんのり光らせ、それ以外を少し暗くする（フェード）。null で消す（移動できるマスを見せる時）
+//   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //
 // 1マス＝長さ1。数値はすべて DEFAULTS に集約。
@@ -37,7 +38,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.13.0';
+var VERSION = '0.14.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -605,11 +606,13 @@ function create(opt){
       Object.keys(units).forEach(function(id){ var U = units[id]; if (key==='face') U.fl.intensity = v; else if (U.side==='ally') U.foot.intensity = v; }); }
     else if (key==='walk' || key==='turn') D[key] = v;
     else if (key==='follow'){ D.cam.follow = v; }
+    else if (key==='ease'){ D.cam.ease = v; }
     else if (key==='sway'){ D.torch.sway = v; }
   }
 
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
+    getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
