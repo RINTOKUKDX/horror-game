@@ -41,7 +41,7 @@
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.15.0';
+  var VERSION = '1.16.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -53,7 +53,7 @@
     enemyHit: 45,       // 敵の命中（%）
     enemyDmg: 4,        // 敵のダメージ（1〜この数）
     hues: [0, 150, 215, 280, 95, 330],   // 連続の判定のダイスの色
-    wait: { ring:900, enemy:1100, next:400, back:350, aim:500, hit:380, shot:300, end:900, enemyEnd:1400 }   // 間（ミリ秒）
+    wait: { ring:900, enemy:1100, next:400, back:350, aim:500, hit:380, shot:300, end:900, enemyEnd:1400, enemyPrep:900, enemyHit:750 }   // enemyPrep＝敵が動いてから攻撃までの間、enemyHit＝攻撃の動きから当たるまで   // 間（ミリ秒）
   };
   var ACTIONS = [
     { id:'move',  label:'移動',   icon:'move',  cost:DEFAULTS.moveCost },
@@ -303,7 +303,7 @@
             if (tx2) tx2 = tx2.pages.join('\n');
             call('say', tx2 || e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'は外れた'); }
           call('update'); setTimeout(endTurn, W.enemyEnd);
-        }, W.aim);
+        }, W.enemyHit);
       }
       if (can()){ attack(); return; }
       // 届く所（殴れる・撃てる）の中で、一番近く行ける所へ
@@ -315,7 +315,7 @@
         var p = call('path', e, c, r); if (p && p.length < gl){ gl = p.length; goal = p; }
       }
       if (!goal){ attack(); return; }
-      walk(e, goal.slice(0, R.enemyStep)).then(function(){ if (!alive(e)){ fell(e); return; } attack(); });
+      walk(e, goal.slice(0, R.enemyStep)).then(function(){ if (!alive(e)){ fell(e); return; } if (can()) call('face', e, best); setTimeout(attack, W.enemyPrep); });   // 動いたあと、相手を向いて一呼吸おいてから攻撃
     }
 
     return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },

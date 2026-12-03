@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.8.0';
+var VERSION = '1.9.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -58,9 +58,9 @@ var ALIAS = {
   idle:   ['idle', 'depressed'],
   walk:   ['walk'],
   run:    ['run'],
-  slash:  ['slash'],
+  slash:  ['slash', 'chop'],          // 無いモデル（狂信者）は振り下ろしで代わりに
   chop:   ['chop'],
-  fire:   ['fire'],
+  fire:   ['fire', 'cast_a_spell'],   // 銃の動きが無いモデルは、腕を突き出す動きで代わりに
   hit:    ['hit_to_head', 'hit'],
   afraid: ['afraid'],
   fall:   ['fall'],
