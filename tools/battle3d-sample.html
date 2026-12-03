@@ -64,13 +64,13 @@
 <script src="../assets/board3d/battle-camera.js"></script>
 <script src="../assets/sound/sound-box.js"></script>
 <script src="../assets/manifest.js"></script>
-<script src="../assets/picker/asset-picker.js"></script>
+<script src="../assets/sound/bgm-shelf.js"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
 <script type="module" src="../assets/model3d/chara3d.js"></script>
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.2.0';
+  var PAGE_VER = 'v1.3.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -145,11 +145,10 @@
   var SWING = { slash:['パンチの素振り1'], kick:['キックの素振り1'], fire:['拳銃を撃つ', { max:1.1 }], cast:['暗黒魔法', { max:1.6 }] };   // 攻撃の動き → 振る音
   var HIT = { slash:'打撃3', kick:'重いキック1', fire:'ショット命中', cast:'打撃5' };                                           // 当たった時の音
   var lastSwing = 'slash';
-  // BGM：用意した曲（assets/bgm）を素材えらびで選ぶ。選んだ曲はこの端末に覚える。無ければ仮の曲
-  var bgmPath = ''; try{ bgmPath = localStorage.getItem('battle3dBgm') || ''; }catch(_){}
-  if (bgmPath && (window.ASSETS && ASSETS.bgm || []).indexOf(bgmPath.replace(/^bgm\/|\.mp3$/g, '')) < 0) bgmPath = '';
-  function bgmSpec(){ return bgmPath ? { url:bgmPath } : 'battle'; }
-  function bgmLabel(){ $('bBgm').textContent = 'BGM：' + (bgmPath ? bgmPath.replace(/^bgm\/|\.mp3$/g, '') : '仮の曲'); }
+  // BGM：曲の棚（部品 BgmShelf）から選ぶ。スマホの曲を取り込める。選んだ曲はこの端末に覚える。無ければ仮の曲
+  var bgmKey = ''; try{ bgmKey = localStorage.getItem('battle3dBgmKey') || ''; }catch(_){}
+  function playBgm(){ BgmShelf.url(bgmKey).then(function(u){ SND.bgm(u ? { url:u } : 'battle'); }); }
+  function bgmLabel(){ BgmShelf.name(bgmKey).then(function(n){ if (!n){ bgmKey = ''; n = '仮の曲'; } $('bBgm').textContent = 'BGM：' + (n.length > 10 ? n.slice(0, 10) + '…' : n); }); }
   function swingSE(name){ var w = SWING[name]; if (!w) return false; lastSwing = name; SND.se(w[0], w[1]); return true; }
   SND.preload(['戦闘突入音', 'フローリングの上を歩く1', 'パンチの素振り1', 'キックの素振り1', '拳銃を撃つ', '打撃3', '重いキック1', 'ショット命中', 'バタンと倒れる']);
   var B = null, BT = null, CAM = null, DICE = null, mapId = 'dock', UNITS = [], S = null, started = false;
@@ -266,7 +265,7 @@
   }
   // 戦闘の構えにしてから手番を始める（キャラの読み込みを少し待つ）
   function begin(){
-    SND.amb(MAPS[mapId].amb, { vol:.6 }); SND.se('戦闘突入音'); SND.bgm(bgmSpec());
+    SND.amb(MAPS[mapId].amb, { vol:.6 }); SND.se('戦闘突入音'); playBgm();
     UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode('battle'); });
     say('戦闘開始');
     setTimeout(function(){ UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode('battle'); }); BT.start(); }, 1800);
@@ -294,9 +293,9 @@
   $('bMap').onclick = function(){ if (B) loadMap(mapId==='dock' ? 'room' : 'dock'); };
   bgmLabel();
   $('bBgm').onclick = function(){
-    if (!(window.ASSETS && ASSETS.bgm && ASSETS.bgm.length)){ say('曲がまだ入っていない（今は仮の曲）'); return; }
-    AssetPicker.open({ kind:'bgm', assets:'../assets/', title:'戦闘のBGM', current:bgmPath,
-      onPick:function(path){ bgmPath = path || ''; try{ localStorage.setItem('battle3dBgm', bgmPath); }catch(_){} bgmLabel(); if (started) SND.bgm(bgmSpec()); } });
+    SND.unlock();
+    BgmShelf.open({ parent:stage, title:'戦闘のBGM', current:bgmKey,
+      onPick:function(key){ bgmKey = key; try{ localStorage.setItem('battle3dBgmKey', key); }catch(_){} bgmLabel(); if (started) playBgm(); } });
   };
   $('bSnd').onclick = function(){ var m = !SND.muted(); SND.mute(m); this.textContent = '音：' + (m ? 'なし' : 'あり'); };
   $('bAgain').onclick = function(){ if (B) loadMap(mapId); };

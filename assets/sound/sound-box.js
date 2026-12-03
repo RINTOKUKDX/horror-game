@@ -43,7 +43,7 @@
     function unlock(){ var a = ctx(); if (a && a.state !== 'running'){ try{ a.resume(); }catch(_){} } }
     // 名前だけ → sfx/名前.mp3、'bgm/曲.mp3' のような場所 → base から、'../' や http で始まる → そのまま
     function url(name){
-      if (/^(https?:|\.\.?\/|\/)/.test(name)) return name;
+      if (/^(https?:|blob:|data:|\.\.?\/|\/)/.test(name)) return name;
       if (/\.(mp3|ogg|wav|m4a)$/i.test(name)) return base + name.split('/').map(encodeURIComponent).join('/');
       return base + 'sfx/' + encodeURIComponent(name) + '.mp3';
     }
