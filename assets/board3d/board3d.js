@@ -27,6 +27,7 @@
 //   b.moveUnit(id, c, r, 秒, 'run')  5つ目で歩き方を変えられる（既定は walk）
 //   b.jumpUnit(id, c, r, { onJump, onPeak, onLand }) → Promise  飛び降りる：少ししゃがんで溜め → 腕を振り上げて跳ぶ（空中はバンザイ）→ 頂点から少し落ちた所で止まる
 //     onPeak() が Promise を返すと、それが終わるまで空中で止まる（ダイスなど）→ 続きを落ちて忍者のように着地（Chara3D の pose を使う）
+//   b.moveUnit(id, c, r, 秒, 動き, { climbDown })  1段以上の段差を登る時はよじ登る（時間は段の数で長くなる）。climbDown:true なら降りる時もよじ降りる（無ければ小さく跳んで降りる）
 //   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
 //   b.cellScreen(c, r, 高さ)  マス（小数も可）の画面上の位置 {x, y}（canvas の中の px。カメラの後ろなら null）
 //   b.markCells([[c,r],...])  そのマスをほんのり光らせ、それ以外を少し暗くする（フェード）。null で消す（移動できるマスを見せる時）
@@ -46,7 +47,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.21.1';
+var VERSION = '0.22.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -80,6 +81,7 @@ var DEFAULTS = {
   blob: { size:1.15, opacity:.75 },  // 足元の影（地面に立っているように見せる）   ※上の rim はキャラの輪郭の光（色・強さ・細さ）
   tapUnit: { w:.42, h:1.6, pad:14 },  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
   lv: .5,              // 1段の高さ（マス）
+  climb: { base:.5, per:.4, edge:.4, rise:[.3, .82] },   // よじ登る・よじ降りる：かかる秒＝base＋per×段の数。edge＝縁まで寄る横の割合、rise＝体が上下する時間の範囲（全体を1として）
   mark: { glowColor:0x3a3020, glow:1, dark:.38, fade:5 }   // markCells：光らせるマスの色（足す光）・その濃さ・それ以外の暗さ・フェードの速さ  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
 };
 
@@ -438,13 +440,15 @@ function create(opt){
       }, J.wind*1000);
     });
   }
-  function moveUnit(id, c, r, sec, anim){
+  function moveUnit(id, c, r, sec, anim, opt){
     var U = units[id]; if (!U) return Promise.resolve();
     var dx = c - U.c, dz = r - U.r; if (dx || dz) U.dir = Math.atan2(dz, dx)*180/Math.PI;
     var n = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
-    if (U.k3) U.k3.play(anim || 'walk');
+    var y1 = stand(c, r), lvs = Math.abs(y1 - U.y)/DEFAULTS.lv, cl = lvs >= .9 ? (y1 > U.y ? 'up' : (opt && opt.climbDown ? 'down' : null)) : null, CL = DEFAULTS.climb;
+    if (U.k3){ if (cl && U.k3.pose){ U.k3.play('idle'); U.k3.pose(cl === 'up' ? 'reach' : 'pull'); } else U.k3.play(anim || 'walk'); }
     return new Promise(function(ok){
-      U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), y0:U.y, y1:stand(c, r), t:0, d:(sec!=null ? sec : DEFAULTS.walk*n), ok:ok };
+      U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), y0:U.y, y1:y1, t:0, cl:cl, ok:ok,
+        d:(cl ? CL.base + CL.per*Math.round(lvs) : (sec!=null ? sec : DEFAULTS.walk*n)) };
       U.c = c; U.r = r;
     });
   }
@@ -595,6 +599,15 @@ function create(opt){
         else if (jp.stopped && !jp.waiting) jp.ts = Math.min(1, jp.ts + dt/DEFAULTS.jump.resume);   // 終わったら、だんだん元の速さへ
         jp.t += dt*jp.ts; if (jp.stopped && jp.ts === 0 && !jp.waiting) jp.ts = .02;
         var jk = Math.min(1, jp.t/jp.d); jp.f(jk); U.g.position.y = U.y; if (jk >= 1){ var je = jp.end; jp.end = null; je(); } }   // end が無い＝空中で止まっている
+      if (U.mv && U.mv.cl){   // よじ登る：縁へ寄って手を掛ける → 体を引き上げる → 立つ。よじ降りる：縁に腰を下ろす → ぶら下がって降りる → 立つ
+        var m = U.mv, CL = DEFAULTS.climb; m.t += dt; var k = Math.min(1, m.t/m.d), a = CL.rise[0], b = CL.rise[1], up = m.cl === 'up';
+        var hk = k < a ? CL.edge*(k/a) : CL.edge + (1-CL.edge)*Math.min(1, (k-a)/(1-a));   // 横：まず縁まで、そのあと上がりながら残り
+        hk = hk*hk*(3-2*hk); U.x = m.x0 + (m.x1-m.x0)*hk; U.z = m.z0 + (m.z1-m.z0)*hk;
+        var vk = Math.max(0, Math.min(1, (k-a)/(b-a))); vk = vk*vk*(3-2*vk);   // 縦：体が上下する間だけ
+        U.y = m.y0 + (m.y1 - m.y0)*vk; U.g.position.y = U.y;
+        if (U.k3 && U.k3.pose){ var ph = k < a ? 0 : k < b ? 1 : 2;
+          if (ph !== m.ph){ m.ph = ph; U.k3.pose(ph === 2 ? null : (up ? (ph === 0 ? 'reach' : 'pull') : (ph === 0 ? 'pull' : 'reach'))); } }
+        if (k>=1){ U.mv = null; U.y = m.y1; U.g.position.y = U.y; if (U.k3 && U.k3.pose) U.k3.pose(null); m.ok(); } }
       if (U.mv){ var m = U.mv; m.t += dt; var k = Math.min(1, m.t/m.d), s = k*k*(3-2*k);
         U.x = m.x0 + (m.x1-m.x0)*s; U.z = m.z0 + (m.z1-m.z0)*s;
         // 高さ：登る・降りる時は弧をえがく（降りる時は飛び降りるように）
