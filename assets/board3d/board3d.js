@@ -33,7 +33,7 @@
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
-//   b.ring(id|null)  そのキャラの足元に光る輪（手番の目印）。ゆっくり回る。null で消す
+//   b.turnMark(id|null, { ring, arrow, beam, tile })  手番の目印（足元の光る輪・頭の上の▼・上からの光・足元のマス）。フェードで出入り。null で消す
 //
 // 1マス＝長さ1。数値はすべて DEFAULTS に集約。
 
@@ -42,7 +42,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.16.0';
+var VERSION = '0.17.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -469,30 +469,54 @@ function create(opt){
     else { Z.mesh.geometry.dispose(); Z.mesh.geometry = g; if (color) Z.mesh.material.color.set(color); }
     Z.goal = 1;
   }
-  // ===== 手番の目印：足元の光る輪 =====
-  var turnRing = null, ringK = 0, ringGoal = 0, ringId = null;
-  function ring(id){
-    if (!id){ ringGoal = 0; return; }
-    ringId = id; ringGoal = 1;
-    if (!turnRing){
-      var cv2 = document.createElement('canvas'); cv2.width = cv2.height = 128; var x = cv2.getContext('2d');
-      x.strokeStyle = '#ffd36a'; x.lineWidth = 7; x.setLineDash([22, 10]); x.beginPath(); x.arc(64, 64, 54, 0, Math.PI*2); x.stroke();
-      x.setLineDash([]); x.globalAlpha = .25; x.fillStyle = '#ffd36a'; x.beginPath(); x.arc(64, 64, 46, 0, Math.PI*2); x.fill();
-      var tx = new THREE.CanvasTexture(cv2); tx.colorSpace = THREE.SRGBColorSpace;
-      turnRing = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map:tx, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false }));
-      turnRing.rotation.x = -Math.PI/2; turnRing.renderOrder = 4; scene.add(turnRing);
+  // ===== 手番の目印（ring＝足元の光る輪、arrow＝頭の上の▼、beam＝上からの光、tile＝足元のマス）=====
+  var TM = { id:null, on:{}, parts:{}, k:{} };
+  function tex(draw){ var c2 = document.createElement('canvas'); c2.width = c2.height = 128; draw(c2.getContext('2d')); var t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; return t; }
+  function tmPart(n){
+    if (TM.parts[n]) return TM.parts[n];
+    var m, add = { transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false };
+    if (n==='ring'){
+      m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial(Object.assign({ map:tex(function(x){
+        x.strokeStyle = '#ffd36a'; x.lineWidth = 7; x.setLineDash([22, 10]); x.beginPath(); x.arc(64, 64, 54, 0, Math.PI*2); x.stroke();
+        x.setLineDash([]); x.globalAlpha = .25; x.fillStyle = '#ffd36a'; x.beginPath(); x.arc(64, 64, 46, 0, Math.PI*2); x.fill(); }) }, add)));
+      m.rotation.x = -Math.PI/2;
+    } else if (n==='arrow'){
+      m = new THREE.Mesh(new THREE.ConeGeometry(.17, .3, 3), new THREE.MeshBasicMaterial({ color:0xffd36a, transparent:true, opacity:0, fog:false }));
+      m.rotation.x = Math.PI;   // 下向き
+    } else if (n==='beam'){
+      m = new THREE.Group();
+      var cone = new THREE.Mesh(new THREE.CylinderGeometry(.12, .6, 4, 24, 1, true), new THREE.MeshBasicMaterial(Object.assign({ color:0xfff2c8, side:THREE.DoubleSide, map:tex(function(x){
+        var g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(255,255,255,.22)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }) }, add)));
+      cone.position.y = 2; m.add(cone);
+      var pool = new THREE.Mesh(new THREE.CircleGeometry(.75, 32), new THREE.MeshBasicMaterial(Object.assign({ color:0xfff2c8, map:tex(function(x){
+        var g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,255,255,.4)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }) }, add)));
+      pool.rotation.x = -Math.PI/2; pool.position.y = .03; m.add(pool);
+    } else if (n==='tile'){
+      m = new THREE.Mesh(new THREE.PlaneGeometry(.96, .96), new THREE.MeshBasicMaterial(Object.assign({ color:0xffd36a }, add)));
+      m.rotation.x = -Math.PI/2;
     }
+    m.renderOrder = 4; m.visible = false; scene.add(m); TM.parts[n] = m; TM.k[n] = 0; return m;
+  }
+  function turnMark(id, on){ TM.id = id || null; if (on) TM.on = Object.assign({}, on); ['ring', 'arrow', 'beam', 'tile'].forEach(function(n){ if (TM.on[n]) tmPart(n); }); }
+  function stepTurnMark(dt){
+    var U = TM.id && units[TM.id], t = performance.now()/1000;
+    Object.keys(TM.parts).forEach(function(n){
+      var m = TM.parts[n], goal = U && TM.on[n] ? 1 : 0, k = TM.k[n];
+      k += (goal - k) * (1 - Math.exp(-5*dt)); if (Math.abs(k - goal) < .01) k = goal; TM.k[n] = k;
+      m.visible = k > 0; if (!m.visible || !U) return;
+      var p = U.g.position, op;
+      if (n==='ring'){ m.position.set(p.x, p.y + .025, p.z); m.rotation.z += dt*.8; op = .75 + .25*Math.sin(t*3.3); }
+      else if (n==='arrow'){ m.position.set(p.x, p.y + (U.k3 ? 2.0 : 1.5) + Math.sin(t*3)*.08, p.z); m.rotation.y += dt*1.2; op = 1; }
+      else if (n==='beam'){ m.position.set(p.x, p.y, p.z); op = .8 + .2*Math.sin(t*2); }
+      else { m.position.set(cx(U.c), ground(U.c, U.r) + .028, cz(U.r)); op = .45 + .15*Math.sin(t*3); }
+      (m.isGroup ? m.children : [m]).forEach(function(o){ o.material.opacity = k*op; });
+    });
   }
   function stepMarks(dt){
     Object.keys(zones).forEach(function(n){ var Z = zones[n]; if (Z.k === Z.goal) return;
       Z.k += (Z.goal - Z.k) * (1 - Math.exp(-5*dt)); if (Math.abs(Z.k - Z.goal) < .01) Z.k = Z.goal;
       Z.mesh.visible = Z.k > 0; Z.mesh.material.opacity = Z.k*.35; });
-    if (turnRing){
-      ringK += (ringGoal - ringK) * (1 - Math.exp(-5*dt)); if (Math.abs(ringK - ringGoal) < .01) ringK = ringGoal;
-      var U = ringId && units[ringId]; turnRing.visible = ringK > 0 && !!U;
-      if (U){ turnRing.position.set(U.g.position.x, U.g.position.y + .025, U.g.position.z); }
-      turnRing.rotation.z += dt*.8; turnRing.material.opacity = ringK*(.75 + .25*Math.sin(performance.now()/300));
-    }
+    stepTurnMark(dt);
   }
   // 押した所にいるキャラ（体のどこでも）。手前のキャラを優先
   function unitAtScreen(px, py){
@@ -685,7 +709,7 @@ function create(opt){
 
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    level:level, zone:zone, ring:ring, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    level:level, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
