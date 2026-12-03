@@ -14,8 +14,9 @@
 //   sp.get('exposure')  sp.open()  sp.close()  sp.reset()
 //   ボタンの項目：{ type:'button', key:'map', label:'マップ：埠頭' } → 押すと onAction(key) が呼ばれる。sp.setLabel(key, '文字') で表示を変える
 //   onAction が true を返すと、設定の窓を閉じる
+//   onClose:function(){ ... }  設定の窓を閉じた時に呼ばれる（省略可）
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var DEFAULTS = { fade:.25, width:'min(46vw, 360px)' };
 
   var css = '\
@@ -100,7 +101,7 @@
     });
     function set(k, v){ var it = items[k]; if (!it) return; vals[k] = v; var I = inputs[k]; I.inp.value = v; I.out.textContent = fmt(it, v); onChange(k, v); }
     function open(){ wrap.classList.add('on'); }
-    function close(){ wrap.classList.remove('on'); }
+    function close(){ var was = wrap.classList.contains('on'); wrap.classList.remove('on'); if (was && opt.onClose) opt.onClose(); }
     btn.onclick = open; wrap.querySelector('.spBack').onclick = close; wrap.querySelector('.spHead button').onclick = close;
     Object.keys(vals).forEach(function(k){ onChange(k, vals[k]); });   // 覚えていた値をページへ伝える
     return { open:open, close:close, get:function(k){ return vals[k]; }, set:function(k, v){ set(k, v); save(); },
