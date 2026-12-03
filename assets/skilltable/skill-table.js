@@ -14,7 +14,7 @@
 //   t.close()   t.setPoints(n)
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -121,6 +121,7 @@
         inn.appendChild(el('div', 'st-lbl', '回数'));
         var cost = s.cost||0, n = cost>0 ? Math.floor(points/cost) : 1;
         n = Math.max(0, Math.min(s.max || D.maxCount, n));
+        var single = (s.max || D.maxCount) === 1;   // 1回しか使えない技能は回数を選ばず、押したら確定
         for (var c=1;c<=n;c++){ (function(c){
           var ch = el('div', 'st-chip'); ch.appendChild(el('b', '', '×'+c)); if (cost>0) ch.appendChild(el('span', '', (cost*c)+'P'));
           ch.addEventListener('click', function(e){ e.stopPropagation(); finish(s, c); });
@@ -130,6 +131,7 @@
         row.addEventListener('click', function(e){
           e.stopPropagation();
           if (low || n<1){ it.classList.remove('st-shake'); void it.offsetWidth; it.classList.add('st-shake'); return; }
+          if (single){ it.classList.add('open'); finish(s, 1); return; }
           openId = (openId===s.id) ? null : s.id;
           // 開いている行をつけかえる（他の行は閉じる）
           Array.prototype.forEach.call(list.querySelectorAll('.st-item.open'), function(x){ if (x!==it) x.classList.remove('open'); });

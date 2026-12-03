@@ -41,7 +41,7 @@
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.14.0';
+  var VERSION = '1.15.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -76,7 +76,8 @@
     function dist(a, b){ return Math.max(Math.abs(a.c-b.c), Math.abs(a.r-b.r)); }
     var G = window.GuardRules;
     function hitDist(a, t){ return G ? G.hitDist(a, t) : dist(a, t); }
-    function actionsFor(u){ return actions.map(function(it){ return it.id==='stance' && G ? G.items(!!call('nextToCover', u)) : it; }); }
+    function actionsFor(u){ return actions.map(function(it){ if (it.id==='skill' && T && T.used) return Object.assign({}, it, { off:true });   // 技能は1手番に1回：使ったら押せない
+      return it.id==='stance' && G ? G.items(!!call('nextToCover', u)) : it; }); }
 
     function start(){
       if (T || !sideAlive('ally') || !sideAlive('enemy')) return;
@@ -176,7 +177,7 @@
         if ((pd.s.shoot || pd.s.throw) && V.fireButton){
           if (T.fireT === t) return;
           T.fireT = t; call('face', u, t);
-          if (pd.s.shoot && V.aim){ T.aimT = t; call('aim', u, t, pd.n); }
+          if ((pd.s.shoot || pd.s.throw) && V.aim){ T.aimT = t; call('aim', u, t, pd.n, pd.s); }   // 投擲も狙いの演出（山なりの点線）
           call('fireButton', u, pd.s, pd.n, pd.item, function(){
             if (!T || T.mode!=='target' || T.fireT!==t) return;
             call('fireButton', null); T.fireT = null; call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item); });
@@ -199,12 +200,12 @@
     async function useSkill(u, sk, n, target, item){
       T.used = true;   // 技能は種類を問わず1手番に1回（連射できる物は、その1回で発数を選ぶ）
       T.mode = 'busy'; T.pts -= (sk.cost||0) * n;
-      var shoot = !!(target && sk.shoot && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
+      var shoot = !!(target && sk.shoot && V.aim), aimer = !!(target && (sk.shoot || sk.throw) && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
       var aimed = T.aimT === target; T.aimT = null;   // 一旦止まる演出で、もう狙い終わっている
       if (sk.ammo) call('useAmmo', u, sk, n);
       if (item) call('useItem', u, item, n);   // 投げる物は使った時点で減る
-      if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (shoot ? (aimed ? wait(W.next) : call('aim', u, target, n)) : wait(W.aim)); }
-      function aimEnd(){ if (shoot) call('aimEnd', u, target); }
+      if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (aimer ? (aimed ? wait(W.next) : call('aim', u, target, n, sk)) : wait(W.aim)); }
+      function aimEnd(){ if (aimer) call('aimEnd', u, target); }
       var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:R.hues[i % R.hues.length] });
       var r = await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true });   // 攻撃は「命中判定」のカットイン
       if (!T) return;

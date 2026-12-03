@@ -13,7 +13,7 @@
 //   });
 //   r.close()   r.setPoints(n)
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
 
   // 見た目の決まり（見本ページで決めた値をここに入れる）
   var DEFAULTS = {
@@ -139,7 +139,7 @@
       var all = stack.length ? [{ id:'__back', label:'戻る', icon:'back' }].concat(list) : list;
       all.forEach(function(it, i){
         var a0 = D.start - step/2 + i*step + D.gap/2, a1 = a0 + step - D.gap, mid = (a0+a1)/2;
-        var off = it.cost!=null && it.cost > points;
+        var off = !!it.off || (it.cost!=null && it.cost > points);   // off:true＝この場では押せない（暗く出る）
         var g = E('g', { 'class':'ar-seg'+(D.pulse?' pulse':'') });
         var bd = E('path', { 'class':'bd', d:arc(a0, a1, R, r), fill:'url(#'+uid+'g)', stroke:T.line, 'stroke-width':1.3 });
         g.appendChild(bd);
