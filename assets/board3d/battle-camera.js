@@ -4,7 +4,7 @@
 //   overview  何も選んでいない時：マップ全体（dist が 0 ならマップが入る距離を自動で）
 //   ring      行動の輪を開いている時：キャラに寄って、ゆっくり回る（side＝キャラの横位置、spin＝回る速さ）
 //   skill     技能表を開いている時：同上
-//   move      移動を選んでいる時：手番のキャラを中心に
+//   move      移動を選んでいる時：全体の画角のまま、手番のキャラを中心にして少し寄る（zoom＝寄る倍率だけ）
 //   attack    攻撃などの動き：関わる人が見えていれば動かさない。見えなければまとめて映す
 //
 //   var cam = BattleCamera.create({ board:b, cols, rows, preset:function(id){ return {…}; } });
@@ -12,7 +12,7 @@
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.0.0';
+  var VERSION = '3.1.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -23,7 +23,7 @@
       overview: { tilt:62, yaw:0, dist:0, lookY:0, pitch:0 },
       ring:     { tilt:16, yaw:0, dist:4.6, lookY:.55, pitch:0, side:-1.25, spin:5 },
       skill:    { tilt:16, yaw:0, dist:4.6, lookY:.55, pitch:0, side:1.25, spin:5 },
-      move:     { tilt:82, yaw:0, dist:11, lookY:0, pitch:0 },
+      move:     { zoom:1.6 },
       attack:   { tilt:56, dist:14, lookY:0, pitch:0 }
     }
   };
@@ -38,10 +38,12 @@
 
     function doOverview(v){
       stopOrbit(); mode = 'overview';
-      var dist = v.dist;
-      if (!dist){ var fov = B.camera.fov*Math.PI/180, t = v.tilt*Math.PI/180, tan = Math.tan(fov/2);
-        dist = Math.max(rows*Math.sin(t)/2 / tan, cols/2 / (tan*aspect())) * D.fit; }
-      B.focus((cols-1)/2, (rows-1)/2); look(Object.assign({}, v, { dist:dist }));
+      B.focus((cols-1)/2, (rows-1)/2); look(Object.assign({}, v, { dist:overDist(v) }));
+    }
+    function overDist(v){
+      if (v.dist) return v.dist;
+      var fov = B.camera.fov*Math.PI/180, t = v.tilt*Math.PI/180, tan = Math.tan(fov/2);
+      return Math.max(rows*Math.sin(t)/2 / tan, cols/2 / (tan*aspect())) * D.fit;
     }
     // 寄って、ゆっくり回る。side が＋ならキャラは画面の左、－なら右
     // editing＝画角を決めている間：回さず、指で動かした角度・距離はそのまま（横位置だけ合わせ続ける）
@@ -59,7 +61,9 @@
         raf = requestAnimationFrame(f);
       })();
     }
-    function doTop(u, v){ stopOrbit(); mode = 'top'; B.focus(u.c, u.r); look(v); }
+    // 移動：全体の画角（角度・向き・高さ）のまま、キャラを中心に zoom 倍だけ寄る
+    function doTop(u, v){ stopOrbit(); mode = 'top'; var ov = P('overview');
+      B.focus(u.c, u.r); look(Object.assign({}, ov, { dist:overDist(ov) / Math.max(1, v.zoom || 1) })); }
 
     function inside(p, w, h){ return p && p.x >= w*S.l && p.x <= w*(1-S.r) && p.y >= h*S.t && p.y <= h*(1-S.b); }
     function seen(list){
