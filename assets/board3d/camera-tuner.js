@@ -7,9 +7,11 @@
 //   ct.get('ring') → 登録した画角（無ければ value）
 //   ct.edit('ring', { show:function(v){ 今の値で画面を見せる }, done:function(v){ 登録した } , cancel })
 //   ct.reset('ring')   ct.resetAll()
+//   base:'別のkey' を渡すと、自分で登録していない場面はそのkeyの登録を使う（例：どのマップも埠頭の画角を基準に）
+//   onSave(id) 登録した・初めに戻した時に呼ばれる   CameraTuner.clear(key, id) そのkeyの場面の登録を消す（基準に戻す）
 //   knobs：[{ key:'lookY', label:'見る高さ', min:0, max:3, step:.05 }, …]
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = { fade:.25 };
 
   var css = ''
@@ -32,7 +34,8 @@
     var B = o.board, scenes = o.scenes || {}, saved = {};
     try { saved = JSON.parse(localStorage.getItem(o.key) || '{}') || {}; } catch(_){ saved = {}; }
     function save(){ try { localStorage.setItem(o.key, JSON.stringify(saved)); } catch(_){} }
-    function get(id){ var S = scenes[id] || {}; return Object.assign({}, S.value || {}, saved[id] || {}); }
+    function load(k){ try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(_){ return {}; } }
+    function get(id){ var S = scenes[id] || {}, bs = o.base && o.base !== o.key ? load(o.base)[id] : null; return Object.assign({}, S.value || {}, bs || {}, saved[id] || {}); }
 
     var bar = null;
     function edit(id, cb){
@@ -61,14 +64,15 @@
       requestAnimationFrame(function(){ bar.classList.add('on'); });
       function view(){ var g = B.getView(), r = {}; (S.take || ['tilt', 'yaw', 'dist', 'pitch']).forEach(function(k){ r[k] = Math.round(g[k]*100)/100; }); return r; }
       function close(){ var b = bar; bar = null; if (!b) return; b.classList.remove('on'); setTimeout(function(){ b.remove(); }, DEFAULTS.fade*1000 + 50); }
-      ok.onclick = function(){ saved[id] = Object.assign({}, v, view()); save(); close(); if (cb.done) cb.done(get(id)); };
+      ok.onclick = function(){ saved[id] = Object.assign({}, v, view()); save(); close(); if (o.onSave) o.onSave(id); if (cb.done) cb.done(get(id)); };
       no.onclick = function(){ close(); if (cb.cancel) cb.cancel(); };
-      rs.onclick = function(){ delete saved[id]; save(); v = get(id); Object.keys(inps).forEach(function(k){ inps[k].value = v[k] != null ? v[k] : 0; inps[k].oninput(); }); if (cb.show) cb.show(v); };
+      rs.onclick = function(){ delete saved[id]; save(); if (o.onSave) o.onSave(id); v = get(id); Object.keys(inps).forEach(function(k){ inps[k].value = v[k] != null ? v[k] : 0; inps[k].oninput(); }); if (cb.show) cb.show(v); };
       if (cb.show) cb.show(v);
     }
     return { get:get, edit:edit, editing:function(){ return !!bar; },
-      reset:function(id){ delete saved[id]; save(); }, resetAll:function(){ saved = {}; save(); } };
+      reset:function(id){ delete saved[id]; save(); if (o.onSave) o.onSave(id); }, resetAll:function(){ var ks = Object.keys(saved); saved = {}; save(); if (o.onSave) ks.forEach(function(id){ o.onSave(id); }); } };
   }
 
-  window.CameraTuner = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
+  function clear(key, id){ try { var s = JSON.parse(localStorage.getItem(key) || '{}') || {}; delete s[id]; localStorage.setItem(key, JSON.stringify(s)); } catch(_){} }
+  window.CameraTuner = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create, clear:clear };
 })();
