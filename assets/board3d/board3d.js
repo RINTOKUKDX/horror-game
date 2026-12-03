@@ -42,7 +42,8 @@
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
 //   b.turnMark(id|null, { ring, arrow, beam, tile })  手番の目印（足元の光る輪・頭の上の▼・上からの光・足元のマス）。フェードで出入り。null で消す
 //
-//   b.setSky({ top, horizon, fog:[近,遠], hemi:[空,地面,強さ], sun:[色,強さ], el, az, exposure, water })  空と天気の上書き（通常の明るさの時だけ効く）。null で元へ（部品 SkyWeather が渡す）
+//   b.setSky({ top, horizon, fog:[近,遠], hemi:[空,地面,強さ], sun:[色,強さ], el, az, exposure, water, mist, mistH, glow })
+//     mist＝地を這う霧の濃さ、mistH＝その厚み、glow＝日の方の霧が光る強さ（霧は部品 mist-fog.js）  空と天気の上書き（通常の明るさの時だけ効く）。null で元へ（部品 SkyWeather が渡す）
 //   b.setSurface({ floor:{ id, color:canvas, normal:canvas, bump, scale }, wall:{...} })  床と壁の質感（部品 SurfaceLook が描く）。null の所は元のまま
 //     floor＝部屋の床・屋外の石の床、wall＝壁・完全な壁・岩・段の地形
 //
@@ -51,9 +52,10 @@
 import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
+import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.28.0';
+var VERSION = '0.29.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -199,6 +201,7 @@ function create(opt){
   R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
   R.setClearColor(DEFAULTS.bg, 1);
 
+  MistFog.install(THREE);   // 霧の描き方を差し替える（地を這う霧・流れるむら・日の方が光る）
   var scene = new THREE.Scene();
   scene.fog = new THREE.Fog(DEFAULTS.bg, 14, 30);
   var H = DEFAULTS.hemi, hemi = new THREE.HemisphereLight(H[0], H[1], H[2]); scene.add(hemi);
@@ -309,8 +312,9 @@ function create(opt){
       var th = t==='plank' ? .18 : 1.2;
       if (!mats[t]){ var side = mat(t==='plank' ? '#3a2c1e' : '#38383c'); mats[t] = [side, side, mat('#888', cellTex(t), { roughness:.9, emissive:0xffffff, emissiveMap:cellTex(t), emissiveIntensity:DEFAULTS.grid.base }), side, side, side]; gridMats.push(mats[t][2]); if (t==='stone') lookReg(mats[t][2], 'floor', 1, 1); }
       // 後でまとめて1つにする（軽くするため）。上の面（模様）と横・下（無地）を別々にまとめる
-      var tg = new THREE.PlaneGeometry(1, 1); tg.rotateX(-Math.PI/2); tg.translate(cx(c), 0, cz(r));
-      var bg = new THREE.BoxGeometry(1, th, 1); bg.translate(cx(c), -th/2 - .004, cz(r));
+      var tg = new THREE.PlaneGeometry(1.004, 1.004); tg.rotateX(-Math.PI/2); tg.translate(cx(c), 0, cz(r));   // 少し大きくして隣と重ね、すき間（下の箱が線に見える）を消す
+      var uv = tg.attributes.uv, ps = tg.attributes.position; for (var q=0;q<4;q++) uv.setXY(q, ps.getX(q) + stage.cols/2, -(ps.getZ(q) + stage.rows/2));   // 模様は世界の位置で（マスごとに切れない）
+      var bg = new THREE.BoxGeometry(1, th, 1); bg.translate(cx(c), -th/2 - .03, cz(r));
       (geos[t] = geos[t] || { top:[], side:[] }); geos[t].top.push(tg); geos[t].side.push(bg);
       if (t==='plank') [[0,0],[1,0],[0,1],[1,1]].forEach(function(o){   // 海に面した角に杭
         var px = c+o[0], pz = r+o[1], k = pz*1000+px; if (posts[k]) return;
@@ -429,7 +433,7 @@ function create(opt){
     if (!base){ base = lookTexs[S.id + kind] = new THREE.CanvasTexture(S[kind]); base.wrapS = base.wrapT = THREE.RepeatWrapping; base.anisotropy = 8;
       base.colorSpace = kind==='color' ? THREE.SRGBColorSpace : THREE.NoColorSpace; }
     var k = S.id + kind + rx.toFixed(2) + 'x' + ry.toFixed(2), t = lookTexs[k];
-    if (!t){ t = lookTexs[k] = base.clone(); t.repeat.set(rx*S.scale, ry*S.scale); t.needsUpdate = true; }
+    if (!t){ t = lookTexs[k] = base.clone(); t.repeat.set(rx/S.period, ry/S.period); t.needsUpdate = true; }
     return t;
   }
   function lookApply(m){
@@ -452,6 +456,9 @@ function create(opt){
     sun.visible = !dark; sun.color.set(S ? S.sun[0] : N.sun[0]); sun.intensity = S ? S.sun[1] : N.sun[1]; sun.castShadow = shadows;
     if (S){ var el = S.el*Math.PI/180, az = S.az*Math.PI/180; sun.position.set(35*Math.cos(el)*Math.cos(az), 35*Math.sin(el), 35*Math.cos(el)*Math.sin(az)); }
     else sun.position.set(-14, 30, 12);
+    var sp = sun.position.clone().normalize();
+    MistFog.set(S ? { mist:S.mist || 0, height:S.mistH || MistFog.DEFAULTS.height, glow:S.glow != null ? S.glow : MistFog.DEFAULTS.glow, wind:S.wind != null ? S.wind : 1, sunDir:[sp.x, sp.y, sp.z], sunColor:S.sun[0] }
+      : { mist:0, glow:0 });
     if (moonLight) moonLight.visible = dark;
     if (waterMat) waterMat.color.set(S ? S.water : dark ? OUTDOOR.water : N.water);
     Object.keys(units).forEach(function(id){ unitLights(units[id]); });
@@ -711,6 +718,7 @@ function create(opt){
     cam.ly = ease(cam.ly, cam.gly, C.ease, dt);
     camera.lookAt(cam.tx, .4 + cam.ly, cam.tz);
     cam.pi = ease(cam.pi, cam.gpi, C.ease, dt); if (cam.pi > .01) camera.rotateX(cam.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
+    MistFog.attach(scene); MistFog.tick(now);
     R.render(scene, camera);
   }
   // ===== 手前の物を薄くする：カメラからキャラと動けるマスへ線を引き、間にある物を薄くする =====

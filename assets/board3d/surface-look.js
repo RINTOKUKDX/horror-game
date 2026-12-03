@@ -1,27 +1,28 @@
-/* 床と壁の質感の部品（SurfaceLook） v1.0.0
+/* 床と壁の質感の部品（SurfaceLook） v1.1.0
    石畳・木の床・苔むした石などの細かい模様を、画像ファイルを使わずその場で描く（色の絵＋凹凸の絵）。
    描くだけの部品。盤に貼るのは 3D盤 の setSurface（ページ側か「見た目の設定」が頼む）。
    使い方：
      SurfaceLook.KINDS.floor / .wall   → [{ id, name }]（選べる種類。id:'none' は元のまま）
-     var s = SurfaceLook.make('cobble');   → { id, color:canvas, normal:canvas, bump, scale }（'none' なら null）
+     var s = SurfaceLook.make('cobble');   → { id, color:canvas, normal:canvas, bump, period }（'none' なら null）
+   盤は世界の位置で模様を貼る（マスごとに切れない）。period＝絵1枚が何マス分か
      board.setSurface({ floor:SurfaceLook.make('cobble'), wall:SurfaceLook.make('brick') });
    数値（色・大きさ）は DEFAULTS に集約。一度描いた物は覚えておいて使い回す。
 */
 (function(){
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
-    size: 512,   // 絵の大きさ（px）。大きいほど細かい・重い
-    // bump＝凹凸の強さ、scale＝1マスに何回くり返すか
-    cobble:  { name:'石畳',         bump:1.6, scale:1,  base:'#6e6a62', mortar:'#2a2622', cells:5 },
-    wood:    { name:'木の床',       bump:1.0, scale:1,  base:'#6a4a30', planks:5 },
-    moss:    { name:'苔むした石',   bump:1.5, scale:.5, base:'#6a6c62', moss:'#4a5a2a', cells:3 },
-    tile:    { name:'古いタイル',   bump:1.0, scale:1,  a:'#8a8070', b:'#4a4038', n:4 },
-    dirt:    { name:'土と砂利',     bump:1.2, scale:.5, base:'#5a4a38' },
-    brick:   { name:'レンガ',       bump:1.4, scale:1,  base:'#7a3e2c', mortar:'#8a8478', rows:8 },
-    stone:   { name:'荒い石積み',   bump:1.6, scale:1,  base:'#7a766c', mortar:'#3a3630', rows:4 },
-    mossy:   { name:'苔むした石壁', bump:1.6, scale:1,  base:'#6a6a60', moss:'#3e5226', rows:4 },
-    concrete:{ name:'コンクリート', bump:.8,  scale:.5, base:'#86847e' }
+    size: 1024,   // 絵の大きさ（px）。大きいほど細かい・重い
+    // bump＝凹凸の強さ、period＝絵1枚が何マス分か（大きいほどくり返しが目立たない）
+    cobble:  { name:'石畳',         bump:1.6, period:3,   base:'#6e6a62', mortar:'#2a2622', cells:15 },
+    wood:    { name:'木の床',       bump:1.0, period:2.5, base:'#6a4a30', planks:5 },
+    moss:    { name:'苔むした石',   bump:1.5, period:4,   base:'#6a6c62', moss:'#4a5a2a', cells:8 },
+    tile:    { name:'古いタイル',   bump:1.0, period:3,   a:'#8a8070', b:'#4a4038', n:8 },
+    dirt:    { name:'土と砂利',     bump:1.2, period:4,   base:'#5a4a38' },
+    brick:   { name:'レンガ',       bump:1.4, period:2,   base:'#7a3e2c', mortar:'#8a8478', rows:8 },
+    stone:   { name:'荒い石積み',   bump:1.6, period:2.5, base:'#7a766c', mortar:'#3a3630', rows:5 },
+    mossy:   { name:'苔むした石壁', bump:1.6, period:2.5, base:'#6a6a60', moss:'#3e5226', rows:5 },
+    concrete:{ name:'コンクリート', bump:.8,  period:4,   base:'#86847e' }
   };
   var KINDS = {
     floor: [ { id:'none', name:'元のまま' }, 'cobble', 'wood', 'moss', 'tile', 'dirt' ],
@@ -37,18 +38,19 @@
     var R = rnd(seed), T = new Float32Array(256*256); for (var i=0;i<T.length;i++) T[i] = R();
     function v(x, y, p){ x = ((x % p) + p) % p; y = ((y % p) + p) % p; return T[(y&255)*256 + (x&255)]; }
     function n(x, y, p){ var xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
-      fx = fx*fx*(3-2*fx); fy = fy*fy*(3-2*fy);
+      fx = fx*fx*fx*(fx*(fx*6-15)+10); fy = fy*fy*fy*(fy*(fy*6-15)+10);
       var a = v(xi, yi, p), b = v(xi+1, yi, p), c = v(xi, yi+1, p), d = v(xi+1, yi+1, p);
       return a + (b-a)*fx + (c-a)*fy + (a-b-c+d)*fx*fy; }
-    return function(u, w, oct){ var s = 0, amp = .5, p = 4, tot = 0; oct = oct || 4;   // u, w＝0〜1
-      for (var o=0;o<oct;o++){ s += n(u*p, w*p, p)*amp; tot += amp; amp *= .5; p *= 2; } return s/tot; };
+    // u, w＝0〜1。f＝細かさ（整数。くり返しを保つ）。一番大きな塊は絵1枚に2つ＝マスの形が出ないように
+    return function(u, w, oct, f){ var s = 0, amp = .5, p = 2*(f || 1), tot = 0; oct = (oct || 4) + 1;
+      for (var o=0;o<oct;o++){ s += n(u*p + o*31.7, w*p + o*17.3, p)*amp; tot += amp; amp *= .5; p *= 2; } return s/tot; };
   }
   // くり返す石の形（ボロノイ）：一番近い点と二番目の差＝石の縁からの距離
   function makeCells(n, seed, jit){
     var R = rnd(seed), P = []; for (var y=0;y<n;y++) for (var x=0;x<n;x++) P.push([(x + .5 + (R()-.5)*jit)/n, (y + .5 + (R()-.5)*jit)/n, R()]);
     return function(u, w){
       var cx = Math.floor(u*n), cy = Math.floor(w*n), d1 = 9, d2 = 9, id = 0;
-      for (var j=-2;j<=2;j++) for (var i=-2;i<=2;i++){
+      for (var j=-1;j<=1;j++) for (var i=-1;i<=1;i++){
         var gx = cx+i, gy = cy+j, wx = ((gx % n)+n) % n, wy = ((gy % n)+n) % n, p = P[wy*n+wx];
         var px = p[0] + (gx - wx)/n, py = p[1] + (gy - wy)/n, dx = u - px, dy = w - py, d = Math.sqrt(dx*dx + dy*dy);
         if (d < d1){ d2 = d1; d1 = d; id = p[2]; } else if (d < d2) d2 = d;
@@ -85,14 +87,19 @@
   // ===== 種類ごとの描き方 =====
   var DRAW = {
     cobble: function(D){
-      var cell = makeCells(D.cells, 31, .8), nz = makeNoise(7), base = hex(D.base), mo = hex(D.mortar);
+      var cell = makeCells(D.cells, 31, 1), nz = makeNoise(7), nz2 = makeNoise(71), base = hex(D.base), mo = hex(D.mortar);
       return function(u, w){
-        var c = cell(u, w), f = nz(u, w, 5), e = smooth(.04, .28, c.edge + (f-.5)*.08);
-        var h = e*(.75 + c.id*.15) + f*.15 - smooth(.5, 1, f)*.05;
-        var st = mul(base, .72 + c.id*.45 + (f-.5)*.35);
-        st = mix(st, [st[0]*.9, st[1]*.95, st[2]*.85], c.id > .7 ? .6 : 0);
-        var col = mix(mul(mo, .8 + f*.4), st, e);
-        col = mul(col, .85 + e*.2*(1-c.edge*.6));   // 縁は少し暗く（丸み）
+        var c = cell(u + (nz2(w, u, 3)-.5)*.025, w + (nz2(u, w, 3)-.5)*.025), f = nz(u, w, 6), big = nz2(u, w, 2);
+        var e = smooth(.02, .2 + c.id*.12, c.edge + (f-.5)*.05);
+        var dome = Math.sqrt(e);                                  // 丸く盛り上がった石
+        var sunk = c.id < .1 ? .3 : 0;                            // ところどころ沈んだ石
+        var h = dome*(.8 - sunk) + f*.1;
+        var st = mul(base, (.72 + c.id*.38)*(.85 + (f-.5)*.35)*(.85 + big*.3));
+        if (c.id > .8) st = mix(st, [st[0]*1.08, st[1]*.96, st[2]*.84], .8);   // 茶色っぽい石
+        else if (c.id < .22) st = mix(st, [st[0]*.88, st[1]*.93, st[2]*1.02], .7);   // 青っぽい石
+        st = mul(st, .88 + dome*.2);
+        var col = mix(mul(mo, .7 + f*.6), st, e);
+        col = mul(col, 1 - smooth(.55, .85, nz(u, w, 3))*.22);   // 汚れのむら
         return [col[0], col[1], col[2], h];
       };
     },
@@ -120,9 +127,9 @@
       return function(u, w){
         var c = cell(u, w), f = nz(u, w, 5), e = smooth(.03, .16, c.edge + (f-.5)*.05);
         var st = mul(base, .75 + c.id*.35 + (f-.5)*.3);
-        var crack = smooth(.48, .5, nz2(u*1.3, w*1.3, 4)) * (1 - smooth(.5, .52, nz2(u*1.3, w*1.3, 4)));
+        var crack = smooth(.48, .5, nz2(u, w, 4)) * (1 - smooth(.5, .52, nz2(u, w, 4)));
         var m = clamp(smooth(.45, .7, nz2(u, w, 4) + (1-e)*.35) + (1-e)*.6);
-        var mc = mul(ms, .7 + nz(u*3, w*3, 3)*.6);
+        var mc = mul(ms, .7 + nz(u, w, 3, 3)*.6);
         var col = mix(mul(st, 1 - crack*.5), mc, m*.9);
         var h = e*.7 - crack*.2 + m*.15 + f*.1;
         return [col[0], col[1], col[2], h];
@@ -135,20 +142,20 @@
         var x = Math.floor(u*n), y = Math.floor(w*n), fx = u*n - x, fy = w*n - y, t = tt[y*n + x];
         var gap = Math.min(fx, 1-fx, fy, 1-fy), e = smooth(.02, .06, gap);
         var base = ((x + y) % 2) ? a : b, f = nz(u, w, 5);
-        var crack = t[1] > .6 ? smooth(.012, 0, Math.abs(fy - .3 - fx*.4 - (nz(u*2, w*2, 3)-.5)*.3)) : 0;
-        var grime = smooth(.55, .8, nz(u*.7, w*.7, 4));
+        var crack = t[1] > .6 ? smooth(.012, 0, Math.abs(fy - .3 - fx*.4 - (nz(u, w, 3, 2)-.5)*.3)) : 0;
+        var grime = smooth(.55, .8, nz(u, w, 4));
         var col = mul(base, t[0]*(.9 + f*.2)*(1 - grime*.35)*(1 - crack*.6));
         col = mix([48, 44, 40], col, e);
         return [col[0], col[1], col[2], e*.8 - crack*.3 + f*.05];
       };
     },
     dirt: function(D){
-      var nz = makeNoise(63), cell = makeCells(14, 77, 1), base = hex(D.base);
+      var nz = makeNoise(63), cell = makeCells(40, 77, 1), base = hex(D.base);
       return function(u, w){
         var f = nz(u, w, 6), c = cell(u, w), peb = c.id > .55 ? smooth(.05, .2, c.edge) : 0;
         var col = mul(base, .7 + f*.55);
         col = mix(col, mul([120, 114, 104], .7 + c.id*.5), peb*.85);
-        var wet = smooth(.6, .75, nz(u*.5, w*.5, 3)); col = mul(col, 1 - wet*.25);
+        var wet = smooth(.6, .75, nz(u, w, 3)); col = mul(col, 1 - wet*.25);
         return [col[0], col[1], col[2], f*.4 + peb*.5];
       };
     },
@@ -161,7 +168,7 @@
         var gap = Math.min(fx*2.2, (1-fx)*2.2, fy, 1-fy) + (f-.5)*.04, e = smooth(.05, .12, gap);
         var col = mul(base, t[0]*(.85 + f*.3));
         if (t[1] > .8) col = mix(col, [70, 40, 30], .4);
-        var chip = smooth(.72, .78, nz(u*2, w*2, 4)) * (1-e*.3);
+        var chip = smooth(.72, .78, nz(u, w, 4, 2)) * (1-e*.3);
         col = mix(mul(mo, .8 + f*.3), col, e);
         col = mul(col, 1 - chip*.2);
         return [col[0], col[1], col[2], e*(.8 - chip*.3) + f*.08];
@@ -172,8 +179,8 @@
     concrete: function(D){
       var nz = makeNoise(91), nz2 = makeNoise(19), base = hex(D.base);
       return function(u, w){
-        var f = nz(u, w, 6), s = nz2(u*.6, w*.6, 4), pit = smooth(.78, .82, nz(u*4, w*4, 2));
-        var streak = smooth(.4, .9, nz2(u*3, w*.25, 3))*.25;
+        var f = nz(u, w, 6), s = nz2(u, w, 4), pit = smooth(.78, .82, nz(u, w, 2, 4));
+        var streak = smooth(.4, .9, nz2(u, w, 3, 3))*.25;
         var col = mul(base, (.85 + f*.25)*(1 - smooth(.55, .8, s)*.3)*(1 - streak)*(1 - pit*.4));
         var joint = Math.min(w, 1-w) < .006 || Math.min(u, 1-u) < .006;
         var hole = [ [.25, .25], [.75, .25], [.25, .75], [.75, .75] ].some(function(p){ return Math.hypot(u-p[0], w-p[1]) < .012; });
@@ -195,7 +202,7 @@
       var col = mul(base, t[0]*(.8 + f*.35)*(.9 + bulge*.15));
       col = mix(mul(mo, .8 + f*.3), col, e);
       var h = e*(.55 + bulge*.3) + f*.12;
-      if (ms){ var m = clamp(smooth(.5, .72, nz2(u, w, 4) + (1-e)*.3) + (1-e)*.5*nz2(u*3, w*3, 3)); col = mix(col, mul(ms, .7 + nz(u*4, w*4, 3)*.6), m*.85); h += m*.1; }
+      if (ms){ var m = clamp(smooth(.5, .72, nz2(u, w, 4) + (1-e)*.3) + (1-e)*.5*nz2(u, w, 3, 3)); col = mix(col, mul(ms, .7 + nz(u, w, 3, 4)*.6), m*.85); h += m*.1; }
       return [col[0], col[1], col[2], h];
     };
   }
@@ -205,7 +212,7 @@
     if (!id || id === 'none' || !DRAW[id]) return null;
     if (cache[id]) return cache[id];
     var D = DEFAULTS[id], p = paint(DRAW[id](D));
-    return (cache[id] = { id:id, color:p.color, normal:p.normal, bump:D.bump, scale:D.scale });
+    return (cache[id] = { id:id, color:p.color, normal:p.normal, bump:D.bump, period:D.period });
   }
   window.SurfaceLook = { VERSION:VERSION, DEFAULTS:DEFAULTS, KINDS:KINDS, make:make };
 })();
