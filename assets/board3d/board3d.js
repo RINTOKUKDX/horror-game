@@ -47,7 +47,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.23.0';
+var VERSION = '0.23.1';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -75,14 +75,14 @@ var DEFAULTS = {
   lite: { maxRatio: 1, shadow: 512, sunShadow: 1024 },
   jump: { wind:.38, rise:.42, fall:.36, high:.75, mid:.55, land:.55, stop:.45, slowAt:.05, slow:.18, resume:.08 },   // 飛び降り：溜め・上がる・落ちる（秒）、頂点の高さ（マス）、頂点までに進む割合、着地の形のまま待つ（秒）
                          // stop＝頂点から少し落ちた所（落ちる道のりの割合）で止まってダイス、slowAt＝止まる何秒手前（動きの時間）からスローにするか、slow＝スローの速さ（1＝ふつう）、resume＝動き出して元の速さに戻るまで（秒）
-  see: { alpha:.1, speed:5, every:.15, step:2, hold:7 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止）
+  see: { alpha:.1, speed:5, every:.15, step:2, hold:7, low:.6 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止、low＝見たい点よりこれ以上高い物だけ透かす＝低い木箱などは透かさない）
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
   blob: { size:1.15, opacity:.75 },  // 足元の影（地面に立っているように見せる）   ※上の rim はキャラの輪郭の光（色・強さ・細さ）
   tapUnit: { w:.42, h:1.6, pad:14 },  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
   lv: .5,              // 1段の高さ（マス）
   climb: { base:.5, per:.4, edge:.4, rise:[.3, .82] },   // よじ登る・よじ降りる：かかる秒＝base＋per×段の数。edge＝縁まで寄る横の割合、rise＝体が上下する時間の範囲（全体を1として）
-  mark: { glowColor:0x3a3020, glow:1, dark:.38, fade:5 }   // markCells：光らせるマスの色（足す光）・その濃さ・それ以外の暗さ・フェードの速さ  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
+  mark: { glowColor:0x3a3020, glow:1, topGlow:.35, dark:.38, fade:5 }   // markCells：光らせるマスの色（足す光）・その濃さ・それ以外の暗さ・フェードの速さ（topGlow＝登れる置き物の上の光の強さ。明るい木箱が白く飛ばないように）  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
 };
 
 // 屋外の決まり（海・月明かり）
@@ -473,9 +473,9 @@ function create(opt){
     var M = DEFAULTS.mark; markList = list || null;
     if (!list){ markGoal = 0; return; }
     var set = {}; list.forEach(function(q){ set[q[1]*100+q[0]] = 1; });
-    var gv = [], dv = [];
+    var gv = [], dv = [], tv = [];
     for (var r=0;r<stage.rows;r++) for (var c=0;c<stage.cols;c++){
-      var y = stand(c, r) + .02, x0 = cx(c) - .5, z0 = cz(r) - .5, a = set[r*100+c] ? gv : dv;
+      var y = stand(c, r) + .02, x0 = cx(c) - .5, z0 = cz(r) - .5, a = set[r*100+c] ? (tops[r*100+c] ? tv : gv) : dv;   // 置き物の上は明るい色なので光を弱く
       a.push(x0, y, z0, x0, y, z0+1, x0+1, y, z0, x0+1, y, z0, x0, y, z0+1, x0+1, y, z0+1);
     }
     function geo(v){ var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g; }
@@ -484,8 +484,10 @@ function create(opt){
       var gc = new THREE.Color(M.glowColor);
       mark.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color:0x000000, transparent:true, opacity:0, depthWrite:false, fog:false, side:THREE.DoubleSide })));
       mark.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color:gc, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, side:THREE.DoubleSide })));
+      mark.add(new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color:gc, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false, side:THREE.DoubleSide })));
       mark.children.forEach(function(m){ m.renderOrder = 2; }); scene.add(mark);
     }
+    mark.children[2].geometry.dispose(); mark.children[2].geometry = geo(tv);
     mark.children[0].geometry.dispose(); mark.children[0].geometry = geo(dv);
     mark.children[1].geometry.dispose(); mark.children[1].geometry = geo(gv);
     markGoal = 1;
@@ -642,7 +644,7 @@ function create(opt){
     seeTick(dt);
     stepMarks(dt);
     if (mark && markK !== markGoal){ markK += (markGoal - markK) * (1 - Math.exp(-DEFAULTS.mark.fade*dt)); if (Math.abs(markK - markGoal) < .01) markK = markGoal;
-      mark.visible = markK > 0; mark.children[0].material.opacity = markK*DEFAULTS.mark.dark; mark.children[1].material.opacity = markK*DEFAULTS.mark.glow; }
+      mark.visible = markK > 0; mark.children[0].material.opacity = markK*DEFAULTS.mark.dark; mark.children[1].material.opacity = markK*DEFAULTS.mark.glow; mark.children[2].material.opacity = markK*DEFAULTS.mark.glow*DEFAULTS.mark.topGlow; }
     if (gridK !== gridGoal){ gridK += (gridGoal - gridK) * (1 - Math.exp(-DEFAULTS.grid.fade*dt)); if (Math.abs(gridK - gridGoal) < .01) gridK = gridGoal;
       if (gridLine){ gridLine.visible = gridK > 0; gridLine.material.opacity = DEFAULTS.grid.opacity * gridK; }
       gridMats.forEach(function(m){ var G = DEFAULTS.grid; m.emissiveIntensity = G.base + G.glow * .25 * gridK; }); }
@@ -673,7 +675,7 @@ function create(opt){
       pts.forEach(function(p){
         sv.set(p[0], p[1], p[2]); var d = camera.position.distanceTo(sv);
         sRay.origin.copy(camera.position); sRay.direction.copy(sv).sub(camera.position).normalize();
-        fades.forEach(function(f){ if (f.hit || f.box.containsPoint(sv)) return;
+        fades.forEach(function(f){ if (f.hit || f.box.containsPoint(sv) || f.box.max.y < p[1] + S.low) return;   // 低い物（その点より low しか高くない物）は透かさない
           if (sRay.intersectBox(f.box, sh) && camera.position.distanceTo(sh) < d - .3) f.hit = true; });
       });
       fades.forEach(function(f){   // 隠したらすぐ薄く、隠さなくなってもしばらく待ってから戻す（ちらつき防止）
