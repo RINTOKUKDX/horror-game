@@ -77,7 +77,7 @@
 <script type="module" src="../assets/board3d/board3d.js?v=1.10.1"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.10.1';
+  var PAGE_VER = 'v1.10.2';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -377,6 +377,7 @@
         if (info.falls[i] && await landing(u, info.falls[i])){ path.length = i + 1; return; }   // 倒れたらそこで止まる
       }
       var k = chara(u); if (k) k.play('idle');
+      var f = nearestFoe(u); if (f) B.faceUnit(u.id, dirTo(u, f));   // 止まったら一番近い相手の方を向く
     },
     face: function(u, t){ B.faceUnit(u.id, dirTo(u, t)); CAM.show([u, t]); },   // 攻撃は同じ画面のまま、二人が入るように
     anim: function(u, name, opt){ var k = chara(u); if (k) k.play(name, opt);
