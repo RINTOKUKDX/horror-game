@@ -12,7 +12,7 @@
 //   k.setMode('battle')  待機を戦闘の構えに（'normal' で普段の可愛い揺れ）。DEFAULTS.newIdle=false で前の待機に戻る
 //   k.play('walk')       ループする動き。一回だけの動きは k.play('slash') → 終わると待機へ戻る
 //   k.crouch(true)       その場にしゃがむ（false で立つ）。フェードでなめらかに
-//   k.pose('wind'|'air'|'land'|null)  跳ぶ時の形（溜め・空中のバンザイ・忍者の着地）。なめらかに切り替わる
+//   k.pose('wind'|'air'|'land'|'reach'|'pull'|null)  跳ぶ・よじ登る時の形（溜め・空中のバンザイ・忍者の着地・縁へ手を伸ばす・体を引き上げる）。なめらかに切り替わる
 //   k.dispose()          消す
 //
 // 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
@@ -24,7 +24,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.6.0';
+var VERSION = '1.7.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -46,6 +46,8 @@ var DEFAULTS = {
   poses: {
     wind: { thigh:45, knee:65, lean:24, head:-10, armF:-40, armO:8, fore:20, drop:.13 },                   // 溜め：少ししゃがんで腕を後ろへ引く
     air:  { thigh:22, knee:40, lean:-6, head:-8, armF:118, armO:14, fore:6, drop:0 },                      // 空中：両手を上にバンザイ
+    reach:{ thighL:10, kneeL:15, thighR:35, kneeR:40, lean:8, head:-25, armF:95, armO:10, fore:15, drop:0 },              // よじ登る1：両手を上の縁へ伸ばす
+    pull: { thighL:95, kneeL:120, thighR:20, kneeR:35, lean:35, head:-15, armF:-30, armO:20, fore:55, drop:.08 },       // よじ登る2：片ひざを縁に掛け、腕で体を押し上げる
     land: { thighL:70, kneeL:85, thighR:100, kneeR:140, lean:30, head:-32, armFL:-105, armOL:35, armFR:-15, armOR:8, foreL:-10, foreR:-40, drop:.34 }   // 着地：忍者のように深くしゃがみ、片手を前の地面へ、片手は後ろへ
   },
   poseSpeed: 12     // 形の切り替わる速さ（大きいほど速い）
