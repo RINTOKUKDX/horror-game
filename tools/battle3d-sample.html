@@ -77,19 +77,19 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.8.0';
+  var PAGE_VER = 'v1.9.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
 
   // 家具の種類（戦闘盤・3D盤 見本と同じ番号）
   var OBS = [null,
-    {n:'木箱', cls:'wood', h:.5, w:1, join:1}, {n:'岩', cls:'rock', h:1.0, w:1, join:1}, {n:'壁', cls:'wall', h:1.7, w:1, join:1},
-    {n:'柱', cls:'pillar', h:1.8, w:.5}, {n:'樽', cls:'barrel', h:.7, w:.6}, {n:'祭壇', cls:'altar', h:.6, w:.8},
-    {n:'長机', cls:'wood', h:.65, w:1, fw:2, fh:1}, {n:'大岩', cls:'rock', h:1.3, w:1, fw:2, fh:2}, {n:'大祭壇', cls:'altar', h:.8, w:1, fw:2, fh:2},
-    {n:'長い壁', cls:'wall', h:1.7, w:1, fw:4, fh:1}, {n:'石の壇', cls:'rock', h:.9, w:1, fw:3, fh:2}, {n:'魔法陣', cls:'circle', h:0, w:1, fw:2, fh:2},
+    {n:'木箱', cls:'wood', h:.5, w:1, join:1, climb:1}, {n:'岩', cls:'rock', h:1.0, w:1, join:1, climb:1}, {n:'壁', cls:'wall', h:1.7, w:1, join:1},
+    {n:'柱', cls:'pillar', h:1.8, w:.5}, {n:'樽', cls:'barrel', h:.7, w:.6, climb:1}, {n:'祭壇', cls:'altar', h:.6, w:.8, climb:1},
+    {n:'長机', cls:'wood', h:.65, w:1, fw:2, fh:1, climb:1}, {n:'大岩', cls:'rock', h:1.3, w:1, fw:2, fh:2, climb:1}, {n:'大祭壇', cls:'altar', h:.8, w:1, fw:2, fh:2, climb:1},
+    {n:'長い壁', cls:'wall', h:1.7, w:1, fw:4, fh:1}, {n:'石の壇', cls:'rock', h:.9, w:1, fw:3, fh:2, climb:1}, {n:'魔法陣', cls:'circle', h:0, w:1, fw:2, fh:2},
     {n:'大魔法陣', cls:'circle', h:0, w:1, fw:4, fh:4}, {n:'本棚', cls:'shelf', h:1.9, w:1, join:1}, {n:'完全な壁', cls:'solid', h:2.6, w:1, join:1},
-    {n:'係船柱', cls:'iron', h:.45, w:.35}, {n:'コンテナ', cls:'container', h:2.4, w:1, fw:5, fh:2}
+    {n:'係船柱', cls:'iron', h:.45, w:.35, climb:1}, {n:'コンテナ', cls:'container', h:2.4, w:1, fw:5, fh:2}
   ];
   function sampleRoom(){
     var cells = {}; function put(c, r, t){ cells[r*100+c] = t; }
@@ -183,7 +183,10 @@
   var bgmKey = ''; try{ bgmKey = localStorage.getItem('battle3dBgmKey') || ''; }catch(_){}
   function playBgm(){ BgmShelf.url(bgmKey).then(function(u){ SND.bgm(u ? { url:u } : 'battle'); }); }
   function bgmLabel(){ BgmShelf.name(bgmKey).then(function(n){ if (!n){ bgmKey = ''; n = '仮の曲'; } if (SP) SP.setLabel('bgm', 'BGM：' + n); }); }
-  function swingSE(name){ var w = SWING[name]; if (!w) return false; lastSwing = name; SND.se(w[0], w[1]); return true; }
+  function swingSE(name){ var w = SWING[name]; if (!w) return false; lastSwing = name; shotWait = false; SND.se(w[0], w[1]); return true; }
+  // 味方の銃：構えた時は鳴らさず、ダイスがすべて終わってから撃つ音（当たれば当たるたび、外れたら判定のあと1回）
+  var shotWait = false;
+  function shotSE(){ SND.se(SWING.fire[0], SWING.fire[1]); }
   SND.preload(['戦闘突入音', 'フローリングの上を歩く1', 'パンチの素振り1', 'キックの素振り1', '拳銃を撃つ', '打撃3', '重いキック1', 'ショット命中', 'バタンと倒れる']);
   var B = null, BT = null, CAM = null, DICE = null, mapId = 'dock', UNITS = [], S = null, started = false;
   function say(t){ FloatText.caption(stage, t); }
@@ -195,7 +198,7 @@
   // 降り方：飛び降りる（高い所は確率でダメージ）／よじ降りる（行動Pを使う）。味方はボタンで切り替え、敵はよじ降りる
   var downMode = 'jump'; try{ downMode = localStorage.getItem('battle3dDown') || 'jump'; }catch(_){}
   function modeOf(u){ return u.side==='ally' ? downMode : 'climb'; }
-  function lv(c, r){ return B.level(c, r); }
+  function lv(c, r){ return B.height(c, r); }   // 地面＋登れる置き物（木箱・樽など）の段
   // 1歩ぶん：斜めは段の差が無い時だけ、角はすり抜けない
   function stepOk(x0, y0, x1, y1, u){
     if (!inside(x1, y1) || blocked(x1, y1)) return false;
@@ -251,7 +254,7 @@
   //   狙う人がしゃがんでいる（隠れる）時は1段でもさえぎる（部品 GuardRules）
   function objLv(c, r){
     var n = 0;
-    Object.keys(S.cells).forEach(function(k){ var t = S.cells[k], o = OBS[t]; if (!o || !(o.h>0)) return;
+    Object.keys(S.cells).forEach(function(k){ var t = S.cells[k], o = OBS[t]; if (!o || !(o.h>0) || o.climb) return;   // 登れる物は段（lv）に入っている
       var oc = k%100, or = Math.floor(k/100); if (c>=oc && c<oc+(o.fw||1) && r>=or && r<or+(o.fh||1)) n = Math.max(n, Math.max(1, Math.round(o.h / Board3D.DEFAULTS.lv))); });
     return n;
   }
@@ -376,17 +379,19 @@
       var k = chara(u); if (k) k.play('idle');
     },
     face: function(u, t){ B.faceUnit(u.id, dirTo(u, t)); CAM.show([u, t]); },   // 攻撃は同じ画面のまま、二人が入るように
-    anim: function(u, name, opt){ var k = chara(u); if (k) k.play(name, opt); swingSE(name); if (name==='defeat') SND.se('バタンと倒れる', { delay:.6 }); },
+    anim: function(u, name, opt){ var k = chara(u); if (k) k.play(name, opt);
+      if (name==='fire' && u.side==='ally'){ lastSwing = 'fire'; shotWait = true; } else swingSE(name); if (name==='defeat') SND.se('バタンと倒れる', { delay:.6 }); },
     roll: async function(opt){
       if (!DICE && window.HorrorDice) DICE = HorrorDice.create({ root:$('diceBox'), tapToClose:true });
       if (!DICE) return null;
       $('diceBox').style.display = 'block';
       var r = await DICE.roll(opt);
       $('diceBox').style.display = 'none';
+      if (shotWait && opt.checks && (!r || !r.successes)){ shotWait = false; shotSE(); }   // 外れ：判定が終わったら撃つ音だけ
       return r;
     },
     damage: function(u, n, o){
-      SND.se(HIT[lastSwing] || '打撃3', { vol:o.crit ? 1 : .85 });
+      if (shotWait) shotSE(); else SND.se(HIT[lastSwing] || '打撃3', { vol:o.crit ? 1 : .85 });
       var p = B.screenPos(u.id, 1.75); if (!p) return;
       FloatText.pop(stage, p.x + (o.i%2 ? 14 : -14), p.y - (o.i||0)*6, n, { crit:o.crit, note:o.crit ? '大成功' : '' });
     },

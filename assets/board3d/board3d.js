@@ -29,7 +29,9 @@
 //   b.cellScreen(c, r, 高さ)  マス（小数も可）の画面上の位置 {x, y}（canvas の中の px。カメラの後ろなら null）
 //   b.markCells([[c,r],...])  そのマスをほんのり光らせ、それ以外を少し暗くする（フェード）。null で消す（移動できるマスを見せる時）
 //   setStage に levels:{ key:段 } を付けると、段の地形になる（1段の高さは DEFAULTS.lv マス）。キャラは段の上に立ち、登り降りする
-//   b.level(c, r) → そのマスの段
+//   b.level(c, r) → そのマスの段（地面だけ）
+//   置き物に climb:1 を付けると、通れない物ではなく登れる物になる（高さ÷lv を四捨五入した段、最低1）。キャラはその上に立つ
+//   b.height(c, r) → そのマスに立った時の段（地面＋登れる置き物）
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
@@ -42,7 +44,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.17.0';
+var VERSION = '0.18.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -247,6 +249,9 @@ function create(opt){
   // ===== 段の地形 =====
   function level(c, r){ return stage.levels[r*100+c] || 0; }
   function ground(c, r){ return level(c, r) * DEFAULTS.lv; }
+  var tops = {};   // 登れる置き物の段
+  function height(c, r){ return level(c, r) + (tops[r*100+c] || 0); }
+  function stand(c, r){ return height(c, r) * DEFAULTS.lv; }
   function terrain(){
     var L = stage.levels, keys = Object.keys(L); if (!keys.length) return;
     var top = mat('#888', pattern('stone', '#8a8478')), side = mat('#888', pattern('stone', '#6a6458'));
@@ -260,7 +265,7 @@ function create(opt){
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[], levels:s.levels||{} };
     markGoal = 0;
-    clearWorld(); blocked = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
+    clearWorld(); blocked = {}; tops = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
     var env = curEnv = s.env || {};
     moonLight = null; if (env.moon){ moonLight = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); moonLight.position.set(-8, 14, -12); world.add(moonLight); }
     var sz = Math.max(stage.cols, stage.rows)/2 + 6, sc = sun.shadow.camera; sc.left = sc.bottom = -sz; sc.right = sc.top = sz; sc.near = 1; sc.far = 90; sc.updateProjectionMatrix();
@@ -270,7 +275,8 @@ function create(opt){
     Object.keys(stage.cells).forEach(function(k){
       var t = stage.cells[k], c = k%100, r = Math.floor(k/100), o = stage.obs[t]; if (!o) return;
       addBlock(c, r, t);
-      for (var y=r;y<r+(o.fh||1);y++) for (var x=c;x<c+(o.fw||1);x++) if (o.h>0) blocked[y*100+x] = o.h;
+      for (var y=r;y<r+(o.fh||1);y++) for (var x=c;x<c+(o.fw||1);x++) if (o.h>0){
+        if (o.climb) tops[y*100+x] = Math.max(1, Math.round(o.h / DEFAULTS.lv)); else blocked[y*100+x] = o.h; }
     });
     terrain();
     if (s.floor) walkGrid();
@@ -371,7 +377,7 @@ function create(opt){
     var fl = new THREE.PointLight(DEFAULTS.face.color, DEFAULTS.face.power, DEFAULTS.face.dist, 2); scene.add(fl);
     var U = { id:u.id, k3:k3, fl:fl, foot:foot, blob:blob, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
       mv:null, light:null, lkind:'none', target:new THREE.Object3D(), t:Math.random()*10 };
-    U.y = ground(u.c, u.r); g.position.set(U.x, U.y, U.z); scene.add(g); scene.add(U.target);
+    U.y = stand(u.c, u.r); g.position.set(U.x, U.y, U.z); scene.add(g); scene.add(U.target);
     units[u.id] = U; setLight(u.id, u.light || (u.side==='ally' ? 'torch' : 'none'));
     return U;
   }
@@ -412,7 +418,7 @@ function create(opt){
     var n = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
     if (U.k3) U.k3.play(anim || 'walk');
     return new Promise(function(ok){
-      U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), y0:U.y, y1:ground(c, r), t:0, d:(sec!=null ? sec : DEFAULTS.walk*n), ok:ok };
+      U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), y0:U.y, y1:stand(c, r), t:0, d:(sec!=null ? sec : DEFAULTS.walk*n), ok:ok };
       U.c = c; U.r = r;
     });
   }
@@ -427,7 +433,7 @@ function create(opt){
     return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
   }
   function cellScreen(c, r, h){
-    sp.set(cx(c), (h || 0) + ground(Math.round(c), Math.round(r)), cz(r)).project(camera);
+    sp.set(cx(c), (h || 0) + stand(Math.round(c), Math.round(r)), cz(r)).project(camera);
     if (sp.z > 1) return null;
     return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
   }
@@ -439,7 +445,7 @@ function create(opt){
     var set = {}; list.forEach(function(q){ set[q[1]*100+q[0]] = 1; });
     var gv = [], dv = [];
     for (var r=0;r<stage.rows;r++) for (var c=0;c<stage.cols;c++){
-      var y = ground(c, r) + .02, x0 = cx(c) - .5, z0 = cz(r) - .5, a = set[r*100+c] ? gv : dv;
+      var y = stand(c, r) + .02, x0 = cx(c) - .5, z0 = cz(r) - .5, a = set[r*100+c] ? gv : dv;
       a.push(x0, y, z0, x0, y, z0+1, x0+1, y, z0, x0+1, y, z0, x0, y, z0+1, x0+1, y, z0+1);
     }
     function geo(v){ var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g; }
@@ -461,7 +467,7 @@ function create(opt){
     if (!list){ if (Z) Z.goal = 0; return; }
     var v = [];
     list.forEach(function(q){ var c = q[0], r = q[1]; if (c<0 || r<0 || c>=stage.cols || r>=stage.rows) return;
-      var y = ground(c, r) + .03, x0 = cx(c) - .46, z0 = cz(r) - .46, w = .92;
+      var y = stand(c, r) + .03, x0 = cx(c) - .46, z0 = cz(r) - .46, w = .92;
       v.push(x0, y, z0, x0, y, z0+w, x0+w, y, z0, x0+w, y, z0, x0, y, z0+w, x0+w, y, z0+w); });
     var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
     if (!Z){ Z = zones[name] = { k:0, goal:0, mesh:new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color:color || 0x6aa8ff, transparent:true, opacity:0, depthWrite:false, fog:false, side:THREE.DoubleSide })) };
@@ -508,7 +514,7 @@ function create(opt){
       if (n==='ring'){ m.position.set(p.x, p.y + .025, p.z); m.rotation.z += dt*.8; op = .75 + .25*Math.sin(t*3.3); }
       else if (n==='arrow'){ m.position.set(p.x, p.y + (U.k3 ? 2.0 : 1.5) + Math.sin(t*3)*.08, p.z); m.rotation.y += dt*1.2; op = 1; }
       else if (n==='beam'){ m.position.set(p.x, p.y, p.z); op = .8 + .2*Math.sin(t*2); }
-      else { m.position.set(cx(U.c), ground(U.c, U.r) + .028, cz(U.r)); op = .45 + .15*Math.sin(t*3); }
+      else { m.position.set(cx(U.c), stand(U.c, U.r) + .028, cz(U.r)); op = .45 + .15*Math.sin(t*3); }
       (m.isGroup ? m.children : [m]).forEach(function(o){ o.material.opacity = k*op; });
     });
   }
@@ -709,7 +715,7 @@ function create(opt){
 
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    level:level, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    level:level, height:height, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
