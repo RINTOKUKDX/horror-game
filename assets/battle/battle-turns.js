@@ -30,7 +30,7 @@
 //   });
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -243,7 +243,7 @@
 
     return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },
       cancel:function(){ if (T && (T.mode==='move' || T.mode==='target')) backToRing(); },
-      state:function(){ return T ? { round:T.round, cur:T.cur, pts:T.pts, mode:T.mode } : null; },
+      state:function(){ return T ? { round:T.round, cur:T.cur, pts:T.pts, mode:T.mode, shoot:!!(T.pend && T.pend.s.shoot) } : null; },
       alive:alive, ptsOf:ptsOf };
   }
 
