@@ -6,6 +6,9 @@
 <title>3D戦闘 見本</title>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
+  .badge { position:absolute; transform:translate(-50%,-100%); padding:1px 7px; border-radius:9px; font-size:11px; color:#e8f0ff;
+    background:rgba(30,60,120,.75); border:1px solid #8ab4ff; pointer-events:none; opacity:0; transition:opacity .4s; z-index:5; white-space:nowrap; }
+  .badge.on { opacity:1; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden;
     font-family:'Shippori Mincho','Noto Serif JP','Yu Mincho',serif; user-select:none; }
@@ -56,6 +59,7 @@
 <script src="../assets/skilltable/skill-table.js"></script>
 <script src="../assets/dice/dice-engine.js?v=1.8.1"></script>
 <script src="../assets/fx/float-text.js"></script>
+<script src="../assets/battle/guard-rules.js"></script>
 <script src="../assets/battle/battle-turns.js"></script>
 <script src="../assets/board3d/battle-camera.js"></script>
 <script src="../assets/sound/sound-box.js"></script>
@@ -70,7 +74,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.6.0';
+  var PAGE_VER = 'v1.7.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -138,17 +142,20 @@
       units:[ { id:'a1', side:'ally', c:13, r:15, dir:270, name:'探索者A', model:HERO, hp:12, dex:60 },
         { id:'a2', side:'ally', c:15, r:15, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:12, r:8, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55 },
-        { id:'e2', side:'enemy', c:16, r:9, dir:90, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40 } ] },
+        { id:'e2', side:'enemy', c:16, r:9, dir:90, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40 },
+        { id:'e3', side:'enemy', c:14, r:6, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8 } ] },
     room:{ name:'見本の部屋', make:sampleRoom, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:11 },
       units:[ { id:'a1', side:'ally', c:2, r:6, dir:270, name:'探索者A', model:HERO, hp:12, dex:60 },
         { id:'a2', side:'ally', c:3, r:6, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55 },
-        { id:'e2', side:'enemy', c:9, r:4, dir:180, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40 } ] },
+        { id:'e2', side:'enemy', c:9, r:4, dir:180, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40 },
+        { id:'e3', side:'enemy', c:9, r:2, dir:180, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8 } ] },
     terrace:{ name:'高台（0〜5段）', make:terrace, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:12 },
       units:[ { id:'a1', side:'ally', c:3, r:8, dir:270, name:'探索者A', model:HERO, hp:12, dex:60 },
         { id:'a2', side:'ally', c:6, r:8, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:1, r:0, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55 },
-        { id:'e2', side:'enemy', c:10, r:6, dir:90, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40 } ] } };
+        { id:'e2', side:'enemy', c:10, r:6, dir:90, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40 },
+        { id:'e3', side:'enemy', c:6, r:1, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8 } ] } };
   var MAP_ORDER = ['dock', 'room', 'terrace'];
   // 仮の技能（本番は探索者シートの技能を渡す）。anim＝3Dキャラの動き、shoot＝見通しが要る
   var SKILLS = [
@@ -190,6 +197,7 @@
   function stepOk(x0, y0, x1, y1, u){
     if (!inside(x1, y1) || blocked(x1, y1)) return false;
     var o = unitAt(x1, y1); if (o && o!==u) return false;
+    if (GuardRules.blocksMove(UNITS, u, x1, y1)) return false;   // 相手の「庇う」の3×3は通れない
     if (x0!==x1 && y0!==y1){
       if (blocked(x1, y0) || blocked(x0, y1)) return false;
       var h = lv(x0, y0); if (lv(x1, y1)!==h || lv(x1, y0)>h || lv(x0, y1)>h) return false;
@@ -237,6 +245,7 @@
     return out;
   }
   // 見通し：あいだのマスの高さ（段＋置き物の段）が、撃つ人と狙う人の低い方より2段以上高ければさえぎられる（1段なら通る）
+  //   狙う人がしゃがんでいる（隠れる）時は1段でもさえぎる（部品 GuardRules）
   function objLv(c, r){
     var n = 0;
     Object.keys(S.cells).forEach(function(k){ var t = S.cells[k], o = OBS[t]; if (!o || !(o.h>0)) return;
@@ -244,17 +253,39 @@
     return n;
   }
   function canSee(a, b){
-    var low = Math.min(lv(a.c, a.r), lv(b.c, b.r));
+    var low = Math.min(lv(a.c, a.r), lv(b.c, b.r)), need = GuardRules.seeNeed(b);
     var n = Math.max(Math.abs(b.c-a.c), Math.abs(b.r-a.r)) * 4;
     for (var i=1;i<n;i++){ var t = i/n, c = Math.floor(a.c + .5 + (b.c-a.c)*t), r = Math.floor(a.r + .5 + (b.r-a.r)*t);
       if ((c===a.c && r===a.r) || (c===b.c && r===b.r)) continue;
-      if (lv(c, r) + objLv(c, r) - low >= 2) return false; }
+      if (lv(c, r) + objLv(c, r) - low >= need) return false; }
     return true;
   }
   function nearestFoe(u){ var best = null, bd = 1e9; UNITS.forEach(function(e){ if (e.side===u.side || e.hp<=0) return;
     var d = Math.max(Math.abs(e.c-u.c), Math.abs(e.r-u.r)); if (d < bd){ bd = d; best = e; } }); return best; }
   function chara(u){ return B && B.chara(u.id); }
   function dirTo(a, b){ return Math.atan2(b.r-a.r, b.c-a.c)*180/Math.PI; }
+
+  // 障害物の隣か：まわり8マスに、置き物か自分より1段以上高い地面がある
+  function nextToCover(u){
+    var h = lv(u.c, u.r);
+    for (var dy=-1;dy<=1;dy++) for (var dx=-1;dx<=1;dx++){ if (!dx && !dy) continue;
+      var c = u.c+dx, r = u.r+dy; if (!inside(c, r)) continue;
+      if (B.isBlocked(c, r) || objLv(c, r) > 0 || lv(c, r) > h) return true; }
+    return false;
+  }
+  // 構えの印（頭上に小さく。フェードで出入り）
+  var BADGE = { hide:'隠れる', defend:'防御', cover:'庇う' }, badgeEls = {};
+  function badges(){
+    UNITS.forEach(function(u){ var el = badgeEls[u.id];
+      if (!el){ el = badgeEls[u.id] = document.createElement('div'); el.className = 'badge'; stage.appendChild(el); }
+      if (u.stance && u.hp > 0){ el.textContent = BADGE[u.stance]; el.classList.add('on'); } else el.classList.remove('on'); });
+  }
+  (function placeBadges(){
+    if (B) UNITS.forEach(function(u){ var el = badgeEls[u.id]; if (!el || !el.classList.contains('on')) return;
+      var p = B.screenPos(u.id, u.stance==='hide' ? 1.35 : 1.95); if (p){ el.style.left = p.x + 'px'; el.style.top = p.y + 'px'; } });
+    requestAnimationFrame(placeBadges);
+  })();
+  function clearBadges(){ Object.keys(badgeEls).forEach(function(k){ badgeEls[k].remove(); }); badgeEls = {}; }
 
   // ===== HP の表示 =====
   function renderHP(){
@@ -287,7 +318,7 @@
     say: say,
     // カメラは部品 BattleCamera：見えていれば動かさない。動かす時は関わる人をまとめて1つの画面に
     // カメラは部品 BattleCamera：何も選んでいない時は全体、選んでいる時は寄って回る、移動は真上
-    turn: function(u){ if (u.side==='ally') CAM.closeUp(u, 'right'); else CAM.overview(); renderHP(); },
+    turn: function(u){ CAM.overview(); renderHP(); },
     bar: function(m){ var st = BT && BT.state(); $('turnBar').classList.toggle('on', !!m); $('bRing').style.display = m==='ring' ? '' : 'none'; $('bCancel').style.display = m==='cancel' ? '' : 'none';
       $('bDown').style.display = m==='cancel' && st && st.mode==='move' ? '' : 'none'; renderHP(); },
     grid: function(on){
@@ -300,11 +331,19 @@
       if (m==='target') CAM.overview(); },
     openRing: function(u, items, pts, pick, close){
       renderHP(); var p = ringPos();
-      CAM.closeUp(u, 'right');   // 行動の輪は左下なので、キャラは右寄りに
+      CAM.overview();   // 行動の輪を開いている時も、何も選んでいない時と同じ画角
       return ActionRing.open({ parent:stage, x:p.x, y:p.y, items:items, points:pts, opt:{ radius:p.rad }, pick:pick, close:function(){ CAM.overview(); close(); } });
     },
     openSkills: function(u, skills, pts, pick, close){ CAM.closeUp(u, 'left'); SkillTable.open({ parent:stage, skills:skills, points:pts, pick:pick, close:close }); },
     path: findPath, pathCost: pathCost, blocked: blocked, unitAt: unitAt, canSee: canSee,
+    nextToCover: nextToCover,
+    // 構えの見せ方：隠れる＝しゃがむ、庇う＝まわり3×3に青い板、頭上に印
+    stance: function(u, k){
+      var c3 = chara(u); if (c3 && c3.crouch) c3.crouch(k==='hide');
+      if (k==='cover'){ var z = []; for (var dy=-1;dy<=1;dy++) for (var dx=-1;dx<=1;dx++) z.push([u.c+dx, u.r+dy]); B.zone('cover_'+u.id, z, 0x5a9cff); }
+      else B.zone('cover_'+u.id, null);
+      badges();
+    },
     walk: async function(u, path){
       var end = path[path.length-1]; if (CAM.mode()==='show') CAM.show([u, { c:end[0], r:end[1] }]);   // 真上・全体の時はそのまま。いつもの画角なら行き先まで入るように
       SND.se('フローリングの上を歩く1', { max:path.length*Board3D.DEFAULTS.walk + .15, rate:u.side==='ally' ? 1.35 : 1, vol:.7 });   // 足音（着いたらフェードで消える）
@@ -331,6 +370,7 @@
       FloatText.pop(stage, p.x + (o.i%2 ? 14 : -14), p.y - (o.i||0)*6, n, { crit:o.crit, note:o.crit ? '大成功' : '' });
     },
     defeat: async function(u){
+      if (u.stance){ GuardRules.clear(u); view.stance(u, null); }
       var k = chara(u); if (k) k.play('defeat');
       await new Promise(function(ok){ setTimeout(ok, 1100); });
       if (u.side==='enemy') await B.fadeOutUnit(u.id, .9);
@@ -342,14 +382,15 @@
   function loadMap(id){
     var M = MAPS[id]; mapId = id;
     if (BT) BT.stop();
-    UNITS.forEach(function(u){ B.removeUnit(u.id); });
+    UNITS.forEach(function(u){ B.removeUnit(u.id); B.zone('cover_'+u.id, null); });
+    clearBadges();
     UNITS = M.units.map(function(u){ var o = Object.assign({}, u); o.hpMax = o.hp; return o; });
     S = M.make(); B.setStage(S); if (started) SND.amb(M.amb, { vol:.6 }); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(Object.assign({ light:'none' }, u)); });
     CT = CameraTuner.create({ key:'battle3dCamV1_' + id, board:B, scenes:SCENES });   // 画角はマップごとに覚える
     if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, preset:function(id){ return CT && CT.get(id); } }); CAM.overview();   // 最初はマップ全体
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
-    window.battleTurns = BT; window.battleUnits = UNITS;   // 確認用
+    window.battleTurns = BT; window.battleUnits = UNITS; window.board3d = B;   // 確認用
     if (SP) SP.setLabel('map', 'マップ：' + M.name + '（押すと切り替え）');
     renderHP();
     if (started) begin();
@@ -372,7 +413,7 @@
   }
   function boot(){
     if (B || !window.Board3D || !window.Chara3D) return;
-    $('ver').textContent = '3D戦闘 見本 ' + PAGE_VER + ' ／ Board3D v' + Board3D.VERSION + ' ／ BattleTurns v' + BattleTurns.VERSION + ' ／ BattleCamera v' + BattleCamera.VERSION + ' ／ MoveRules v' + MoveRules.VERSION;
+    $('ver').textContent = '3D戦闘 見本 ' + PAGE_VER + ' ／ Board3D v' + Board3D.VERSION + ' ／ BattleTurns v' + BattleTurns.VERSION + ' ／ BattleCamera v' + BattleCamera.VERSION + ' ／ MoveRules v' + MoveRules.VERSION + ' ／ GuardRules v' + GuardRules.VERSION;
     B = Board3D.create({ canvas:$('cv'), onTap:tapped });
     window.board3d = B;   // 確認用
     loadMap(mapId); setupSettings();
@@ -398,8 +439,7 @@
   // ===== 設定（部品 SettingsPanel）：見本の操作・場面ごとの画角・カメラの動き =====
   var SP = null, CT = null;
   var SCENES = {
-    overview:{ name:'何も選んでいない時（全体）', knobs:[{ key:'lookY', label:'見る高さ', min:0, max:4, step:.05 }] },
-    ring:{ name:'行動の輪を開いている時', knobs:[{ key:'side', label:'キャラの横位置（－右・＋左）', min:-3, max:3, step:.05 }, { key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }, { key:'spin', label:'回る速さ（度/秒）', min:0, max:30, step:.5 }] },
+    overview:{ name:'何も選んでいない時・行動の輪（全体）', knobs:[{ key:'lookY', label:'見る高さ', min:0, max:4, step:.05 }] },
     skill:{ name:'技能表を開いている時', knobs:[{ key:'side', label:'キャラの横位置（－右・＋左）', min:-3, max:3, step:.05 }, { key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }, { key:'spin', label:'回る速さ（度/秒）', min:0, max:30, step:.5 }] },
     move:{ name:'移動を選んでいる時', knobs:[{ key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }] },
     attack:{ name:'攻撃の時', take:['tilt', 'dist', 'pitch'], knobs:[{ key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }] }

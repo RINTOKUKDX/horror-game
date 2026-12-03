@@ -13,7 +13,7 @@
 //   });
 //   r.close()   r.setPoints(n)
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   // 見た目の決まり（見本ページで決めた値をここに入れる）
   var DEFAULTS = {
@@ -53,7 +53,10 @@
     dodge: 'M4 18c4 0 6-3 7-7s3-7 9-7M15 4h5v5',
     look:  'M10 3a7 7 0 1 0 0 14 7 7 0 1 0 0-14zM15 15l6 6',
     occult:'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20zM12 5l5.5 12h-11zM12 5v12',
-    back:  'M10 5l-7 7 7 7M3 12h18'
+    back:  'M10 5l-7 7 7 7M3 12h18',
+    guard: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z',
+    cover: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5zM8 11l3 3 5-6',
+    hide:  'M2 21h20M4 21v-7h7v7M14 11a2.5 2.5 0 1 0 0.01 0M12 21l2-6 3 1 1 5'
   };
 
   var NS = 'http://www.w3.org/2000/svg';

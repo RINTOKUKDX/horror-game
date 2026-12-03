@@ -19,6 +19,9 @@
 //       walk(u, path) → Promise       道にそって動かす（終わったら部品が u.c・u.r を最後のマスにする。飛び降りのダメージで u.hp を減らしてもよい）
 //       pathCost(u, path) → 行動P     道の行動P（無ければ 1マス moveCost）
 //       face(u, 相手)  anim(u, 名前, opt)  canSee(u, 相手) → true/false（見通し）
+//       nextToCover(u) → true/false   障害物の隣か（行動の輪が「隠れる」か「防御」かになる）
+//       stance(u, 構え|null)          構えの見せ方（しゃがむ・印）。構えの決まりは部品 GuardRules
+//     敵に ranged:true, range:マス を付けると撃ってくる（見通しが要る）
 //       roll(opt) → Promise           ダイス（HorrorDice の roll と同じ形）
 //       damage(u, 数, { crit, i })     頭上に数字・光る   defeat(u) → Promise   倒れる演出
 //       update()                      HP の表示を直す     end('win'|'lose')     戦闘が終わった
@@ -26,12 +29,11 @@
 //   });
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
     moveCost: 1,        // 1マス動く行動P
-    dropCost: 1,        // 荷下ろしの行動P
     ptsBase: 30, ptsDiv: 10,   // 行動P＝（DEX＋ptsBase）÷ptsDiv（切り捨て）
     allyDex: 50, enemyDex: 40, // DEX が無い時
     enemyStep: 3,       // 敵が1手番に動くマス
@@ -45,7 +47,7 @@
     { id:'move',  label:'移動',   icon:'move',  cost:DEFAULTS.moveCost },
     { id:'skill', label:'技能',   icon:'skill', cost:3 },
     { id:'item',  label:'アイテム', icon:'item' },
-    { id:'drop',  label:'荷下ろし', icon:'drop', cost:DEFAULTS.dropCost },
+    { id:'stance', label:'防御', icon:'guard' },   // 開くたびに 隠れる／防御［防御・庇う］ に置きかわる（部品 GuardRules）
     { id:'end',   label:'ターン終了', icon:'end' }
   ];
 
@@ -60,6 +62,9 @@
     function alive(u){ return u.hp > 0; }
     function sideAlive(sd){ return units.some(function(u){ return u.side===sd && alive(u); }); }
     function dist(a, b){ return Math.max(Math.abs(a.c-b.c), Math.abs(a.r-b.r)); }
+    var G = window.GuardRules;
+    function hitDist(a, t){ return G ? G.hitDist(a, t) : dist(a, t); }
+    function actionsFor(u){ return actions.map(function(it){ return it.id==='stance' && G ? G.items(!!call('nextToCover', u)) : it; }); }
 
     function start(){
       if (T || !sideAlive('ally') || !sideAlive('enemy')) return;
@@ -79,6 +84,7 @@
       var u = T.order[T.i];
       if (!u || !alive(u) || units.indexOf(u) < 0){ T.i++; nextTurn(); return; }
       T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null;
+      if (u.stance && G){ G.clear(u); call('stance', u, null); }   // 構えは次の自分の手番まで
       call('cam', 'turn'); call('turn', u, T.round);
       call('say', (T.round>1 && T.i===0 ? '第'+T.round+'巡\n' : '') + u.name + ' の手番');
       if (u.side==='ally') setTimeout(openRing, W.ring);
@@ -93,7 +99,7 @@
     function openRing(){
       if (!T || !T.cur || T.ring || T.cur.side!=='ally') return;
       T.mode = 'ring'; call('bar', null); call('grid', false);
-      T.ring = call('openRing', T.cur, actions, T.pts,
+      T.ring = call('openRing', T.cur, actionsFor(T.cur), T.pts,
         function(it){ T.ring = null; doAction(it); },
         function(){ T.ring = null; T.mode = 'idle'; call('bar', 'ring'); call('say', 'キャラを押すか「行動の輪」で、もう一度開く'); });
     }
@@ -114,7 +120,13 @@
         return;
       }
       if (it.id==='item'){ backToRing('アイテムはまだ使えない'); return; }
-      if (it.id==='drop'){ T.pts -= R.dropCost; backToRing(u.name+' は荷物を下ろした'); return; }
+      if (it.id==='hide' || it.id==='defend' || it.id==='cover'){
+        var need = G ? G.DEFAULTS.cost : 2;
+        if (T.pts < need){ backToRing('行動Pが足りない（'+need+'P いる）'); return; }
+        T.pts -= need; T.mode = 'busy'; G.set(u, it.id); call('stance', u, it.id); call('update');
+        call('say', u.name+' は'+({ hide:'物陰にしゃがんだ', defend:'防御の構えをとった', cover:'仲間を庇う構えをとった（まわり3×3）' })[it.id]+'\n（次の手番まで）');
+        setTimeout(endTurn, W.end); return;
+      }
       if (it.id==='end'){ call('say', u.name+' はターンを終えた'); endTurn(); return; }
     }
     // マスかキャラが押された（t＝押したキャラ。なければ null）
@@ -183,34 +195,39 @@
       if (t.side==='enemy'){ var k = units.indexOf(t); if (k>=0) units.splice(k, 1); }
       call('update');
     }
-    // 敵の手番（仮）：一番近い味方へ近づき、届けば殴る
+    // 敵の手番（仮）：一番近い味方へ近づき、届けば殴る（ranged の敵は見通しがあれば撃つ）。庇われている味方は庇う人を狙う
     function enemyTurn(e){
       if (!T) return;
       var best = null, bd = 1e9;
-      units.forEach(function(a){ if (a.side!=='ally' || !alive(a)) return; var dd = dist(a, e); if (dd < bd){ bd = dd; best = a; } });
+      units.forEach(function(a){ if (a.side!=='ally' || !alive(a)) return; var dd = hitDist(e, a); if (dd < bd){ bd = dd; best = a; } });
       if (!best){ endTurn(); return; }
+      var cov = G && G.coverOf(units, best); if (cov) best = cov;
+      var range = e.ranged ? (e.range || 8) : R.enemyReach;
+      function can(){ return hitDist(e, best) <= range && (!e.ranged || !V.canSee || V.canSee(e, best)); }
       function attack(){
         if (!T) return;
-        if (dist(best, e) > R.enemyReach){ call('say', e.name+' は様子をうかがっている'); setTimeout(endTurn, W.end); return; }
-        call('face', e, best); call('anim', e, 'slash');
+        if (!can()){ call('say', e.name+' は様子をうかがっている' + (e.ranged && best.stance==='hide' ? '\n（'+best.name+' は物陰に隠れている）' : '')); setTimeout(endTurn, W.end); return; }
+        call('face', e, best); call('anim', e, e.ranged ? 'fire' : 'slash');
         var d = 1 + (Math.random()*100|0);
         setTimeout(function(){
           if (!T) return;
           if (d <= R.enemyHit){
-            var dmg = 1 + (Math.random()*R.enemyDmg|0);
+            var raw = 1 + (Math.random()*R.enemyDmg|0), dmg = G ? G.reduce(best, raw) : raw;
             best.hp = Math.max(0, best.hp - dmg);
             call('damage', best, dmg, { i:0 }); call('anim', best, best.hp>0 ? 'hit' : 'defeat', { restart:true });
-            call('say', e.name+' の攻撃！ '+best.name+' に '+dmg+' のダメージ' + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
-          } else { call('anim', best, 'afraid', { restart:true }); call('say', e.name+' の攻撃は外れた'); }
+            var how = best.stance==='cover' ? '（庇って半分）' : best.stance==='defend' ? '（防御で半分）' : '';
+            call('say', e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'！ '+best.name+' に '+dmg+' のダメージ'+how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
+          } else { call('anim', best, 'afraid', { restart:true }); call('say', e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'は外れた'); }
           call('update'); setTimeout(endTurn, W.enemyEnd);
         }, W.aim);
       }
-      if (dist(best, e) <= R.enemyReach){ attack(); return; }
-      // 味方の周りのマスで、一番近く行ける所へ
-      var goal = null, gl = 1e9;
-      for (var dx=-1; dx<=1; dx++) for (var dy=-1; dy<=1; dy++){
-        if (!dx && !dy) continue; var c = best.c+dx, r = best.r+dy;
+      if (can()){ attack(); return; }
+      // 届く所（殴れる・撃てる）の中で、一番近く行ける所へ
+      var goal = null, gl = 1e9, k = Math.min(range, 4) + (G ? G.DEFAULTS.coverRad : 1);
+      for (var dx=-k; dx<=k; dx++) for (var dy=-k; dy<=k; dy++){
+        var c = best.c+dx, r = best.r+dy;
         if (call('blocked', c, r) || call('unitAt', c, r)) continue;
+        if (hitDist({ c:c, r:r }, best) > range) continue;
         var p = call('path', e, c, r); if (p && p.length < gl){ gl = p.length; goal = p; }
       }
       if (!goal){ attack(); return; }

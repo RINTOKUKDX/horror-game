@@ -11,6 +11,7 @@
 //   k.view(仰角, 向き)   仰角＝見下ろす角度(度)、向き＝キャラが画面の手前から何度回っているか(度)
 //   k.setMode('battle')  待機を戦闘の構えに（'normal' で普段の可愛い揺れ）。DEFAULTS.newIdle=false で前の待機に戻る
 //   k.play('walk')       ループする動き。一回だけの動きは k.play('slash') → 終わると待機へ戻る
+//   k.crouch(true)       その場にしゃがむ（false で立つ）。フェードでなめらかに
 //   k.dispose()          消す
 //
 // 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
@@ -22,7 +23,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.4.0';
+var VERSION = '1.5.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -37,7 +38,8 @@ var DEFAULTS = {
   ready: { lean:12, arm:50, fore:65, close:6, twist:10, bob:1.5, speed:1 },  // 構え：前かがみ・腕を前へ・肘を曲げる・脇を締める・体のひねり・弾み（度）
   ambient: 2.4,     // 周りの明るさ
   sun: 2.0,         // 上からの光
-  maxPx: 560        // canvas の最大の大きさ（重さ対策）
+  maxPx: 560,       // canvas の最大の大きさ（重さ対策）
+  squat: { thigh:85, knee:115, lean:28, head:-18, drop:.3, speed:5 }   // しゃがむ：太もも・ひざ・前かがみ・顔を上げる（度）・腰を下げる（背の高さに対する割合）・速さ
 };
 
 // 動きの呼び名 → モデルの中の名前（なければ順に探す）
@@ -193,11 +195,11 @@ function Inst(opt){
     self.mixer = new THREE.AnimationMixer(m);
     self.clips = {}; g.animations.forEach(function(c){ self.clips[c.name] = c; });
     self.spine = bone(m, 'Spine2'); self.head = bone(m, 'Head');
-    self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftArm','LeftForeArm','RightArm','RightForeArm'].forEach(function(n){ self.B[n] = boneExact(m, n); });
+    self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftArm','LeftForeArm','RightArm','RightForeArm','LeftUpLeg','LeftLeg','RightUpLeg','RightLeg','LeftFoot','RightFoot'].forEach(function(n){ self.B[n] = boneExact(m, n); });
     self.idleT = findIdle(self, g);
     // 腰の骨（名前がモデルごとに違う）。動きの中で腰が横にずれても、その場に戻す
     self.hip = self.B.Hips || boneExact(m, 'Hip') || boneExact(m, 'Pelvis');
-    self.mx0 = m.position.x; self.mz0 = m.position.z;
+    self.mx0 = m.position.x; self.mz0 = m.position.z; self.my0 = m.position.y; self.hgt = opt.height || DEFAULTS.height;
     self.mixer.addEventListener('finished', function(e){
       if (e.action === self.cur && !STAY[self.curName]) self.play(self.after || 'idle');
     });
@@ -252,6 +254,7 @@ Inst.prototype.play = function(name, opt){
 };
 // 映す角度。elev＝見下ろす角度（0＝真横、90＝真上）、azim＝キャラの向き（0＝こちらを向く、90＝画面の右を向く）
 // 待機の種類：'normal'＝普段（可愛い揺れ）、'battle'＝戦闘（構え）
+Inst.prototype.crouch = function(on){ this.squatGoal = on ? 1 : 0; };
 Inst.prototype.setMode = function(m){ this.mode = m === 'battle' ? 'battle' : 'normal'; };
 Inst.prototype.view = function(elev, azim){ this.elev = elev; this.azim = azim; };
 Inst.prototype.setLight = function(v){ this.light = v; };
@@ -282,6 +285,19 @@ Inst.prototype.draw = function(dt){
     var b = Math.sin(this.t*2.2)*DEFAULTS.breath/DEG;
     rotM(this, this.B.Spine2, 'x', b); rotM(this, this.B.Head, 'x', -b*.6);
   }
+  // しゃがむ（ほかの動きの上に重ねる）
+  var Q = DEFAULTS.squat, sg = this.squatGoal || 0;
+  this.squatW = (this.squatW || 0) + (sg - (this.squatW || 0))*Math.min(1, dt*Q.speed);
+  var sw = this.squatW;
+  if (sw > .002){
+    if (!this.saved) savePose(this);
+    this.model.updateMatrixWorld(true); var B = this.B;
+    rotM(this, B.LeftUpLeg, 'x', -Q.thigh*sw); rotM(this, B.RightUpLeg, 'x', -Q.thigh*sw);
+    rotM(this, B.LeftLeg, 'x', Q.knee*sw); rotM(this, B.RightLeg, 'x', Q.knee*sw);
+    rotM(this, B.LeftFoot, 'x', -(Q.knee-Q.thigh)*sw); rotM(this, B.RightFoot, 'x', -(Q.knee-Q.thigh)*sw);
+    rotM(this, B.Spine, 'x', Q.lean*sw); rotM(this, B.Head, 'x', Q.head*sw);
+  }
+  if (this.my0 != null) this.model.position.y = this.my0 - Q.drop*this.hgt*sw;
   if (this.parent) return;   // 盤の中に立っているときは、描くのは盤の側
   this.holder.rotation.y = this.azim*Math.PI/180;
   // 画面上の見た目の大きさに合わせて canvas の大きさを決める（縦横比は映す範囲と同じ）
