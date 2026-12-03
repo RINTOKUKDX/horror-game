@@ -77,7 +77,7 @@
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.9.0';
+  var PAGE_VER = 'v1.10.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -347,7 +347,7 @@
       $('bDown').style.display = m==='cancel' && st && st.mode==='move' ? '' : 'none'; renderHP(); },
     grid: function(on){
       var st = BT && BT.state(), u = st && st.cur;
-      if (on && st.mode==='move'){ B.markCells(reach(u, st.pts)); CAM.top(u); }   // 動けるマスを光らせ、真上から
+      if (on && st.mode==='move'){ B.markCells(reach(u, st.pts)); CAM.top(u); }   // 動けるマスを光らせ、全体の画角のままキャラを中心に少し寄る
       else { B.markCells(null); B.showGrid(on); }
     },
     // 狙う時は、手番のキャラと敵が全員入るように（入っていれば動かさない）
@@ -414,7 +414,7 @@
     S = M.make(); B.setStage(S); if (started) SND.amb(M.amb, { vol:.6 }); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(Object.assign({ light:'none' }, u)); });
     CT = CameraTuner.create({ key:'battle3dCamV1_' + id, board:B, scenes:SCENES });   // 画角はマップごとに覚える
-    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, preset:function(id){ return CT && CT.get(id); } }); CAM.overview();   // 最初はマップ全体
+    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, preset:function(id){ return id==='move' ? { zoom:(SP && SP.get('moveZoom')) || moveZoom } : CT && CT.get(id); } }); CAM.overview();   // 最初はマップ全体
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
     window.battleTurns = BT; window.battleUnits = UNITS; window.board3d = B;   // 確認用
     if (SP) SP.setLabel('map', 'マップ：' + M.name + '（押すと切り替え）');
@@ -463,11 +463,10 @@
   };
 
   // ===== 設定（部品 SettingsPanel）：見本の操作・場面ごとの画角・カメラの動き =====
-  var SP = null, CT = null;
+  var SP = null, CT = null, moveZoom = BattleCamera.DEFAULTS.presets.move.zoom;
   var SCENES = {
     overview:{ name:'何も選んでいない時・行動の輪（全体）', knobs:[{ key:'lookY', label:'見る高さ', min:0, max:4, step:.05 }] },
     skill:{ name:'技能表を開いている時', knobs:[{ key:'side', label:'キャラの横位置（－右・＋左）', min:-3, max:3, step:.05 }, { key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }, { key:'spin', label:'回る速さ（度/秒）', min:0, max:30, step:.5 }] },
-    move:{ name:'移動を選んでいる時', knobs:[{ key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }] },
     attack:{ name:'攻撃の時', take:['tilt', 'dist', 'pitch'], knobs:[{ key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }] }
   };
   Object.keys(SCENES).forEach(function(id){ SCENES[id].value = BattleCamera.DEFAULTS.presets[id]; });
@@ -489,12 +488,13 @@
         { id:'cam', title:'場面ごとの画角', items:Object.keys(SCENES).map(function(id){ return { type:'button', key:'cam_'+id, label:SCENES[id].name }; })
           .concat([{ type:'button', key:'camReset', label:'画角をすべて初めに戻す' }]) },
         { id:'mark', title:'手番の目印', items:Object.keys(MARKS).map(function(k){ return { type:'button', key:'mark_'+k, label:markLabel(k) }; }) },
-        { id:'rules', title:'移動', items:[ { type:'button', key:'moveRules', label:'移動時のダメージ計算' } ] },
+        { id:'rules', title:'移動', items:[ { key:'moveZoom', label:'移動の時のズーム（大きいほど寄る）', min:1, max:3, step:.05, value:BattleCamera.DEFAULTS.presets.move.zoom },
+          { type:'button', key:'moveRules', label:'移動時のダメージ計算' } ] },
         { id:'move', title:'カメラの動き', items:[
           { key:'follow', label:'見る所が移る速さ', min:.5, max:12, step:.5, value:D.cam.follow },
           { key:'ease', label:'角度・距離が変わる速さ', min:.5, max:12, step:.5, value:D.cam.ease } ] }
       ],
-      onChange:function(k, v){ B.tune(k, v); },
+      onChange:function(k, v){ if (k==='moveZoom'){ moveZoom = v; return; } B.tune(k, v); },
       onAction:function(k){
         if (k==='map'){ loadMap(MAP_ORDER[(MAP_ORDER.indexOf(mapId) + 1) % MAP_ORDER.length]); return; }
         if (k==='moveRules'){ MoveRulesPanel.open({ parent:stage, onChange:refreshMove }); return true; }
