@@ -26,6 +26,7 @@
 //   b.screenPos('a1', 高さ)  キャラの頭上などの画面上の位置 {x, y}（canvas の中の px）。頭上の数字に使う
 //   b.moveUnit(id, c, r, 秒, 'run')  5つ目で歩き方を変えられる（既定は walk）
 //   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
+//   b.cellScreen(c, r, 高さ)  マス（小数も可）の画面上の位置 {x, y}（canvas の中の px。カメラの後ろなら null）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //
 // 1マス＝長さ1。数値はすべて DEFAULTS に集約。
@@ -35,7 +36,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.11.0';
+var VERSION = '0.12.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -402,6 +403,11 @@ function create(opt){
     if (sp.z > 1) return null;
     return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
   }
+  function cellScreen(c, r, h){
+    sp.set(cx(c), h || 0, cz(r)).project(camera);
+    if (sp.z > 1) return null;
+    return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
+  }
   // 押した所にいるキャラ（体のどこでも）。手前のキャラを優先
   function unitAtScreen(px, py){
     var b = cv.getBoundingClientRect(), x = px - b.left, y = py - b.top, T = DEFAULTS.tapUnit, best = null, bd = 1e9;
@@ -576,7 +582,7 @@ function create(opt){
   }
 
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, focus:focus, view:view, screenPos:screenPos, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
