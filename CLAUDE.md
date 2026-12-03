@@ -30,4 +30,5 @@
 - `assets/board3d/battle-camera.js` 戦闘のカメラ（見えていれば動かさない・画角は固定・関わる人をまとめて映す。3D盤の focus を使う）
 - `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
+- `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）
