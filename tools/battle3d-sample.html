@@ -59,12 +59,13 @@
 <script src="../assets/dice/dice-engine.js?v=1.8.1"></script>
 <script src="../assets/fx/float-text.js"></script>
 <script src="../assets/battle/battle-turns.js"></script>
+<script src="../assets/board3d/battle-camera.js"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
 <script type="module" src="../assets/model3d/chara3d.js"></script>
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.0.0';
+  var PAGE_VER = 'v1.1.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -103,7 +104,7 @@
   }
   var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb';
   var MAPS = {
-    dock:{ name:'埠頭', make:dock, view:{ tilt:50, yaw:0, dist:10 }, aimView:{ tilt:62, yaw:0, dist:17 },   // 手番の画角と、狙う時の引いた画角
+    dock:{ name:'埠頭', make:dock, view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
       prop:{ url:'../assets/model3d/cthulhu.glb', x:14, z:-70, y:-62, height:180, rotY:0 },
       scenery:[
         { type:'land', c:14, r:21, w:150, d:6 }, { type:'land', c:14, r:62, w:170, d:76 },
@@ -115,7 +116,7 @@
         { id:'a2', side:'ally', c:15, r:15, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:12, r:8, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55 },
         { id:'e2', side:'enemy', c:16, r:9, dir:90, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40 } ] },
-    room:{ name:'見本の部屋', make:sampleRoom, view:{ tilt:52, yaw:0, dist:8.5 }, aimView:{ tilt:62, yaw:0, dist:12 },
+    room:{ name:'見本の部屋', make:sampleRoom, view:{ tilt:56, yaw:0, dist:11 },
       units:[ { id:'a1', side:'ally', c:2, r:6, dir:270, name:'探索者A', model:HERO, hp:12, dex:60 },
         { id:'a2', side:'ally', c:3, r:6, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55 },
@@ -134,7 +135,7 @@
     { id:'ride',  name:'乗馬',     rate:35, cost:3, cat:'other',  icon:'🐎', usable:false }
   ];
 
-  var B = null, BT = null, DICE = null, mapId = 'dock', UNITS = [], S = null, started = false;
+  var B = null, BT = null, CAM = null, DICE = null, mapId = 'dock', UNITS = [], S = null, started = false;
   function say(t){ FloatText.caption(stage, t); }
   function unitById(id){ return UNITS.filter(function(u){ return u.id===id; })[0] || null; }
   function unitAt(c, r){ return UNITS.filter(function(u){ return u.c===c && u.r===r; })[0] || null; }
@@ -167,6 +168,8 @@
       if (hasObj(c, r)) return false; }
     return true;
   }
+  function nearestFoe(u){ var best = null, bd = 1e9; UNITS.forEach(function(e){ if (e.side===u.side || e.hp<=0) return;
+    var d = Math.max(Math.abs(e.c-u.c), Math.abs(e.r-u.r)); if (d < bd){ bd = d; best = e; } }); return best; }
   function chara(u){ return B && B.chara(u.id); }
   function dirTo(a, b){ return Math.atan2(b.r-a.r, b.c-a.c)*180/Math.PI; }
 
@@ -187,14 +190,13 @@
   function ringPos(){ var rad = Math.min(100, stage.clientHeight*.24); return { x:rad + 30, y:stage.clientHeight - rad - 16, rad:rad }; }   // 行動の輪は左下に固定
   var view = {
     say: say,
-    turn: function(u){ B.follow(u.id); renderHP(); },
+    // カメラは部品 BattleCamera：見えていれば動かさない。動かす時は関わる人をまとめて1つの画面に
+    turn: function(u){ CAM.show(u.side==='ally' ? [u] : [u, nearestFoe(u)]); renderHP(); },
     bar: function(m){ $('turnBar').classList.toggle('on', !!m); $('bRing').style.display = m==='ring' ? '' : 'none'; $('bCancel').style.display = m==='cancel' ? '' : 'none'; renderHP(); },
     grid: function(on){ B.showGrid(on); },
-    // 狙う時は引いて、手番のキャラと敵のまん中を映す
-    cam: function(m){ var M = MAPS[mapId], st = BT && BT.state(), u = st && st.cur;
-      if (m==='target' && u){ var es = UNITS.filter(function(e){ return e.side!==u.side && e.hp>0; }), c = u.c, r = u.r;
-        es.forEach(function(e){ c += e.c; r += e.r; }); B.focus((u.c + c/(es.length+1))/2, (u.r + r/(es.length+1))/2); B.view(M.aimView || M.view); }
-      else { if (u) B.follow(u.id); B.view(M.view); } },
+    // 狙う時は、手番のキャラと敵が全員入るように（入っていれば動かさない）
+    cam: function(m){ var st = BT && BT.state(), u = st && st.cur; if (!u) return;
+      if (m==='target') CAM.show([u].concat(UNITS.filter(function(e){ return e.side!==u.side && e.hp>0; }))); },
     openRing: function(u, items, pts, pick, close){
       renderHP(); var p = ringPos();
       return ActionRing.open({ parent:stage, x:p.x, y:p.y, items:items, points:pts, opt:{ radius:p.rad }, pick:pick, close:close });
@@ -202,10 +204,11 @@
     openSkills: function(u, skills, pts, pick, close){ SkillTable.open({ parent:stage, skills:skills, points:pts, pick:pick, close:close }); },
     path: findPath, blocked: blocked, unitAt: unitAt, canSee: canSee,
     walk: async function(u, path){
+      var end = path[path.length-1]; CAM.show([u, { c:end[0], r:end[1] }]);   // 歩く前に、今の場所と行き先が入るように
       for (var i=0;i<path.length;i++){ await B.moveUnit(u.id, path[i][0], path[i][1], null, u.side==='ally' ? 'run' : 'walk'); u.c = path[i][0]; u.r = path[i][1]; }
       var k = chara(u); if (k) k.play('idle');
     },
-    face: function(u, t){ B.faceUnit(u.id, dirTo(u, t)); B.focus((u.c+t.c)/2, (u.r+t.r)/2); },   // 攻撃は二人のまん中を映す
+    face: function(u, t){ B.faceUnit(u.id, dirTo(u, t)); CAM.show([u, t]); },   // 攻撃は同じ画面のまま、二人が入るように
     anim: function(u, name, opt){ var k = chara(u); if (k) k.play(name, opt); },
     roll: async function(opt){
       if (!DICE && window.HorrorDice) DICE = HorrorDice.create({ root:$('diceBox'), tapToClose:true });
@@ -235,7 +238,7 @@
     UNITS = M.units.map(function(u){ var o = Object.assign({}, u); o.hpMax = o.hp; return o; });
     S = M.make(); B.setStage(S); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(Object.assign({ light:'none' }, u)); });
-    B.view(M.view); B.follow(UNITS[0].id);
+    CAM = BattleCamera.create({ board:B, view:M.view }); CAM.show(UNITS, true);   // 最初は全員が入るように
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
     window.battleTurns = BT; window.battleUnits = UNITS;   // 確認用
     $('bMap').textContent = 'マップ：' + M.name;
@@ -258,7 +261,7 @@
   }
   function boot(){
     if (B || !window.Board3D || !window.Chara3D) return;
-    $('ver').textContent = '3D戦闘 見本 ' + PAGE_VER + ' ／ Board3D v' + Board3D.VERSION + ' ／ BattleTurns v' + BattleTurns.VERSION;
+    $('ver').textContent = '3D戦闘 見本 ' + PAGE_VER + ' ／ Board3D v' + Board3D.VERSION + ' ／ BattleTurns v' + BattleTurns.VERSION + ' ／ BattleCamera v' + BattleCamera.VERSION;
     B = Board3D.create({ canvas:$('cv'), onTap:tapped });
     window.board3d = B;   // 確認用
     loadMap(mapId);
