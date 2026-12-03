@@ -38,10 +38,10 @@
 //   view.tell([文…]) → Promise：文をタップで読み進める窓で出す（部品 StoryBox）。無ければ字幕で出して少し待つ
 //   ファンブルは lead を出す → view.roll({ formula }) でダメージロール → 部品が u の HP を減らす → result(出た数) を出す
 //   view.fumble(u, 技能, 品物) → ダイスが無い時の自傷ダメージ（数）
-// 技能は1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると何回でも・回数も選べる。
+// 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.12.0';
+  var VERSION = '1.12.1';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -95,7 +95,7 @@
       }
       var u = T.order[T.i];
       if (!u || !alive(u) || units.indexOf(u) < 0){ T.i++; nextTurn(); return; }
-      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null; T.used = {};
+      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null; T.used = false;
       if (u.stance && G){ G.clear(u); call('stance', u, null); }   // 構えは次の自分の手番まで
       call('cam', 'turn'); call('turn', u, T.round);
       call('say', (T.round>1 && T.i===0 ? '第'+T.round+'巡\n' : '') + u.name + ' の手番');
@@ -127,7 +127,8 @@
       if (it.id==='skill'){
         T.mode = 'skill';
         call('openSkills', u, skills.map(function(s){ var h = s.ammo ? call('ammoOf', u, s) : null, o = Object.assign({}, s);
-            if (!s.multi){ o.max = 1; if (T.used[s.id]) o.usable = false; }
+            if (!s.multi) o.max = 1;
+            if (T.used) o.usable = false;   // 技能は種類を問わず1手番に1回
             if (h != null){ o.max = Math.min(o.max || h, h); if (h < 1) o.usable = false; }
             return o; }), T.pts,
           function(sk, n){
@@ -197,7 +198,7 @@
     }
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
     async function useSkill(u, sk, n, target, item){
-      if (!sk.multi) T.used[sk.id] = 1;   // 連射できない技能は、この手番はもう使えない
+      T.used = true;   // 技能は種類を問わず1手番に1回（連射できる物は、その1回で発数を選ぶ）
       T.mode = 'busy'; T.pts -= (sk.cost||0) * n;
       var shoot = !!(target && sk.shoot && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
       var aimed = T.aimT === target; T.aimT = null;   // 一旦止まる演出で、もう狙い終わっている
