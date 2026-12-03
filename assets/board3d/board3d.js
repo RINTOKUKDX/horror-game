@@ -29,6 +29,7 @@
 //     onPeak() が Promise を返すと、それが終わるまで空中で止まる（ダイスなど）→ 続きを落ちて忍者のように着地（Chara3D の pose を使う）
 //   b.moveUnit(id, c, r, 秒, 動き, { climbDown })  1段以上の段差を登る時はよじ登る（時間は段の数で長くなる）。climbDown:true なら降りる時もよじ降りる（無ければ小さく跳んで降りる）
 //   b.fadeOutUnit('e1', 秒)  キャラをフェードで消してから外す → Promise
+//   b.cellWorld(c, r, 高さ) → そのマス（その段の上から 高さ）の3Dの位置 {x, y, z}（目印の部品が使う）
 //   b.cellScreen(c, r, 高さ)  マス（小数も可）の画面上の位置 {x, y}（canvas の中の px。カメラの後ろなら null）
 //   b.markCells([[c,r],...])  そのマスをほんのり光らせ、それ以外を少し暗くする（フェード）。null で消す（移動できるマスを見せる時）
 //   setStage に levels:{ key:段 } を付けると、段の地形になる（1段の高さは DEFAULTS.lv マス）。キャラは段の上に立ち、登り降りする
@@ -47,7 +48,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.25.1';
+var VERSION = '0.26.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -764,6 +765,7 @@ function create(opt){
   return { setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
     level:level, height:height, jumpUnit:jumpUnit, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
 }
