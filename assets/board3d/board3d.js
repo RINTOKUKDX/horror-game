@@ -47,7 +47,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.23.1';
+var VERSION = '0.24.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -75,7 +75,7 @@ var DEFAULTS = {
   lite: { maxRatio: 1, shadow: 512, sunShadow: 1024 },
   jump: { wind:.38, rise:.42, fall:.36, high:.75, mid:.55, land:.55, stop:.45, slowAt:.05, slow:.18, resume:.08 },   // 飛び降り：溜め・上がる・落ちる（秒）、頂点の高さ（マス）、頂点までに進む割合、着地の形のまま待つ（秒）
                          // stop＝頂点から少し落ちた所（落ちる道のりの割合）で止まってダイス、slowAt＝止まる何秒手前（動きの時間）からスローにするか、slow＝スローの速さ（1＝ふつう）、resume＝動き出して元の速さに戻るまで（秒）
-  see: { alpha:.1, speed:5, every:.15, step:2, hold:7, low:.6 },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止、low＝見たい点よりこれ以上高い物だけ透かす＝低い木箱などは透かさない）
+  see: { alpha:.1, speed:5, every:.15, step:2, hold:7, low:.6, cells:false },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止、low＝見たい点よりこれ以上高い物だけ透かす＝低い木箱などは透かさない、cells＝動けるマスを隠す物も透かすか（false＝キャラを隠す物だけ））
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
   blob: { size:1.15, opacity:.75 },  // 足元の影（地面に立っているように見せる）   ※上の rim はキャラの輪郭の光（色・強さ・細さ）
@@ -670,7 +670,7 @@ function create(opt){
       seeT = S.every;
       var pts = [], c, r;
       Object.keys(units).forEach(function(id){ var U = units[id]; pts.push([U.x, U.y + .2, U.z], [U.x, U.y + 1.3, U.z]); });
-      if (markGoal > 0 && markList) markList.forEach(function(q){ pts.push([cx(q[0]), stand(q[0], q[1]) + .05, cz(q[1])]); });   // 動けるマスを見せている時だけ、そのマス（その高さ）も
+      if (DEFAULTS.see.cells && markGoal > 0 && markList) markList.forEach(function(q){ pts.push([cx(q[0]), stand(q[0], q[1]) + .05, cz(q[1])]); });   // see.cells:true の時だけ、動けるマスを隠す物も透かす
       fades.forEach(function(f){ f.hit = false; });
       pts.forEach(function(p){
         sv.set(p[0], p[1], p[2]); var d = camera.position.distanceTo(sv);
