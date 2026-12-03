@@ -46,6 +46,8 @@
   <div id="bar">
     <button id="bMap">マップ：埠頭</button>
     <button id="bAgain">最初から</button>
+    <button id="bSnd">音：あり</button>
+    <button id="bBgm">BGM：仮の曲</button>
   </div>
   <div id="turnBar"><button id="bRing">行動の輪</button><button id="bCancel">やめる</button></div>
   <div id="diceBox"></div>
@@ -60,12 +62,15 @@
 <script src="../assets/fx/float-text.js"></script>
 <script src="../assets/battle/battle-turns.js"></script>
 <script src="../assets/board3d/battle-camera.js"></script>
+<script src="../assets/sound/sound-box.js"></script>
+<script src="../assets/manifest.js"></script>
+<script src="../assets/picker/asset-picker.js"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
 <script type="module" src="../assets/model3d/chara3d.js"></script>
 <script type="module" src="../assets/board3d/board3d.js"></script>
 <script>
 (function(){
-  var PAGE_VER = 'v1.1.0';
+  var PAGE_VER = 'v1.2.0';
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage');
   $('sv').textContent = '3D戦闘 見本 ' + PAGE_VER;
@@ -104,7 +109,7 @@
   }
   var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb';
   var MAPS = {
-    dock:{ name:'埠頭', make:dock, view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
+    dock:{ name:'埠頭', make:dock, amb:'港', view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
       prop:{ url:'../assets/model3d/cthulhu.glb', x:14, z:-70, y:-62, height:180, rotY:0 },
       scenery:[
         { type:'land', c:14, r:21, w:150, d:6 }, { type:'land', c:14, r:62, w:170, d:76 },
@@ -116,7 +121,7 @@
         { id:'a2', side:'ally', c:15, r:15, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:12, r:8, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55 },
         { id:'e2', side:'enemy', c:16, r:9, dir:90, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40 } ] },
-    room:{ name:'見本の部屋', make:sampleRoom, view:{ tilt:56, yaw:0, dist:11 },
+    room:{ name:'見本の部屋', make:sampleRoom, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:11 },
       units:[ { id:'a1', side:'ally', c:2, r:6, dir:270, name:'探索者A', model:HERO, hp:12, dex:60 },
         { id:'a2', side:'ally', c:3, r:6, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55 },
@@ -135,6 +140,18 @@
     { id:'ride',  name:'乗馬',     rate:35, cost:3, cat:'other',  icon:'🐎', usable:false }
   ];
 
+  // ===== 音（部品 SoundBox）。効果音は assets/sfx の素材。BGM は仮の曲（プログラムで作る）=====
+  var SND = SoundBox.create({ base:'../assets/' });
+  var SWING = { slash:['パンチの素振り1'], kick:['キックの素振り1'], fire:['拳銃を撃つ', { max:1.1 }], cast:['暗黒魔法', { max:1.6 }] };   // 攻撃の動き → 振る音
+  var HIT = { slash:'打撃3', kick:'重いキック1', fire:'ショット命中', cast:'打撃5' };                                           // 当たった時の音
+  var lastSwing = 'slash';
+  // BGM：用意した曲（assets/bgm）を素材えらびで選ぶ。選んだ曲はこの端末に覚える。無ければ仮の曲
+  var bgmPath = ''; try{ bgmPath = localStorage.getItem('battle3dBgm') || ''; }catch(_){}
+  if (bgmPath && (window.ASSETS && ASSETS.bgm || []).indexOf(bgmPath.replace(/^bgm\/|\.mp3$/g, '')) < 0) bgmPath = '';
+  function bgmSpec(){ return bgmPath ? { url:bgmPath } : 'battle'; }
+  function bgmLabel(){ $('bBgm').textContent = 'BGM：' + (bgmPath ? bgmPath.replace(/^bgm\/|\.mp3$/g, '') : '仮の曲'); }
+  function swingSE(name){ var w = SWING[name]; if (!w) return false; lastSwing = name; SND.se(w[0], w[1]); return true; }
+  SND.preload(['戦闘突入音', 'フローリングの上を歩く1', 'パンチの素振り1', 'キックの素振り1', '拳銃を撃つ', '打撃3', '重いキック1', 'ショット命中', 'バタンと倒れる']);
   var B = null, BT = null, CAM = null, DICE = null, mapId = 'dock', UNITS = [], S = null, started = false;
   function say(t){ FloatText.caption(stage, t); }
   function unitById(id){ return UNITS.filter(function(u){ return u.id===id; })[0] || null; }
@@ -205,11 +222,12 @@
     path: findPath, blocked: blocked, unitAt: unitAt, canSee: canSee,
     walk: async function(u, path){
       var end = path[path.length-1]; CAM.show([u, { c:end[0], r:end[1] }]);   // 歩く前に、今の場所と行き先が入るように
+      SND.se('フローリングの上を歩く1', { max:path.length*Board3D.DEFAULTS.walk + .15, rate:u.side==='ally' ? 1.35 : 1, vol:.7 });   // 足音（着いたらフェードで消える）
       for (var i=0;i<path.length;i++){ await B.moveUnit(u.id, path[i][0], path[i][1], null, u.side==='ally' ? 'run' : 'walk'); u.c = path[i][0]; u.r = path[i][1]; }
       var k = chara(u); if (k) k.play('idle');
     },
     face: function(u, t){ B.faceUnit(u.id, dirTo(u, t)); CAM.show([u, t]); },   // 攻撃は同じ画面のまま、二人が入るように
-    anim: function(u, name, opt){ var k = chara(u); if (k) k.play(name, opt); },
+    anim: function(u, name, opt){ var k = chara(u); if (k) k.play(name, opt); swingSE(name); if (name==='defeat') SND.se('バタンと倒れる', { delay:.6 }); },
     roll: async function(opt){
       if (!DICE && window.HorrorDice) DICE = HorrorDice.create({ root:$('diceBox'), tapToClose:true });
       if (!DICE) return null;
@@ -219,6 +237,7 @@
       return r;
     },
     damage: function(u, n, o){
+      SND.se(HIT[lastSwing] || '打撃3', { vol:o.crit ? 1 : .85 });
       var p = B.screenPos(u.id, 1.75); if (!p) return;
       FloatText.pop(stage, p.x + (o.i%2 ? 14 : -14), p.y - (o.i||0)*6, n, { crit:o.crit, note:o.crit ? '大成功' : '' });
     },
@@ -228,7 +247,7 @@
       if (u.side==='enemy') await B.fadeOutUnit(u.id, .9);
     },
     update: renderHP,
-    end: function(res){ renderHP(); setTimeout(function(){ say(res==='win' ? '戦闘に勝った\n「最初から」でもう一度' : '戦闘に負けた\n「最初から」でもう一度'); }, 2600); }
+    end: function(res){ renderHP(); SND.bgm(null, { out:3 }); setTimeout(function(){ say(res==='win' ? '戦闘に勝った\n「最初から」でもう一度' : '戦闘に負けた\n「最初から」でもう一度'); }, 2600); }
   };
 
   function loadMap(id){
@@ -236,7 +255,7 @@
     if (BT) BT.stop();
     UNITS.forEach(function(u){ B.removeUnit(u.id); });
     UNITS = M.units.map(function(u){ var o = Object.assign({}, u); o.hpMax = o.hp; return o; });
-    S = M.make(); B.setStage(S); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
+    S = M.make(); B.setStage(S); if (started) SND.amb(M.amb, { vol:.6 }); if (M.prop) B.addProp(M.prop); (M.scenery || []).forEach(function(o){ B.addScenery(o); });
     UNITS.forEach(function(u){ B.addUnit(Object.assign({ light:'none' }, u)); });
     CAM = BattleCamera.create({ board:B, view:M.view }); CAM.show(UNITS, true);   // 最初は全員が入るように
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
@@ -247,6 +266,7 @@
   }
   // 戦闘の構えにしてから手番を始める（キャラの読み込みを少し待つ）
   function begin(){
+    SND.amb(MAPS[mapId].amb, { vol:.6 }); SND.se('戦闘突入音'); SND.bgm(bgmSpec());
     UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode('battle'); });
     say('戦闘開始');
     setTimeout(function(){ UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode('battle'); }); BT.start(); }, 1800);
@@ -272,6 +292,13 @@
   $('bRing').onclick = function(e){ e.stopPropagation(); BT && BT.reopen(); };
   $('bCancel').onclick = function(e){ e.stopPropagation(); BT && BT.cancel(); };
   $('bMap').onclick = function(){ if (B) loadMap(mapId==='dock' ? 'room' : 'dock'); };
+  bgmLabel();
+  $('bBgm').onclick = function(){
+    if (!(window.ASSETS && ASSETS.bgm && ASSETS.bgm.length)){ say('曲がまだ入っていない（今は仮の曲）'); return; }
+    AssetPicker.open({ kind:'bgm', assets:'../assets/', title:'戦闘のBGM', current:bgmPath,
+      onPick:function(path){ bgmPath = path || ''; try{ localStorage.setItem('battle3dBgm', bgmPath); }catch(_){} bgmLabel(); if (started) SND.bgm(bgmSpec()); } });
+  };
+  $('bSnd').onclick = function(){ var m = !SND.muted(); SND.mute(m); this.textContent = '音：' + (m ? 'なし' : 'あり'); };
   $('bAgain').onclick = function(){ if (B) loadMap(mapId); };
 
   // 全画面・横向き
@@ -281,7 +308,7 @@
     try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
     try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
     var s = $('start'); s.style.opacity = '0'; setTimeout(function(){ s.style.display = 'none'; }, 600);
-    started = true; if (B) begin();
+    SND.unlock(); started = true; if (B) begin();
   };
 })();
 </script>
