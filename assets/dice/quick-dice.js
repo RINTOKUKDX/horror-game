@@ -1,16 +1,16 @@
-/* 簡易ダイスの部品（QuickDice） v1.0.0
+/* 簡易ダイスの部品（QuickDice） v1.1.0
    敵の判定などで使う小さなダイス。十の位・一の位の10面ダイス2つが、その場でクルクル回ってパッと止まり、
    下に「🎲 80/？ 成功」を出す。ダイスの見た目はダイス部品（HorrorDice）と同じ面の絵（face2-kite2.webp）。
    すべてフェードで出て、フェードで消える。
    使い方：
      var qd = QuickDice.create({ parent:舞台の要素, THREE:three.js, base:'../assets/dice/' });
      qd.roll({ value:80, x:画面のx, y:画面のy, target:'？', result:'成功', good:true }).then(...)   消え終わったら進む
-       value＝出目（1〜100）、target＝目標値の見せ方（'？' など）、result＝結果の文字、good＝成功の色にするか
+       value＝出目（1〜100）、target＝目標値の見せ方（'？' など）、result＝結果の文字、good＝成功の色にするか、onStart／onStop＝回り始め・止まった時（音を鳴らすなど）
    数値は DEFAULTS に集約。
 */
 (function(){
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     size: [210, 120],   // ダイスを映す枠（px）
     spin: 850,          // 回っている時間（ミリ秒）
@@ -100,7 +100,7 @@
         txt.className = 'qd-txt'; txt.innerHTML = '🎲 ' + v + '/' + (opt.target != null ? opt.target : '？') + (opt.result ? '<b class="' + (opt.good ? 'good' : 'bad') + '">' + opt.result + '</b>' : '');
         dice.forEach(function(d){ d.g.quaternion.setFromEuler(new T.Euler(Math.random()*6, Math.random()*6, Math.random()*6)); d.w.set(rnd(), rnd(), rnd()).normalize().multiplyScalar(14 + Math.random()*6); d.q0 = null; });
         dice[0].q1 = faceQuat(dice[0], tens); dice[1].q1 = faceQuat(dice[1], ones);
-        void wrap.offsetWidth; wrap.classList.add('on');
+        void wrap.offsetWidth; wrap.classList.add('on'); if (opt.onStart) opt.onStart();
         var t0 = performance.now(), last = t0, shown = false; cancelAnimationFrame(raf);
         (function frame(now){
           var el = now - t0, dt = Math.min(.05, (now - last)/1000); last = now;

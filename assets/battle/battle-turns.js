@@ -27,7 +27,8 @@
 //     投擲（技能に throw:true）：技能を選ぶと view.openItems(u, 回数, pick(品物), close) で投げる物を選ばせる → 狙う敵を押す（見通しが要る・点線は山なり）
 //       → 品物の dmg でダメージ。dmg が無い物（発煙筒など）は品物の msg を出すだけ。view.throwAt(u, t, 品物, 何個目) → Promise（飛ぶ動き）、view.useItem(u, 品物, 回数)（持ち数を減らす）
 //     敵に ranged:true, range:マス を付けると撃ってくる（見通しが要る）
-//       view.enemyAim(敵, 相手) → Promise（構える・狙いの演出）・view.enemyRoll(敵, 相手, 出目, 当たり) → Promise（簡易ダイス）・view.enemyAimEnd(敵, 相手) があれば
+//       view.ffRoll(撃つ人, 射線上の仲間, 出目, 当たり) → Promise：外れた弾が射線上の仲間に当たるかの簡易ダイス（DEFAULTS.ffChance）
+//       view.enemyAim(敵, 相手, 射線上の仲間[]) → Promise（構える・狙いの演出）・view.enemyRoll(敵, 相手, 出目, 当たり) → Promise（簡易ダイス）・view.enemyAimEnd(敵, 相手) があれば
 //       構える → 簡易ダイス → 銃声（view.shot）と同時にダメージか MISS → 演出を消す → 語り、の順になる
 //       roll(opt) → Promise           ダイス（HorrorDice の roll と同じ形）
 //       damage(u, 数, { crit, i })     頭上に数字・光る   miss(u, { i })   外れた時、数字の所に MISS   defeat(u) → Promise   倒れる演出
@@ -43,7 +44,7 @@
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 (function(){
-  var VERSION = '1.19.0';
+  var VERSION = '1.20.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -52,6 +53,8 @@
     allyDex: 50, enemyDex: 40, // DEX が無い時
     enemyStep: 3,       // 敵が1手番に動くマス
     enemyReach: 1,      // 敵が殴れる距離（マス）
+    ffWidth: .75,       // 射線から何マス以内の仲間に流れ弾が当たりうるか
+    ffChance: 50,       // 外れた弾が射線上の仲間に当たる確率（%）
     enemyHit: 45,       // 敵の命中（%）
     enemyDmg: 4,        // 敵のダメージ（1〜この数）
     hues: [0, 150, 215, 280, 95, 330],   // 連続の判定のダイスの色
@@ -185,10 +188,11 @@
             if (!T || T.mode!=='target' || T.fireT!==t) return;
             call('fireButton', null); T.fireT = null; call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item); });
           var md = V.aimMod ? call('aimMod', u, t, pd.s) : null, mt = md && md.note.length ? '（'+md.note.join('・')+' → '+clampRate(pd.s.rate + md.rate)+'%）' : '';
-          call('say', t.name+' を狙っている'+mt+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : '\nボタンで撃つ（ほかの敵を押すと狙い直す）')); return;
+          var wn = pd.s.shoot ? lineWarn(onLine(u, t)) : '';
+          call('say', t.name+' を狙っている'+mt+(wn ? '\n'+wn : '')+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : '\nボタンで撃つ（ほかの敵を押すと狙い直す）')); if (wn && V.warnLine) call('warnLine', u, onLine(u, t)); return;
         }
         // 狙いで一旦止まる演出（view.aimHold() が true）：1回目は狙うだけ（ほかの敵を押せば狙い直し）、同じ敵をもう一度押すと撃つ
-        if (pd.s.shoot && V.aim && V.aimHold && V.aimHold() && T.aimT !== t){ T.aimT = t; call('face', u, t); call('aim', u, t, pd.n); call('say', t.name+' を狙っている\nもう一度押すと撃つ（ほかの敵を押すと狙い直す）'); return; }
+        if (pd.s.shoot && V.aim && V.aimHold && V.aimHold() && T.aimT !== t){ T.aimT = t; call('face', u, t); call('aim', u, t, pd.n); var wn2 = lineWarn(onLine(u, t)); call('say', t.name+' を狙っている'+(wn2 ? '\n'+wn2 : '')+'\nもう一度押すと撃つ（ほかの敵を押すと狙い直す）'); return; }
         call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item);
       }
     }
@@ -223,7 +227,7 @@
       if (!T) return;
       if (!target){ backToRing(sk.name+'：'+r.successes+'/'+n+' 成功'); return; }
       if (item && V.throwAt){ for (var ti=0; ti<n; ti++) await call('throwAt', u, target, item, ti); }
-      if (shoot) await shots(u, target, r.results, d ? d.hits : []);
+      var strays = shoot ? await shots(u, target, r.results, d ? d.hits : [], sk) : [];
       aimEnd();
       if (!T) return;
       if (!shoot && sk.dmg) await showHits(target, r.results, d ? d.hits : []);   // 当たり・外れを判定の順に
@@ -232,6 +236,7 @@
       var st = V.story ? call('story', { skill:sk, item:item, actor:u, target:target, results:r.results, hits:d ? d.hits : [] }) : null;
       var text = st && (st.pages.length || st.fumble) ? 'y' : '';
       if (st && st.pages.length){ await tellPages(st.pages); if (!T) return; }
+      if (strays.length){ await tellPages(strays.map(strayText)); if (!T) return; text = 'y'; }   // 流れ弾
       if (r.results.some(function(x){ return x.outcome==='fumble'; })){
         var fm = st && st.fumble;
         if (fm && fm.lead){ await tellPages([fm.lead]); if (!T) return; }
@@ -256,16 +261,18 @@
       var t = pages.join('\n'); call('say', t); await wait(Math.min(6000, 1800 + t.length*45));
     }
     // 撃った数だけ銃声（view.shot）。当たった弾の時だけ、相手がダメージの動き＋数字
-    async function shots(u, t, results, hits){
-      var j = 0;
+    async function shots(u, t, results, hits, sk){
+      var j = 0, strays = [];
       for (var i=0;i<results.length;i++){
         call('shot', u, t, i);
         if (results[i].success && hits[j]){ var h = hits[j++]; t.hp = Math.max(0, t.hp - h.total);
           call('damage', t, h.total, { crit:h.crit, i:j-1 }); call('anim', t, 'hit', { restart:true }); call('update'); }
-        else if (!results[i].success) call('miss', t, { i:i });   // 外れた弾は銃声と同時に MISS
+        else if (!results[i].success){ call('miss', t, { i:i });   // 外れた弾は銃声と同時に MISS
+          if (sk && sk.shoot){ await wait(W.shot); var st = await stray(u, t, sk.dmg); if (!T) return strays; if (st) strays.push(st); } }
         await wait(W.shot);
       }
       await wait(W.hit);
+      return strays;
     }
     async function showHits(t, results, hits){
       var j = 0;
@@ -283,60 +290,120 @@
       if (t.side==='enemy'){ var k = units.indexOf(t); if (k>=0) units.splice(k, 1); }
       call('update');
     }
-    // 敵の手番（仮）：一番近い味方へ近づき、届けば殴る（ranged の敵は見通しがあれば撃つ）。庇われている味方は庇う人を狙う
+    // 敵の手番：様子見はしない。
+    //   銃の敵：動ける範囲で撃てる所（見通し・届く）へ動いて撃つ。物陰の隣を選びやすい。撃った後、残りの歩数で物陰へ寄って隠れる
+    //           どこからも撃てなければ、物陰を伝って近づいて隠れる
+    //   近接の敵：届く所まで寄って殴る。届かなければ近づく
+    //   庇われている味方は庇う人を狙う
     function enemyTurn(e){
       if (!T) return;
-      var best = null, bd = 1e9;
-      units.forEach(function(a){ if (a.side!=='ally' || !alive(a)) return; var dd = hitDist(e, a); if (dd < bd){ bd = dd; best = a; } });
-      if (!best){ endTurn(); return; }
-      var cov = G && G.coverOf(units, best); if (cov) best = cov;
-      var range = e.ranged ? (e.range || 8) : R.enemyReach;
-      function can(){ return hitDist(e, best) <= range && (!e.ranged || !V.canSee || V.canSee(e, best)); }
-      function attack(){
-        if (!T) return;
-        if (!can()){ tellPages([e.name+' は様子をうかがっている' + (e.ranged && best.stance==='hide' ? '\n（'+best.name+' は物陰に隠れている）' : '')]).then(function(){ if (T) setTimeout(endTurn, W.next); }); return; }   // 語りの窓（タップで進む）
-        attackGo();
+      var foes = units.filter(function(a){ return a.side==='ally' && alive(a); });
+      if (!foes.length){ endTurn(); return; }
+      var range = e.ranged ? (e.range || 8) : R.enemyReach, steps = R.enemyStep;
+      function sees(p, a){ return hitDist(p, a) <= range && (!e.ranged || !V.canSee || V.canSee(p, a)); }
+      function pick(p){ var b = null, bd = 1e9; foes.forEach(function(a){ var t = (G && G.coverOf(units, a)) || a; if (!sees(p, t)) return; var dd = hitDist(p, t); if (dd < bd){ bd = dd; b = t; } }); return b; }
+      function nearFoe(p){ var b = null, bd = 1e9; foes.forEach(function(a){ var dd = dist(p, a); if (dd < bd){ bd = dd; b = a; } }); return b; }
+      function cover(p){ return !!(V.nextToCover && call('nextToCover', { c:p.c, r:p.r, side:e.side })); }
+      function cells(n){ var out = [{ c:e.c, r:e.r, path:[] }];
+        for (var dx=-n; dx<=n; dx++) for (var dy=-n; dy<=n; dy++){ if (!dx && !dy) continue;
+          var c = e.c+dx, r = e.r+dy; if (call('blocked', c, r) || call('unitAt', c, r)) continue;
+          var p = call('path', e, c, r); if (p && p.length && p.length <= n) out.push({ c:c, r:r, path:p }); }
+        return out; }
+      function go(o){ return o.path.length ? walk(e, o.path) : Promise.resolve(); }
+      // 物陰に隠れる（隣に物陰が無ければ、残りの歩数で物陰の隣へ寄ってから）
+      async function hide(left){
+        if (!T || !alive(e) || !e.ranged || !G) return '';
+        if (!cover(e) && left > 0){ var cs = cells(left).filter(function(o){ return o.path.length && cover(o); });
+          var f = nearFoe(e); cs.sort(function(a, b){ return a.path.length - b.path.length || (f ? dist(b, f) - dist(a, f) : 0); });
+          if (cs[0]){ await go(cs[0]); if (!T || !alive(e)) return ''; } }
+        if (!cover(e)) return '';
+        G.set(e, 'hide'); call('stance', e, 'hide'); return e.name + ' は物陰に身を隠した';
       }
-      // 遠距離の敵：構える（view.enemyAim：狙いの演出・ひとこと）→ 簡易ダイス（view.enemyRoll）→ 銃声（view.shot）と同時にダメージか MISS
-      // 近接の敵：今まで通り、動きのあと少しして当たり外れ
-      async function attackGo(){
-        call('face', e, best);
-        var d = 1 + (Math.random()*100|0), hitOk = d <= R.enemyHit, gun = e.ranged && V.enemyAim;
-        if (gun){
-          await call('enemyAim', e, best); if (!T) return;
-          if (V.enemyRoll){ await call('enemyRoll', e, best, d, hitOk); if (!T) return; }
-          call('shot', e, best, 0);
-        } else { call('anim', e, e.ranged ? 'fire' : 'slash'); await wait(W.enemyHit); if (!T) return; }
-        var fin = function(){ if (gun) call('enemyAimEnd', e, best); };
-        if (hitOk){
-          var raw = 1 + (Math.random()*R.enemyDmg|0), dmg = G ? G.reduce(best, raw) : raw;
-          best.hp = Math.max(0, best.hp - dmg);
-          call('damage', best, dmg, { i:0, from:e }); call('anim', best, best.hp>0 ? 'hit' : 'defeat', { restart:true });
-          var how = best.stance==='cover' ? '（庇って半分）' : best.stance==='defend' ? '（防御で半分）' : '';
-          var txt = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:true, outcome:'success' }], hits:[{ total:dmg }] }) : '';
-          if (gun) await wait(W.hit); if (!T) return; fin();
-          if (txt && V.tell){ call('update'); var pg = txt.pages.slice(); if (how || best.hp<=0) pg[pg.length-1] += how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''); await call('tell', pg); if (T) setTimeout(endTurn, W.next); return; }
-          if (txt) txt = txt.pages.join('\n');
-          call('say', txt ? txt + how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : '') : e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'！ '+best.name+' に '+dmg+' のダメージ'+how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
-        } else { call('anim', best, 'afraid', { restart:true }); call('miss', best, { i:0 }); var tx2 = V.story ? call('story', { skill:{ id:e.ranged ? 'enemyGun' : 'enemy' }, actor:e, target:best, results:[{ success:false, outcome:'fail' }], hits:[] }) : '';
-          if (gun) await wait(W.hit); if (!T) return; fin();
-          if (tx2 && V.tell){ await call('tell', tx2.pages); if (T) setTimeout(endTurn, W.next); return; }
-          if (tx2) tx2 = tx2.pages.join('\n');
-          call('say', tx2 || e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'は外れた'); }
-        call('update'); setTimeout(endTurn, W.enemyEnd);
-      }
-      if (can()){ attack(); return; }
-      // 届く所（殴れる・撃てる）の中で、一番近く行ける所へ
-      var goal = null, gl = 1e9, k = Math.min(range, 4) + (G ? G.DEFAULTS.coverRad : 1);
-      for (var dx=-k; dx<=k; dx++) for (var dy=-k; dy<=k; dy++){
-        var c = best.c+dx, r = best.r+dy;
-        if (call('blocked', c, r) || call('unitAt', c, r)) continue;
-        if (hitDist({ c:c, r:r }, best) > range) continue;
-        var p = call('path', e, c, r); if (p && p.length < gl){ gl = p.length; goal = p; }
-      }
-      if (!goal){ attack(); return; }
-      walk(e, goal.slice(0, R.enemyStep)).then(function(){ if (!alive(e)){ fell(e); return; } if (can()) call('face', e, best); setTimeout(attack, W.enemyPrep); });   // 動いたあと、相手を向いて一呼吸おいてから攻撃
+      (async function(){
+        var cs = cells(steps), moved = 0, target = null;
+        if (e.ranged){
+          var opts = cs.map(function(o){ return { o:o, t:pick(o) }; }).filter(function(x){ return x.t; });
+          if (opts.length){
+            function sc(x){ return (cover(x.o) ? 0 : 3) + x.o.path.length + (onLine({ c:x.o.c, r:x.o.r, side:e.side, id:e.id }, x.t).length ? 6 : 0); }   // 物陰の隣・動きが少ない・仲間が射線に入らない所
+            opts.sort(function(a, b){ return sc(a) - sc(b); });
+            await go(opts[0].o); moved = opts[0].o.path.length; target = opts[0].t;
+          } else {   // 撃てる所が無い：物陰を伝って近づく
+            var f = nearFoe(e); cs.sort(function(a, b){ return (dist(a, f)*2 + (cover(a) ? 0 : 3)) - (dist(b, f)*2 + (cover(b) ? 0 : 3)); });
+            await go(cs[0]); if (!T) return; if (!alive(e)){ fell(e); return; }
+            var hm = await hide(0); if (!T) return;
+            call('say', e.name + ' は距離を詰めた' + (hm ? '\n' + hm : '')); call('update'); setTimeout(endTurn, W.enemyEnd); return;
+          }
+        } else {
+          target = pick(e);
+          if (!target){   // 届く所まで寄る（届かなければ近づく）
+            var f2 = nearFoe(e), reach = cs.filter(function(o){ return pick(o); });
+            var list = reach.length ? reach : cs; list.sort(function(a, b){ return (reach.length ? a.path.length - b.path.length : 0) || dist(a, f2) - dist(b, f2); });
+            await go(list[0]); moved = list[0].path.length; target = pick(e);
+          }
+          if (!target){ if (!T) return; if (!alive(e)){ fell(e); return; } call('say', e.name + ' は距離を詰めた'); call('update'); setTimeout(endTurn, W.enemyEnd); return; }
+        }
+        if (!T) return; if (!alive(e)){ fell(e); return; }
+        call('face', e, target); if (moved) await wait(W.enemyPrep); if (!T) return;
+        await attackGo(e, target); if (!T) return;
+        var hm2 = await hide(steps - moved); if (!T) return;
+        if (hm2) call('say', hm2);
+        call('update'); setTimeout(endTurn, hm2 ? W.enemyEnd : W.next);
+      })();
     }
+    // 敵の攻撃。遠距離：構える（view.enemyAim：狙いの演出・ひとこと）→ 簡易ダイス（view.enemyRoll）→ 銃声（view.shot）と同時にダメージか MISS
+    //   外れた時、射線上に敵の仲間がいれば流れ弾の判定。近接：動きのあと少しして当たり外れ
+    async function attackGo(e, best){
+      var d = 1 + (Math.random()*100|0), hitOk = d <= R.enemyHit, gun = e.ranged && V.enemyAim, line = e.ranged ? onLine(e, best) : [];
+      if (gun){
+        await call('enemyAim', e, best, line); if (!T) return;
+        if (V.enemyRoll){ await call('enemyRoll', e, best, d, hitOk); if (!T) return; }
+        call('shot', e, best, 0);
+      } else { call('anim', e, e.ranged ? 'fire' : 'slash'); await wait(W.enemyHit); if (!T) return; }
+      var fin = function(){ if (gun) call('enemyAimEnd', e, best); };
+      var sk = { id:e.ranged ? 'enemyGun' : 'enemy' };
+      if (hitOk){
+        var raw = 1 + (Math.random()*R.enemyDmg|0), dmg = G ? G.reduce(best, raw) : raw;
+        best.hp = Math.max(0, best.hp - dmg);
+        call('damage', best, dmg, { i:0, from:e }); call('anim', best, best.hp>0 ? 'hit' : 'defeat', { restart:true });
+        var how = best.stance==='cover' ? '（庇って半分）' : best.stance==='defend' ? '（防御で半分）' : '';
+        var txt = V.story ? call('story', { skill:sk, actor:e, target:best, results:[{ success:true, outcome:'success' }], hits:[{ total:dmg }] }) : '';
+        if (gun) await wait(W.hit); if (!T) return; fin(); call('update');
+        if (txt && V.tell){ var pg = txt.pages.slice(); if (how || best.hp<=0) pg[pg.length-1] += how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''); await call('tell', pg); return; }
+        if (txt) txt = txt.pages.join('\n');
+        call('say', txt ? txt + how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : '') : e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'！ '+best.name+' に '+dmg+' のダメージ'+how + (best.hp<=0 ? '\n'+best.name+' は倒れた' : ''));
+        await wait(W.enemyEnd);
+      } else {
+        call('anim', best, 'afraid', { restart:true }); call('miss', best, { i:0 });
+        var tx2 = V.story ? call('story', { skill:sk, actor:e, target:best, results:[{ success:false, outcome:'fail' }], hits:[] }) : '';
+        if (gun) await wait(W.hit); if (!T) return;
+        var st = e.ranged ? await stray(e, best, '1D' + R.enemyDmg) : null; if (!T) return;   // 流れ弾
+        fin();
+        var pages = tx2 ? tx2.pages.slice() : [e.name+' の'+(e.ranged ? '射撃' : '攻撃')+'は外れた'];
+        if (st) pages.push(strayText(st));
+        await tellPages(pages);
+      }
+    }
+    // 射線の上にいる、撃つ人の仲間（撃つ人→相手の線から ffWidth マス以内、二人のあいだ。撃つ人に近い順）
+    function onLine(a, t){
+      var dx = t.c - a.c, dy = t.r - a.r, L2 = dx*dx + dy*dy; if (!L2) return [];
+      return units.filter(function(u){ return u!==a && u.id!==a.id && u!==t && alive(u) && u.side===a.side; }).map(function(u){
+        var k = ((u.c-a.c)*dx + (u.r-a.r)*dy)/L2, px = a.c + dx*k - u.c, py = a.r + dy*k - u.r; return { u:u, k:k, d:Math.sqrt(px*px + py*py) }; })
+        .filter(function(o){ return o.k > 0 && o.k < 1 && o.d <= R.ffWidth; }).sort(function(x, y){ return x.k - y.k; }).map(function(o){ return o.u; });
+    }
+    function lineWarn(list){ return list.length ? '⚠ 射線上に ' + list.map(function(u){ return u.name; }).join('・') + ' がいる（外れると当たるかもしれない）' : ''; }
+    function rollF(f){ var t = 0; String(f || '1D3').toUpperCase().replace(/\s/g, '').split('+').forEach(function(p){ var m = p.match(/^(\d*)D(\d+)$/); if (m){ for (var i=0;i<(+m[1]||1);i++) t += 1 + (Math.random()*(+m[2])|0); } else if (/^\d+$/.test(p)) t += +p; }); return Math.max(1, t); }
+    // 外れた弾が、射線上の仲間に当たるか（view.ffRoll で簡易ダイスを見せる）。当たれば { u, dmg }
+    async function stray(a, t, formula){
+      var list = onLine(a, t); if (!list.length) return null;
+      var f = list[0], d = 1 + (Math.random()*100|0), hit = d <= R.ffChance;
+      if (V.ffRoll){ await call('ffRoll', a, f, d, hit); if (!T) return null; }
+      if (!hit) return null;
+      var dmg = G ? G.reduce(f, rollF(formula)) : rollF(formula); f.hp = Math.max(0, f.hp - dmg);
+      call('damage', f, dmg, { i:0, from:a, stray:true }); call('anim', f, f.hp>0 ? 'hit' : 'defeat', { restart:true }); call('update');
+      await wait(W.hit);
+      return { u:f, dmg:dmg };
+    }
+    function strayText(st){ return '流れ弾が ' + st.u.name + ' に当たった！ ' + st.dmg + ' のダメージ' + (st.u.hp<=0 ? '\n' + st.u.name + ' は倒れた' : ''); }
 
     return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },
       cancel:function(){ if (T && (T.mode==='move' || T.mode==='target')) backToRing(); },
