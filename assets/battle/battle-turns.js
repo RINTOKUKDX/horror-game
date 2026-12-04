@@ -53,8 +53,9 @@
 // 照準のミニゲーム：view.aimGame(撃つ人, 相手, 回数, 技能) → Promise<[{ unit|null }…]> があると、遠距離（shoot）は狙いの演出のあとミニゲームで撃つ。
 //   弾ごとに { unit, mod }：mod＝狙いの良さで成功率に足す%。当たったキャラ（null＝相手が照準から外れていた → ダイス無しで外れ）。キャラが決まった弾だけダイス。失敗なら外れ。
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
+//   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.24.0';
+  var VERSION = '1.25.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -335,7 +336,7 @@
           if (f.side==='enemy' && f.armor) dmg = Math.max(0, dmg - f.armor);
           f.hp = Math.max(0, f.hp - dmg); call('damage', f, dmg, { i:0, from:u, stray:true }); call('anim', f, f.hp>0 ? 'hit' : 'defeat', { restart:true }); call('update');
           side.push({ u:f, dmg:dmg }); }
-        else call('miss', x.unit || t, { i:i });
+        else { call('shotMiss', u, x.unit || t, i); call('miss', x.unit || t, { i:i }); }
         await wait(W.shot);
       }
       await wait(W.hit);
