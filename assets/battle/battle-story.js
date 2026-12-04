@@ -12,9 +12,10 @@
 //   s.fumble  → null または { lead:'…暴発だ。', formula:'1D3', result:function(数){ return '銃の暴発により…探索者Aは2のダメージ' } }
 //              （lead を出す → ダメージロール → result(出た数) を出す）
 //   story.rollFormula('1D3') → 数（ダイスを使わない時の代わり）
+//   story.feel(装甲, 'melee'|'gun'|'throw', 相手の名前) → 当たった時の手応えの文（装甲の硬さで変わる。FEEL の表）
 // 文と数値は TABLES と DEFAULTS に集約。
 (function(){
-  var VERSION = '2.0.1';
+  var VERSION = '2.1.0';
   var DEFAULTS = {
     small: 2, mid: 5,   // ダメージがこれ以下なら「小」「中」、超えたら「大」
     parts: ['腕', '脚', '肩', '脇腹', '胴', '太もも', '二の腕', 'ふくらはぎ'],
@@ -108,6 +109,21 @@
         c:['会心の一撃が{敵}の{急所}を捉えた。'], x:['攻撃は外れてしまった。'], ok:['うまくいった。'], f:['手元が狂った。'], fr:['{攻}は自分を傷つけてしまった。'] },
       many:{ open:['{攻}は{k}度続けて仕掛けた。'], all:['そのすべてが{敵}を捉えた。'], some:['そのうち{h}度が{敵}を捉えた。'], none:['だが、どれも{敵}には届かなかった。'], crit:['とりわけ一撃は急所を捉えた。'], f:['だが最後に、手元が狂った。'] } }
   };
+  // 当たった時の手応え：装甲の段階（soft 柔らかい／normal ふつう／hard 硬い／iron とても硬い）× 攻め方（melee 殴る・蹴る／gun 撃つ／throw 投げる）
+  var FEEL_STEP = [ [0, 'soft'], [2, 'normal'], [5, 'hard'], [99, 'iron'] ];   // 装甲がこの数以下ならその段階
+  var FEEL = {
+    melee:{ soft:['確かな手応えがあった。拳が柔らかな肉に深くめり込む。', '鈍い感触とともに、{敵}の体が大きく折れ曲がった。'],
+            normal:['当たった。だが、思ったほど効いていない。', '衣の下に、何か硬いものを着込んでいる感触がした。'],
+            hard:['硬い。まるで分厚い革を叩いているようだ。', '打ちつけた手がじんと痺れた。――こいつは硬い。'],
+            iron:['渾身の力で殴りつけた。だが、返ってきたのは岩を打ったような鈍い痛みだけだった。\n――{敵}は、身じろぎひとつしない。', '骨まで響く衝撃が、そのまま自分の腕に跳ね返ってきた。\n{敵}は、何事もなかったかのようにこちらを見ている。'] },
+    gun:  { soft:['弾が肉を裂く、くぐもった音がした。', '撃ち込んだ弾は、{敵}の体に深く沈んでいった。'],
+            normal:['命中した。だが、何かに弾の勢いを殺された。', '{敵}はよろめいたが、倒れるほどではない。'],
+            hard:['弾は確かに届いた。しかし、跳ね返るような甲高い音がした。', '火花が散った。服の下に、硬い何かがある。'],
+            iron:['何発撃ち込んでも、乾いた音が返ってくるだけだ。\n――効いていない。', '弾は{敵}の表面で潰れ、ぽとりと足元に落ちた。'] },
+    throw:{ soft:['鈍い音を立てて、{敵}の体にめり込んだ。', 'まともに当たった。{敵}が苦しげに身をよじる。'],
+            normal:['当たった。だが、{敵}はわずかによろめいただけだ。', '{敵}は顔をしかめたが、すぐに体勢を立て直した。'],
+            hard:['ごつりと硬い音を立てて弾かれた。', '当たった物のほうが砕けそうな手応えだった。'],
+            iron:['まるで壁に投げつけたかのように、跳ね返って足元に転がった。\n――{敵}は気にも留めていない。'] } };
   var KAN = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二'];
 
   function create(o){
@@ -160,8 +176,12 @@
       }
       return { pages:pages, fumble:fumble };
     }
-    return { compose:compose, key:key, rollFormula:rollFormula,
+    function feel(armor, how, name){
+      var st = 'iron'; for (var i=0;i<FEEL_STEP.length;i++) if ((armor|0) <= FEEL_STEP[i][0]){ st = FEEL_STEP[i][1]; break; }
+      var tb = FEEL[how] || FEEL.melee; return fill(pick(tb[st], 'feel'+how+st), { a:'', t:name || '', k:0, h:0 });
+    }
+    return { compose:compose, key:key, rollFormula:rollFormula, feel:feel,
       fumbleDamage:function(i){ var tb = T[key(i.skill, i.item)] || T._; return rollFormula(tb.fd != null ? tb.fd : 1); } };
   }
-  window.BattleStory = { VERSION:VERSION, DEFAULTS:DEFAULTS, TABLES:TABLES, create:create };
+  window.BattleStory = { VERSION:VERSION, DEFAULTS:DEFAULTS, TABLES:TABLES, FEEL:FEEL, FEEL_STEP:FEEL_STEP, create:create };
 })();
