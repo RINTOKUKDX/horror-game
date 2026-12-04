@@ -8,10 +8,11 @@
 //                                名前はプログラムで作る仮の曲（'battle'＝戦闘、'explore'＝探索）か、{ url:'bgm/曲.mp3' }（用意した曲。素材えらびで選んだ場所をそのまま渡せる）
 //   snd.amb('港')                環境音（くり返し流す）。null で止める。{ vol:.5 } で大きさ
 //   snd.se('拳銃を撃つ', { vol, rate, max, delay })   効果音を1回。max＝長い音を何秒で切るか（最後はフェード）
+//   snd.ui('knock'|'switch', 強い)   ボタンの音（knock＝重い木の「コッ」をその場で作る、switch＝古いスイッチの「カチッ」）。強い＝決定
 //   snd.volume('bgm'|'amb'|'se'|'master', 0〜1)   音量
 //   snd.mute(true/false)
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
 
   // 数値はここに集める
   var DEFAULTS = {
@@ -19,7 +20,9 @@
     bgmIn: 1.6, bgmOut: 1.2,                 // BGM のフェード（秒）
     ambIn: 2.0, ambOut: 1.5,                 // 環境音のフェード（秒）
     seTail: .25,                             // 効果音を max で切る時のフェード（秒）
-    beat: .78                                // 戦闘の曲の鼓動の間隔（秒）
+    beat: .78,                               // 戦闘の曲の鼓動の間隔（秒）
+    ui: { knock:{ f:[210, 115], len:.09, vol:[.55, 1], noise:950 },   // ボタンの「コッ」：音の高さ（始め→終わり Hz）・長さ（秒）・大きさ［弱い, 決定］・木の響き（Hz）
+          'switch':{ name:'スイッチを押す', max:.16, vol:[.55, 1.05] } }   // ボタンの「カチッ」：素材・切る長さ（秒）・大きさ［弱い, 決定］
   };
 
   function create(o){
@@ -124,11 +127,25 @@
         s.start(t); s.stop(t + end + .05);
       });
     }
+    // ボタンの音
+    function ui(kind, strong){
+      if (!ctx() || muted) return; var U = D.ui[kind] || D.ui.knock, k = strong ? 1 : 0;
+      if (kind === 'switch'){ se(U.name, { vol:U.vol[k], max:U.max, rate:strong ? .92 : 1.05 }); return; }
+      var t = AC.currentTime + .005, v = U.vol[k], len = U.len*(strong ? 1.35 : 1);
+      var o1 = AC.createOscillator(), g1 = AC.createGain(); o1.type = 'sine';   // 低い胴鳴り
+      o1.frequency.setValueAtTime(U.f[0]*(strong ? .85 : 1), t); o1.frequency.exponentialRampToValueAtTime(U.f[1], t + len);
+      g1.gain.setValueAtTime(.0001, t); g1.gain.exponentialRampToValueAtTime(v, t + .004); g1.gain.exponentialRampToValueAtTime(.0001, t + len*1.4);
+      o1.connect(g1); g1.connect(busS); o1.start(t); o1.stop(t + len*1.5);
+      var n = AC.createBufferSource(), bp = AC.createBiquadFilter(), g2 = AC.createGain();   // 木を叩いた「コ」の擦れ
+      n.buffer = nbuf; bp.type = 'bandpass'; bp.frequency.value = U.noise; bp.Q.value = 3;
+      g2.gain.setValueAtTime(v*.9, t); g2.gain.exponentialRampToValueAtTime(.0001, t + .035*(strong ? 1.4 : 1));
+      n.connect(bp); bp.connect(g2); g2.connect(busS); n.start(t, Math.random()*2, .08);
+    }
     function volume(kind, v){ D[kind] = v; if (!AC) return; var g = { master:master, bgm:busB, amb:busA, se:busS }[kind]; if (g) fadeTo(g, muted && kind==='master' ? 0 : v, .2); }
     function mute(on){ muted = !!on; if (AC) fadeTo(master, muted ? 0 : D.master, .4); }
     function preload(list){ if (!ctx()) return; list.forEach(load); }
 
-    return { unlock:unlock, bgm:bgm, amb:amb, se:se, volume:volume, mute:mute, preload:preload, muted:function(){ return muted; } };
+    return { unlock:unlock, bgm:bgm, amb:amb, se:se, ui:ui, volume:volume, mute:mute, preload:preload, muted:function(){ return muted; } };
   }
 
   window.SoundBox = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
