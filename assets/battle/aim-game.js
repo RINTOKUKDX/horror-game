@@ -1,0 +1,120 @@
+// 照準のミニゲーム（AimGame）
+// 遠距離で「射撃」ボタンを押したあとの数秒。照準は画面の真ん中に固定で、画面のどこをなぞっても景色（カメラ）のほうが動く。
+// 上のバーが満タンになると自動で撃つ。照準はときどき、操作と違う方へゆらっと流れる（技能が高いほど小さく・少なく）。
+// 弾は照準の円の中のどこかへ。円に重なっているキャラの広さの割合で、どのキャラに当たるかを決める。相手が円に入っていなければ外れ（null）。
+// 部品は計算と見せ方だけ。カメラを動かすのも、キャラの画面上の形を出すのもページ側。
+//
+// 使い方（ページ側）
+//   <script src="../assets/battle/aim-game.js"></script>
+//   var ag = AimGame.create({ parent:stage });
+//   ag.play({
+//     n: 3, rate: 50,                         弾の数・技能の成功率（ブレの大きさに使う）
+//     target: 'e1',                           狙う相手の id
+//     look(x, y)                              景色の向き（px。右・下が＋）。ページがカメラへ（Board3D.aimLook など）
+//     shapes() → [{ id, x, y, w, h, foe }]   キャラの画面上の四角（x,y＝左上）。手前の順。撃つ人は入れない
+//     fire(i)                                 i 発目を撃った時（銃声・反動はページ側）
+//   }).then(function(list){ … })             list＝[{ id|null, x, y }…]（弾ごと）
+//   ag.stop()                                 途中でやめる（Promise は null で終わる）
+(function(){
+  var VERSION = '1.0.0';
+  var DEFAULTS = {
+    time: 3000,          // 狙える長さ（ミリ秒）
+    radius: .065,        // 照準の円の半径（画面の高さに対する割合）
+    minR: 20,            // 円の半径の最小(px)
+    drag: .9,            // 指の動き → 景色の動き
+    gap: 170,            // 連射の間（ミリ秒）
+    sway: { amp:[1.1, .35], move:[.75, .3], wait:[700, 1600], speed:2.2 },   // ゆらっと流れる：大きさ（円の半径の何倍。成功率0%→100%）・流れる確率・次に流れるまで（ミリ秒）・追う速さ
+    samples: 240,        // 円の中を数える点の数
+    color: '#e8e2d0', hot: '#ff4a40', fade: 300,
+    after: 450           // 撃ち終わってから閉じるまで（ミリ秒）
+  };
+  var css = '.agm{position:absolute;inset:0;z-index:31;touch-action:none;opacity:0;pointer-events:none;transition:opacity .3s ease}.agm.on{opacity:1;pointer-events:auto}'
+    + '.agm canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}'
+    + '.agm-bar{position:absolute;left:50%;top:7%;width:38%;height:10px;transform:translateX(-50%);border:1px solid rgba(232,226,208,.7);border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden;pointer-events:none}'
+    + '.agm-bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#c9a34a,#ff5a40)}'
+    + '.agm-tip{position:absolute;left:50%;top:calc(7% + 16px);transform:translateX(-50%);color:#e8e2d0;font:13px/1.4 sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}';
+  function lerp(a, b, k){ return a + (b - a)*k; }
+  function create(o){
+    if (!document.getElementById('agmCss')){ var st = document.createElement('style'); st.id = 'agmCss'; st.textContent = css; document.head.appendChild(st); }
+    var D = Object.assign({}, DEFAULTS, o.opt || {});
+    var el = null, cv, g, bar, raf = 0, cur = null;
+    // 円の中の点（ひまわりの並び）。半径1の円
+    var pts = []; for (var i=0;i<D.samples;i++){ var rr = Math.sqrt((i+.5)/D.samples), a = i*2.39996; pts.push([Math.cos(a)*rr, Math.sin(a)*rr]); }
+    function build(){
+      el = document.createElement('div'); el.className = 'agm';
+      el.innerHTML = '<canvas></canvas><div class="agm-bar"><i></i></div><div class="agm-tip">画面をなぞって狙う</div>';
+      o.parent.appendChild(el); cv = el.querySelector('canvas'); g = cv.getContext('2d'); bar = el.querySelector('.agm-bar i');
+    }
+    // 円に重なったキャラ：点ごとに一番手前のキャラを数える
+    function cover(cx, cy, R, list){
+      var cnt = {}, hit = [];
+      for (var i=0;i<pts.length;i++){ var x = cx + pts[i][0]*R, y = cy + pts[i][1]*R;
+        for (var j=0;j<list.length;j++){ var s = list[j]; if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h){ cnt[s.id] = (cnt[s.id]||0) + 1; hit.push([x, y, s.id]); break; } } }
+      return { cnt:cnt, hit:hit };
+    }
+    function play(p){
+      stop(); if (!el) build();
+      var W = o.parent.clientWidth || innerWidth, H = o.parent.clientHeight || innerHeight;
+      cv.width = W*(devicePixelRatio||1); cv.height = H*(devicePixelRatio||1); g.setTransform(devicePixelRatio||1, 0, 0, devicePixelRatio||1, 0, 0);
+      var R = Math.max(D.minR, H*D.radius), k = Math.max(0, Math.min(1, (p.rate||0)/100)), S = D.sway;
+      var amp = R*lerp(S.amp[0], S.amp[1], k), mv = lerp(S.move[0], S.move[1], k);
+      var c = { p:p, t0:performance.now(), dx:0, dy:0, sx:0, sy:0, gx:0, gy:0, next:0, fired:[], shot:0, done:false, last:performance.now(), sparks:[] };
+      cur = c; bar.style.width = '0'; el.querySelector('.agm-tip').style.opacity = '1';
+      var down = null;
+      el.onpointerdown = function(e){ down = { x:e.clientX, y:e.clientY, id:e.pointerId }; try{ el.setPointerCapture(e.pointerId); }catch(_){} };
+      el.onpointermove = function(e){ if (!down || e.pointerId !== down.id || c.done) return; c.dx += (e.clientX - down.x)*D.drag; c.dy += (e.clientY - down.y)*D.drag; down.x = e.clientX; down.y = e.clientY; };
+      el.onpointerup = el.onpointercancel = function(){ down = null; };
+      requestAnimationFrame(function(){ el.classList.add('on'); });
+      return new Promise(function(ok){
+        c.ok = ok;
+        function frame(now){
+          if (cur !== c) return;
+          var dt = Math.min(.05, (now - c.last)/1000); c.last = now;
+          // ゆらっと流れる：時々、新しい行き先を決める（動かない時もある）
+          if (now >= c.next){ c.next = now + lerp(S.wait[0], S.wait[1], Math.random());
+            if (Math.random() < mv){ var a = Math.random()*Math.PI*2, m = amp*(.4 + .6*Math.random()); c.gx = Math.cos(a)*m; c.gy = Math.sin(a)*m; } }
+          var e = 1 - Math.exp(-S.speed*dt); c.sx += (c.gx - c.sx)*e; c.sy += (c.gy - c.sy)*e;
+          if (p.look) p.look(c.dx + c.sx, c.dy + c.sy);
+          var list = p.shapes ? p.shapes() || [] : [];
+          var cx = W/2, cy = H/2, cvr = cover(cx, cy, R, list), onFoe = !!cvr.cnt[p.target];
+          var el2 = now - c.t0, fill = Math.min(1, el2/D.time); bar.style.width = (fill*100) + '%';
+          // 満タン：弾の数だけ連射。弾ごとに、その時の円で当たるキャラを決める
+          if (fill >= 1 && c.shot < (p.n||1) && now >= (c.nextShot||0)){
+            var pick = null, x = cx, y = cy;
+            if (cvr.cnt[p.target] && cvr.hit.length){ var h = cvr.hit[Math.random()*cvr.hit.length|0]; pick = h[2]; x = h[0]; y = h[1]; }
+            else { var q = pts[Math.random()*pts.length|0]; x = cx + q[0]*R; y = cy + q[1]*R; }
+            c.fired.push({ id:pick, x:x, y:y }); c.sparks.push({ x:x, y:y, t:now });
+            if (p.fire) p.fire(c.shot); c.shot++; c.nextShot = now + D.gap;
+            if (c.shot >= (p.n||1)){ c.done = true; c.end = now + D.after; el.querySelector('.agm-tip').style.opacity = '0'; }
+          }
+          draw(cx, cy, R, onFoe, now, c);
+          if (c.done && now >= c.end){ var res = c.fired; close(); ok(res); return; }
+          raf = requestAnimationFrame(frame);
+        }
+        raf = requestAnimationFrame(frame);
+      });
+    }
+    function draw(cx, cy, R, hot, now, c){
+      var W = cv.width/(devicePixelRatio||1), H = cv.height/(devicePixelRatio||1);
+      g.clearRect(0, 0, W, H);
+      var vg = g.createRadialGradient(cx, cy, H*.25, cx, cy, Math.max(W, H)*.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)');   // 周りを少し暗く
+      g.fillStyle = vg; g.fillRect(0, 0, W, H);
+      var col = hot ? D.hot : D.color;
+      g.save(); g.strokeStyle = col; g.lineWidth = 2; g.shadowColor = col; g.shadowBlur = hot ? 12 : 6;
+      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI*2); g.stroke();
+      for (var i=0;i<4;i++){ var a = i*Math.PI/2; g.beginPath(); g.moveTo(cx + Math.cos(a)*(R+4), cy + Math.sin(a)*(R+4)); g.lineTo(cx + Math.cos(a)*(R+14), cy + Math.sin(a)*(R+14)); g.stroke(); }
+      g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 2, 0, Math.PI*2); g.fill(); g.restore();
+      c.sparks.forEach(function(s){ var k = (now - s.t)/400; if (k > 1) return;   // 弾の着いた所に小さな光
+        g.save(); g.globalAlpha = 1 - k; g.fillStyle = '#fff3c0'; g.shadowColor = '#ffb040'; g.shadowBlur = 14; g.beginPath(); g.arc(s.x, s.y, 3 + k*6, 0, Math.PI*2); g.fill(); g.restore(); });
+    }
+    function close(){
+      cancelAnimationFrame(raf); var c = cur; cur = null; if (!el) return;
+      el.classList.remove('on'); el.onpointerdown = el.onpointermove = el.onpointerup = el.onpointercancel = null;
+      if (c && c.p.look) c.p.look(null);
+      var e2 = el; setTimeout(function(){ if (!cur && e2 === el) g.clearRect(0, 0, cv.width, cv.height); }, D.fade);
+    }
+    function stop(){ if (!cur) return; var c = cur; close(); if (c.ok) c.ok(null); }
+    return { play:play, stop:stop };
+  }
+  window.AimGame = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
+})();

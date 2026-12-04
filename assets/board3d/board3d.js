@@ -38,6 +38,7 @@
 //   b.level(c, r) → そのマスの段（地面だけ）
 //   置き物に climb:1 を付けると、通れない物ではなく登れる物になる（高さ÷lv を四捨五入した段、最低1）。キャラはその上に立つ
 //   b.height(c, r) → そのマスに立った時の段（地面＋登れる置き物）
+//   b.aimLook(横の角度, 縦の角度)  今の画角のまま、カメラをその場で右・上へ向ける（度。照準のミニゲーム用。すぐ効く）。b.aimLook(null) でゆっくり戻す
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
@@ -56,7 +57,7 @@ import * as Scenery from './scenery.js';
 import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.30.1';
+var VERSION = '0.31.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -524,6 +525,8 @@ function create(opt){
     });
   }
   function follow(id){ followId = id; }
+  var aimL = { x:0, y:0, on:false };
+  function aimLook(x, y){ if (x == null){ aimL.on = false; return; } aimL.on = true; aimL.x = x; aimL.y = y || 0; }
   function focus(c, r){ followId = null; cam.gx = cx(c); cam.gz = cz(r); }   // マス（小数も可）を画面の中心へ（追うのはやめる）
   // キャラの画面上の位置（canvas の中の px）。h＝足元からの高さ（マス）
   var sp = new THREE.Vector3();
@@ -733,6 +736,8 @@ function create(opt){
     cam.ly = ease(cam.ly, cam.gly, C.ease, dt);
     camera.lookAt(cam.tx, .4 + cam.ly, cam.tz);
     cam.pi = ease(cam.pi, cam.gpi, C.ease, dt); if (cam.pi > .01) camera.rotateX(cam.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
+    if (!aimL.on){ aimL.x = ease(aimL.x, 0, C.ease, dt); aimL.y = ease(aimL.y, 0, C.ease, dt); }
+    if (Math.abs(aimL.x) > .001 || Math.abs(aimL.y) > .001){ camera.rotateY(-aimL.x*Math.PI/180); camera.rotateX(aimL.y*Math.PI/180); }   // 照準のミニゲーム：その場で向きを変える
     MistFog.attach(scene); MistFog.tick(now); dome.position.copy(camera.position);
     R.render(scene, camera);
   }
@@ -838,7 +843,7 @@ function create(opt){
   }
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, focus:focus, view:view, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
+    follow:follow, focus:focus, view:view, aimLook:aimLook, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
     level:level, height:height, jumpUnit:jumpUnit, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
