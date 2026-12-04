@@ -15,6 +15,7 @@
 //   k.crouch(true)       その場にしゃがむ（false で立つ）。フェードでなめらかに
 //   k.pose('wind'|'air'|'land'|'reach'|'pull'|null)  跳ぶ・よじ登る時の形（溜め・空中のバンザイ・忍者の着地・縁へ手を伸ばす・体を引き上げる）。なめらかに切り替わる
 //   k.flash(0xff2020, .45)  体が一瞬その色に光って、フェードで戻る（ダメージを受けた時）
+//   k.handPos() → {x,y,z}  右手の3Dの位置（銃口の光など）
 //   k.dispose()          消す
 //
 // 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
@@ -26,7 +27,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.11.0';
+var VERSION = '1.12.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -278,6 +279,11 @@ Inst.prototype.setLight = function(v){ this.light = v; };
 Inst.prototype.setRim = function(k){ this.rimK = k; if (!this.model) return;
   this.model.traverse(function(o){ if (o.isMesh) [].concat(o.material).forEach(function(m){ if (m.userData.rimU) m.userData.rimU.value.copy(m.userData.rimBase).multiplyScalar(k); }); }); };
 // 一瞬光る：初めて呼ばれた時に自分だけの材質に写し（同じモデルの他のキャラは光らない）、emissive をフェードで戻す
+// 右手（銃を持つ手）の3Dの位置 → {x,y,z}（骨が無ければ null）。銃口の光などに使う
+Inst.prototype.handPos = function(){
+  if (!this.model) return null; if (this._hand === undefined) this._hand = bone(this.model, 'RightHand') || null;
+  if (!this._hand) return null; var v = new THREE.Vector3(); this._hand.getWorldPosition(v); return { x:v.x, y:v.y, z:v.z };
+};
 Inst.prototype.flash = function(color, sec){
   var self = this; if (!this.model) return; sec = sec || .45;
   if (!this.flashMats){ this.flashMats = [];

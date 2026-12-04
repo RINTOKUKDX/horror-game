@@ -1,4 +1,4 @@
-/* 着弾の部品（BulletFX） v1.0.0
+/* 着弾の部品（BulletFX） v1.1.0
    撃たれた時の光と弾痕。
      味方が撃たれた：画面の手前に着弾の光（0.5秒）、その後ろに弾痕（5つから1つ）を残す。
                      場所はランダム、中心からの距離はダメージで決まる（弱いと端・強いと真ん中寄り）。弾痕は一部なら画面からはみ出してよい
@@ -9,11 +9,12 @@
      bf.screen(ダメージ)          画面に光＋弾痕
      bf.world(board, { c, r }, 何発目)   3D盤の敵に小さな光（board＝Board3D）
      bf.clear(秒)                 弾痕をフェードで消す（語りの窓が閉じた後）
+     bf.muzzle(board, {x,y,z})    撃った人の手元（銃口）に短い光＋硝煙（3Dの位置）
    数値は DEFAULTS に集約。
 */
 (function(){
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     frames: 16, cols: 4, time: .5,     // 光のコマ数・並び・長さ（秒）
     flash: .62,                        // 画面の光の大きさ（画面の高さに対する割合）
@@ -22,7 +23,8 @@
     dist: [.92, .12],                  // 中心からの距離（端までを1として、弱い時・強い時）
     holeIn: .08, clear: .9,            // 弾痕が出る・消える（秒）
     world: { size:2.2, h:1.0, spread:.28 },   // 敵の光：大きさ（マス）・高さ（胸）・散らす幅（マス）
-    z: 44                              // 画面の光と弾痕の重なり順（語りの窓 45 の下）
+    z: 44,                             // 画面の光と弾痕の重なり順（語りの窓 45 の下）
+    muzzle: { size:.55, time:.09, smoke:4, smokeSize:[.18, .7], smokeTime:1.4, rise:.35, alpha:.45 }   // 銃口：光の大きさ（マス）・長さ（秒）、硝煙の数・大きさ（始め→終わり）・消えるまで（秒）・上る高さ・濃さ
   };
   var css = '.bf-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;}'
     + '.bf-hole{position:absolute;transform:translate(-50%,-50%);opacity:0;transition:opacity var(--i) ease-out;filter:drop-shadow(0 0 1px rgba(0,0,0,.9)) drop-shadow(0 0 3px rgba(160,200,255,.35));}'
@@ -75,11 +77,35 @@
         t.offset.set((f%D.cols)/D.cols, 1 - (Math.floor(f/D.cols) + 1)/rows);
         requestAnimationFrame(step); })();
     }
+    // 銃口の光と硝煙：光は一瞬、煙はふくらみながら上って薄れる
+    var glowTex = null, smokeTex = null;
+    function radTex(T, stops){ var c = document.createElement('canvas'); c.width = c.height = 64; var g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+      stops.forEach(function(s){ gr.addColorStop(s[0], s[1]); }); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); var t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; }
+    function muzzle(B, p){
+      if (!B || !B.THREE || !p) return; var T = B.THREE, M = D.muzzle;
+      if (!glowTex) glowTex = radTex(T, [[0, 'rgba(255,250,220,1)'], [.25, 'rgba(255,200,90,.9)'], [.6, 'rgba(255,120,30,.35)'], [1, 'rgba(255,90,0,0)']]);
+      if (!smokeTex) smokeTex = radTex(T, [[0, 'rgba(200,200,205,.9)'], [.5, 'rgba(170,170,180,.45)'], [1, 'rgba(150,150,160,0)']]);
+      var fm = new T.SpriteMaterial({ map:glowTex, transparent:true, blending:T.AdditiveBlending, depthWrite:false, toneMapped:false, fog:false }), f = new T.Sprite(fm);
+      f.position.set(p.x, p.y, p.z); f.scale.set(M.size, M.size, 1); f.renderOrder = 8; fm.rotation = rnd(0, 6.283); B.scene.add(f);
+      var t0 = performance.now();
+      (function step(){ var k = (performance.now() - t0)/(M.time*1000);
+        if (k >= 1){ B.scene.remove(f); fm.dispose(); return; }
+        fm.opacity = 1 - k; var sc = M.size*(1 + k*.5); f.scale.set(sc, sc, 1); requestAnimationFrame(step); })();
+      for (var i=0;i<M.smoke;i++){ (function(i){
+        var sm = new T.SpriteMaterial({ map:smokeTex, transparent:true, depthWrite:false, opacity:0, fog:true }), s = new T.Sprite(sm), dx = rnd(-.08, .08), dz = rnd(-.08, .08), d0 = performance.now() + i*40;
+        s.position.set(p.x, p.y, p.z); s.renderOrder = 7; sm.rotation = rnd(0, 6.283); B.scene.add(s);
+        (function step(){ var k = (performance.now() - d0)/(M.smokeTime*1000);
+          if (k >= 1){ B.scene.remove(s); sm.dispose(); return; }
+          if (k > 0){ var e = 1 - Math.pow(1 - k, 2), sz = M.smokeSize[0] + (M.smokeSize[1] - M.smokeSize[0])*e;
+            s.scale.set(sz, sz, 1); s.position.set(p.x + dx*e*3, p.y + M.rise*e, p.z + dz*e*3); sm.opacity = M.alpha*(k < .1 ? k/.1 : 1 - (k - .1)/.9); sm.rotation += .004; }
+          requestAnimationFrame(step); })();
+      })(i); }
+    }
     function clear(sec){
       var c = sec != null ? sec : D.clear;
       layer.querySelectorAll('.bf-hole').forEach(function(h){ h.style.setProperty('--c', c + 's'); h.classList.add('off'); setTimeout(function(){ h.remove(); }, c*1000 + 50); });
     }
-    return { screen:screen, world:world, clear:clear };
+    return { screen:screen, world:world, clear:clear, muzzle:muzzle };
   }
   window.BulletFX = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
 })();
