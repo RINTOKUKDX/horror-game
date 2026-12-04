@@ -14,6 +14,7 @@
 //             max:届く最大マス, dmg:'1D10'（区分で変わる物は dmgBand:{near,mid,far}）, shots:1回の射撃で選べる最大発数, mag:装弾数,
 //             reload:リロードの行動P（0＝使い捨てで弾込め無し）, malf:故障ナンバー（ダイスがこれ以上で弾詰まり）,
 //             per1P:1Pで撃てる弾の数（連射できる銃ほど多い。省略は kick があれば3、なければ1）, perTurn:1手番に撃てる数の上限（狙撃銃は1。省略は無し）,
+//             gap:連射の間（ミリ秒。見た目の撃つ速さ。省略は標準＝300）,
 //             sway:ブレの強さ（1が普通・小さいほど安定）, scope:スコープ付き, kick:何発目から照準が大きく跳ねるか（null＝跳ねない）,
 //             burst:{ r:炸裂の半径マス, fall:1マス外へ行くごとの威力の割合 }（null＝炸裂しない）, fire:燃える } | null,
 //     melee:{ dmg:'1D4', misuse:true（本来の使い方ではない＝殴ると耐久が減る） } | null,
@@ -27,7 +28,7 @@
 //   ItemList.obtain(品物) → '職業：警察官' などの文   ItemList.QUALITY → 完成度の並び
 // 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
 (function(){
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
   var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '弓', '爆発物', '近接武器', '護身具', '日用品', '製作'];
   // 手に入れ方：anyone＝だれでも（店・家にある）、job＝職業があれば（job に職業名）、steal＝奪う・裏ルート、rare＝海外の舞台や特別なルート、craft＝製作で作る
@@ -36,7 +37,7 @@
   var N = ['near'], NM = ['near', 'mid'], NMF = ['near', 'mid', 'far'], MF = ['mid', 'far'];
   var FIRE_MELEE = { dmg:'1D4', misuse:true }, LONG_MELEE = { dmg:'1D6', misuse:true }, HEAVY_MELEE = { dmg:'1D8', misuse:true };
   var GUN_THROW = { dmg:'1D3', max:4, misuse:true }, LONG_THROW = { dmg:'1D4', max:3, misuse:true };
-  function gun(o){ var g = Object.assign({ min:0, shots:1, reload:3, malf:100, sway:1, scope:false, kick:null, burst:null, fire:false, per1P:null, perTurn:null }, o); if (g.per1P == null) g.per1P = g.kick ? 3 : 1; return g; }   // 1Pで撃てる数：連射する銃（kick あり）は3、ほかは1
+  function gun(o){ var g = Object.assign({ min:0, shots:1, reload:3, malf:100, sway:1, scope:false, kick:null, burst:null, fire:false, per1P:null, perTurn:null, gap:null }, o); if (g.per1P == null) g.per1P = g.kick ? 3 : 1; return g; }   // 1Pで撃てる数：連射する銃（kick あり）は3、ほかは1
 
   var ITEMS = [
     // ===== 拳銃（射撃・近〜中距離）=====
@@ -83,7 +84,7 @@
 
     // ===== 短機関銃（射撃・中距離。1マス以内は撃てない・3発目から大きく跳ねる）=====
     { id:'machinegun', name:'マシンガン', cat:'短機関銃', icon:'▬', basic:true, dur:3, note:'トンプソン。連射で照準が暴れる',
-      shoot:gun({ range:NM, best:'mid', min:1, max:12, dmg:'1D10+2', shots:6, mag:30, reload:3, sway:1.1, kick:3, malf:96 }), melee:HEAVY_MELEE, throw:LONG_THROW },
+      shoot:gun({ range:NM, best:'mid', min:1, max:12, dmg:'1D10+2', shots:12, mag:30, reload:3, sway:1.1, kick:3, per1P:2, gap:150, malf:96 }), melee:HEAVY_MELEE, throw:LONG_THROW },
     { id:'mp40', name:'MP40', cat:'短機関銃', icon:'▬', dur:3, note:'軍用の短機関銃',
       shoot:gun({ range:NM, best:'mid', min:1, max:12, dmg:'1D10', shots:6, mag:32, reload:3, sway:1, kick:3, malf:96 }), melee:HEAVY_MELEE, throw:LONG_THROW },
     { id:'sten', name:'ステンガン', cat:'短機関銃', icon:'▬', dur:2, note:'安く作られた短機関銃。よく詰まる',
