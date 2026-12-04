@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>持ち物の一覧</title>
-<meta name="page-ver" content="1.50.0">
+<meta name="page-ver" content="1.51.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#0b0908; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; --red:#e07a6a; }
@@ -34,6 +34,8 @@
   .band i.ok { color:#fff; border-color:var(--gold); }
   .band i.best { background:rgba(199,176,124,.3); }
   .warn { color:var(--red); }
+  .get { font-size:11px; color:#9fc99a; margin-top:2px; }
+  #tabs button.jp { border-color:#9fc99a; color:#cfe8c8; } #tabs button.jp.on { background:rgba(60,96,52,.95); color:#fff; }
   .dur { margin-top:6px; font-size:12px; }
   #ver { position:fixed; right:8px; bottom:4px; font-size:10px; color:var(--dim); pointer-events:none; }
   #start, #rot { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:#0b0908; text-align:center; transition:opacity .6s ease; }
@@ -47,13 +49,15 @@
 <div id="ver"></div>
 <div id="start"><b>タップして一覧を開く</b><span>全画面・横向きになります</span></div>
 <div id="rot"><b>横向きにしてください</b></div>
-<script src="../assets/items/item-list.js?v=1.50.0"></script>
+<script src="../assets/items/item-list.js?v=1.51.0"></script>
 <script>
 (function(){
   var PAGE_VER = 'v' + document.querySelector('meta[name="page-ver"]').content;
   var $ = function(id){ return document.getElementById(id); };
   $('ver').textContent = '持ち物の一覧 ' + PAGE_VER + ' ／ ItemList v' + ItemList.VERSION + '（' + ItemList.items.length + '品）';
-  var cur = ItemList.cats[0];
+  var cur = ItemList.cats[0], JP = '日本で手に入る';
+  var EFFECT = { stun:'気絶させることがある（人間だけ）', blind:'目をくらます（人間だけ）', trip:'踏んだ相手が転ぶ（敵も味方も）' };
+  function jpOk(it){ var h = ItemList.obtainOf(it).how; return h === 'anyone' || h === 'job' || h === 'steal' || h === 'craft'; }
   function esc(t){ return String(t == null ? '' : t).replace(/[&<>]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]; }); }
   function rw(k, v, cls){ return '<div class="rw"><span>' + k + '</span><em class="' + (cls || '') + '">' + v + '</em></div>'; }
   function sway(s){ return s <= .4 ? 'とても小さい' : s <= .7 ? '小さい' : s <= 1.05 ? '普通' : s <= 1.2 ? '大きい' : 'とても大きい'; }
@@ -61,7 +65,7 @@
   function shootHtml(s){
     if (!s) return '<div class="sec no"><h4>▪️撃つ</h4></div>';
     var B = ItemList.BANDS, band = ['near', 'mid', 'far'].map(function(k){ return '<i class="' + (s.range.indexOf(k) >= 0 ? 'ok' : '') + (s.best === k ? ' best' : '') + '">' + B[k].name + '</i>'; }).join('');
-    var dmg = s.dmgBand ? '近 ' + s.dmgBand.near + '／中 ' + s.dmgBand.mid + '／遠 ' + s.dmgBand.far : s.dmg;
+    var dmg = s.quality ? qual(s.quality) : s.dmg === '' ? 'ダメージなし' : s.dmgBand ? '近 ' + s.dmgBand.near + '／中 ' + s.dmgBand.mid + '／遠 ' + s.dmgBand.far : s.dmg;
     return '<div class="sec"><h4>▪️撃つ（射撃）</h4>'
       + '<div class="rw band"><span>距離</span><em>' + band + '</em></div>'
       + rw('届く', s.max + 'マス') + (s.min ? rw('撃てない近さ', s.min + 'マス以内', 'warn') : '')
@@ -72,9 +76,15 @@
       + (s.kick ? rw('連射', s.kick + '発目から照準が大きく跳ねる', 'warn') : '')
       + (s.burst ? rw('炸裂', burst(s.burst), 'warn') : '') + (s.fire ? rw('炎', '燃え広がる', 'warn') : '') + '</div>';
   }
+  function qual(q){ return '完成度で変わる<br>' + ItemList.QUALITY.map(function(x){ return '<span style="color:var(--dim);font-size:11px">' + x[1].replace(/（.*）/, '') + '</span> ' + q[x[0]]; }).join('　'); }
+  function craftHtml(c){
+    if (!c) return '';
+    return '<div class="sec"><h4>▪️作り方（' + esc(c.skill) + '）</h4>' + rw('材料', esc(c.mats.join('・'))) + rw('作る時間', c.time + '分（戦闘中は' + c.turns + '手番）')
+      + rw('完成度', '技能の結果で決まる（決定的成功＝傑作 … 成功＝粗末）') + rw('失敗', '作れない（時間だけ使う）') + rw('ファンブル', '欠陥品：' + esc(c.fumble), 'warn') + '</div>';
+  }
   function meleeHtml(m){
     if (!m) return '<div class="sec no"><h4>▪️殴る</h4></div>';
-    return '<div class="sec"><h4>▪️殴る（近接）</h4>' + rw('威力', m.dmg) + (m.misuse ? rw('使い方', '本来の使い方ではない（耐久が減る）', 'warn') : '') + '</div>';
+    return '<div class="sec"><h4>▪️殴る（近接）</h4>' + rw('威力', m.quality ? qual(m.quality) : m.dmg) + (m.misuse ? rw('使い方', '本来の使い方ではない（耐久が減る）', 'warn') : '') + '</div>';
   }
   function throwHtml(t){
     if (!t) return '<div class="sec no"><h4>▪️投げる</h4></div>';
@@ -82,13 +92,16 @@
       + (t.burst ? rw('炸裂', burst(t.burst), 'warn') : '') + (t.fire ? rw('炎', '燃え広がる', 'warn') : '') + (t.misuse ? rw('使い方', '本来の使い方ではない（耐久が減る）', 'warn') : '') + '</div>';
   }
   function render(){
-    $('tabs').innerHTML = ''; ItemList.cats.forEach(function(c){ var b = document.createElement('button'); b.textContent = c + '（' + ItemList.list({ cat:c }).length + '）'; if (c === cur) b.className = 'on';
+    $('tabs').innerHTML = ''; [JP].concat(ItemList.cats).forEach(function(c){ var n = c === JP ? ItemList.items.filter(jpOk).length : ItemList.list({ cat:c }).length;
+      var b = document.createElement('button'); b.textContent = c + '（' + n + '）'; b.className = (c === JP ? 'jp' : '') + (c === cur ? ' on' : '');
       b.onclick = function(){ cur = c; render(); }; $('tabs').appendChild(b); });
     var g = $('grid'); g.innerHTML = ''; g.scrollTop = 0;
-    ItemList.list({ cat:cur }).forEach(function(it, i){
+    (cur === JP ? ItemList.items.filter(jpOk) : ItemList.list({ cat:cur })).forEach(function(it, i){
       var d = document.createElement('div'); d.className = 'card';
       d.innerHTML = '<div class="hd"><span class="ic">' + esc(it.icon) + '</span><b>' + esc(it.name) + '</b>' + (it.basic ? '<span class="tag">基本</span>' : '') + '</div>'
-        + '<div class="note">' + esc(it.note) + '</div>' + shootHtml(it.shoot) + meleeHtml(it.melee) + throwHtml(it.throw)
+        + '<div class="get">手に入れ方：' + esc(ItemList.obtain(it)) + (cur === JP ? '　' + esc(it.cat) : '') + '</div>'
+        + '<div class="note">' + esc(it.note) + '</div>' + (it.effect ? rw('効果', EFFECT[it.effect] || it.effect, 'warn') : '') + (it.reach > 1 ? rw('殴れる距離', it.reach + 'マス先まで') : '')
+        + craftHtml(it.craft) + shootHtml(it.shoot) + meleeHtml(it.melee) + throwHtml(it.throw)
         + '<div class="dur">耐久 ' + it.dur + '<span style="color:var(--dim);font-size:11px">（本来の使い方でない時・ファンブルで−1、0で壊れる）</span></div>';
       g.appendChild(d); setTimeout(function(){ d.classList.add('on'); }, 30 + i*40);
     });
