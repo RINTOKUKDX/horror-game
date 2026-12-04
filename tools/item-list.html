@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>持ち物の一覧</title>
-<meta name="page-ver" content="1.51.0">
+<meta name="page-ver" content="1.52.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#0b0908; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; --red:#e07a6a; }
@@ -35,6 +35,10 @@
   .band i.best { background:rgba(199,176,124,.3); }
   .warn { color:var(--red); }
   .get { font-size:11px; color:#9fc99a; margin-top:2px; }
+  #subs { flex:none; display:none; gap:5px; padding:6px 10px; overflow-x:auto; background:#0f0c0a; border-bottom:1px solid rgba(199,176,124,.2); }
+  #subs.on { display:flex; }
+  #subs button { flex:none; font:inherit; font-size:12px; padding:4px 10px; background:transparent; color:var(--dim); border:1px solid rgba(199,176,124,.3); border-radius:12px; }
+  #subs button.on { color:#fff; border-color:var(--gold); background:rgba(120,96,52,.6); }
   #tabs button.jp { border-color:#9fc99a; color:#cfe8c8; } #tabs button.jp.on { background:rgba(60,96,52,.95); color:#fff; }
   .dur { margin-top:6px; font-size:12px; }
   #ver { position:fixed; right:8px; bottom:4px; font-size:10px; color:var(--dim); pointer-events:none; }
@@ -45,17 +49,19 @@
 </style>
 </head>
 <body>
-<div id="app"><div id="tabs"></div><div id="grid"></div></div>
+<div id="app"><div id="tabs"></div><div id="subs"></div><div id="grid"></div></div>
 <div id="ver"></div>
 <div id="start"><b>タップして一覧を開く</b><span>全画面・横向きになります</span></div>
 <div id="rot"><b>横向きにしてください</b></div>
-<script src="../assets/items/item-list.js?v=1.51.0"></script>
+<script src="../assets/items/item-list.js?v=1.52.0"></script>
+<script src="../assets/items/craft-items.js?v=1.52.0"></script>
 <script>
 (function(){
   var PAGE_VER = 'v' + document.querySelector('meta[name="page-ver"]').content;
   var $ = function(id){ return document.getElementById(id); };
   $('ver').textContent = '持ち物の一覧 ' + PAGE_VER + ' ／ ItemList v' + ItemList.VERSION + '（' + ItemList.items.length + '品）';
-  var cur = ItemList.cats[0], JP = '日本で手に入る';
+  var cur = ItemList.cats[0], JP = '日本で手に入る', sub = '';
+  var SUBS = window.CraftItems ? CraftItems.subs : [];
   var EFFECT = { stun:'気絶させることがある（人間だけ）', blind:'目をくらます（人間だけ）', trip:'踏んだ相手が転ぶ（敵も味方も）' };
   function jpOk(it){ var h = ItemList.obtainOf(it).how; return h === 'anyone' || h === 'job' || h === 'steal' || h === 'craft'; }
   function esc(t){ return String(t == null ? '' : t).replace(/[&<>]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]; }); }
@@ -94,13 +100,16 @@
   function render(){
     $('tabs').innerHTML = ''; [JP].concat(ItemList.cats).forEach(function(c){ var n = c === JP ? ItemList.items.filter(jpOk).length : ItemList.list({ cat:c }).length;
       var b = document.createElement('button'); b.textContent = c + '（' + n + '）'; b.className = (c === JP ? 'jp' : '') + (c === cur ? ' on' : '');
-      b.onclick = function(){ cur = c; render(); }; $('tabs').appendChild(b); });
+      b.onclick = function(){ cur = c; sub = ''; render(); }; $('tabs').appendChild(b); });
+    var sb = $('subs'); sb.innerHTML = ''; sb.classList.toggle('on', cur === '製作');
+    if (cur === '製作') [''].concat(SUBS).forEach(function(x){ var b = document.createElement('button'); var n = ItemList.list({ cat:'製作' }).filter(function(it){ return !x || it.sub === x; }).length;
+      b.textContent = (x || 'ぜんぶ') + '（' + n + '）'; if (x === sub) b.className = 'on'; b.onclick = function(){ sub = x; render(); }; sb.appendChild(b); });
     var g = $('grid'); g.innerHTML = ''; g.scrollTop = 0;
-    (cur === JP ? ItemList.items.filter(jpOk) : ItemList.list({ cat:cur })).forEach(function(it, i){
+    (cur === JP ? ItemList.items.filter(jpOk) : ItemList.list({ cat:cur }).filter(function(it){ return !sub || it.sub === sub; })).forEach(function(it, i){
       var d = document.createElement('div'); d.className = 'card';
       d.innerHTML = '<div class="hd"><span class="ic">' + esc(it.icon) + '</span><b>' + esc(it.name) + '</b>' + (it.basic ? '<span class="tag">基本</span>' : '') + '</div>'
-        + '<div class="get">手に入れ方：' + esc(ItemList.obtain(it)) + (cur === JP ? '　' + esc(it.cat) : '') + '</div>'
-        + '<div class="note">' + esc(it.note) + '</div>' + (it.effect ? rw('効果', EFFECT[it.effect] || it.effect, 'warn') : '') + (it.reach > 1 ? rw('殴れる距離', it.reach + 'マス先まで') : '')
+        + '<div class="get">手に入れ方：' + esc(ItemList.obtain(it)) + (cur === JP ? '　' + esc(it.cat) : '') + (it.sub ? '　［' + esc(it.sub) + '］' : '') + '</div>'
+        + '<div class="note">' + esc(it.note) + '</div>' + (it.fx ? rw('効果', esc(it.fx), 'warn') : it.effect ? rw('効果', EFFECT[it.effect] || it.effect, 'warn') : '') + (it.armor ? rw('装甲', '＋' + it.armor) : '') + (it.place ? rw('使い方', '床に置く・仕掛ける') : '') + (it.light ? rw('明かり', 'あり') : '') + (it.reach > 1 ? rw('殴れる距離', it.reach + 'マス先まで') : '')
         + craftHtml(it.craft) + shootHtml(it.shoot) + meleeHtml(it.melee) + throwHtml(it.throw)
         + '<div class="dur">耐久 ' + it.dur + '<span style="color:var(--dim);font-size:11px">（本来の使い方でない時・ファンブルで−1、0で壊れる）</span></div>';
       g.appendChild(d); setTimeout(function(){ d.classList.add('on'); }, 30 + i*40);
