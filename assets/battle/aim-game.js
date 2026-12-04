@@ -19,14 +19,14 @@
 // 技能（rate）が低いほど円が大きく、ブレが強く・多く・速い。
 //   ag.stop()                                 途中でやめる（Promise は null で終わる）
 (function(){
-  var VERSION = '1.5.0';
+  var VERSION = '1.6.0';
   var DEFAULTS = {
     time: 3000,          // 狙える長さ（ミリ秒）
     radius: [.10, .05],  // 照準の円の半径（画面の高さに対する割合。成功率0%→100%）
     minR: 20,            // 円の半径の最小(px)
     drag: .9,            // 指の動き → 景色の動き
     gap: 300,            // 連射の間（ミリ秒）
-    kick: { up:[1.3, .55], side:.25, auto:.5, back:3.5, drift:[1.4, .6] },   // 反動（マズルライズ）：1発で跳ね上がる量（円の半径の何倍。成功率0%→100%）・横へずれる幅（上がる量に対して）・勝手に戻る割合（auto。.5＝半分は自然に戻り、残り半分は指でなぞって下げる）・戻る速さ・撃ち始めてから、ほったらかすとさらに上（空）へ流れる速さ（円の半径の何倍／秒。成功率0%→100%）
+    kick: { up:[1.3, .55], side:.25, auto:.7, back:3.5, drift:[1.4, .6] },   // 反動（マズルライズ）：1発で跳ね上がる量（円の半径の何倍。成功率0%→100%）・横へずれる幅（上がる量に対して）・勝手に戻る割合（auto。.5＝半分は自然に戻り、残り半分は指でなぞって下げる）・戻る速さ・撃ち始めてから、ほったらかすとさらに上（空）へ流れる速さ（円の半径の何倍／秒。成功率0%→100%）
     sway: { amp:[1.6, .55], move:[.9, .4], wait:[500, 1400], speed:[3.2, 1.8] },   // ゆらっと流れる：大きさ（円の半径の何倍）・流れる確率・次に流れるまで（ミリ秒）・追う速さ（どれも成功率0%→100%）
     mod: [-30, 0, 5],   // 撃った瞬間に円の中を相手が占める割合 → 成功率に足す%：［ほぼ0, cover.mid, cover.full 以上］
     cover: { mid:.3, full:.6 },
@@ -59,6 +59,7 @@
       return { cnt:cnt, hit:hit };
     }
     function play(p){
+      D = Object.assign({}, DEFAULTS, o.opt || {});   // 調整の画面で変えた数値を、狙うたびに読み直す
       stop(); if (!el) build();
       var W = o.parent.clientWidth || innerWidth, H = o.parent.clientHeight || innerHeight;
       cv.width = W*(devicePixelRatio||1); cv.height = H*(devicePixelRatio||1); g.setTransform(devicePixelRatio||1, 0, 0, devicePixelRatio||1, 0, 0);
@@ -130,5 +131,40 @@
     function stop(){ if (!cur) return; var c = cur; close(); if (c.ok) c.ok(null); }
     return { play:play, stop:stop };
   }
-  window.AimGame = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
+  // ===== 調整できる数値（調整の画面 AimTunePanel が表にして出す。変えた値は端末に覚える）=====
+  //   AimGame.tune.list → 項目の並び（group・name・ex・key＝DEFAULTS の中の場所・step・min・max・scale＝画面に出す倍率・unit）
+  //   AimGame.tune.get(key)  set(key, 値)  reset()
+  var TUNE = [
+    { group:'反動（マズルライズ）', key:'kick.auto', name:'自然に戻る割合', ex:'跳ね上がった量のうち、勝手に戻る分。大きいほど簡単', step:.05, min:0, max:1, scale:100, unit:'%' },
+    { group:'反動（マズルライズ）', key:'kick.back', name:'自然に戻る速さ', ex:'大きいほど早く戻る', step:.5, min:0, max:12, scale:1, unit:'' },
+    { group:'反動（マズルライズ）', key:'kick.up.0', name:'1発の跳ね上がり：技能が低い時', ex:'円の半径の何倍', step:.1, min:0, max:4, scale:1, unit:'倍' },
+    { group:'反動（マズルライズ）', key:'kick.up.1', name:'1発の跳ね上がり：技能が高い時', ex:'円の半径の何倍', step:.1, min:0, max:4, scale:1, unit:'倍' },
+    { group:'反動（マズルライズ）', key:'kick.side', name:'横へのずれ', ex:'跳ね上がりに対する割合', step:.05, min:0, max:1, scale:100, unit:'%' },
+    { group:'反動（マズルライズ）', key:'kick.drift.0', name:'放っておくと空へ流れる速さ：技能が低い時', ex:'円の半径の何倍／秒。0で流れない', step:.1, min:0, max:4, scale:1, unit:'倍/秒' },
+    { group:'反動（マズルライズ）', key:'kick.drift.1', name:'放っておくと空へ流れる速さ：技能が高い時', ex:'円の半径の何倍／秒', step:.1, min:0, max:4, scale:1, unit:'倍/秒' },
+    { group:'当たりの補正', key:'mod.0', name:'円から相手が外れかけた時の補正', ex:'成功率に足す%（マイナス）', step:5, min:-60, max:0, scale:1, unit:'%' },
+    { group:'当たりの補正', key:'mod.2', name:'円いっぱいに相手が入った時の補正', ex:'成功率に足す%', step:1, min:0, max:30, scale:1, unit:'%' },
+    { group:'当たりの補正', key:'cover.mid', name:'補正が±0になる占める割合', ex:'円の中を相手が占める割合', step:.05, min:.05, max:.9, scale:100, unit:'%' },
+    { group:'当たりの補正', key:'cover.full', name:'補正が最大になる占める割合', ex:'', step:.05, min:.1, max:1, scale:100, unit:'%' },
+    { group:'円とブレ', key:'radius.0', name:'円の大きさ：技能が低い時', ex:'画面の高さに対する半径', step:.01, min:.02, max:.3, scale:100, unit:'%' },
+    { group:'円とブレ', key:'radius.1', name:'円の大きさ：技能が高い時', ex:'', step:.01, min:.02, max:.3, scale:100, unit:'%' },
+    { group:'円とブレ', key:'sway.amp.0', name:'ゆらっと流れる大きさ：技能が低い時', ex:'円の半径の何倍', step:.1, min:0, max:4, scale:1, unit:'倍' },
+    { group:'円とブレ', key:'sway.amp.1', name:'ゆらっと流れる大きさ：技能が高い時', ex:'', step:.1, min:0, max:4, scale:1, unit:'倍' },
+    { group:'時間', key:'time', name:'狙える時間', ex:'バーが満タンになるまで', step:250, min:1000, max:8000, scale:.001, unit:'秒' },
+    { group:'時間', key:'gap', name:'連射の間（標準）', ex:'武器に連射の間があればそちら', step:50, min:50, max:1000, scale:1, unit:'ms' }
+  ];
+  var TKEY = 'aimGameTune', ORIG = JSON.parse(JSON.stringify(DEFAULTS)), over = {};
+  function getAt(o, key){ var ks = key.split('.'); for (var i=0;i<ks.length;i++) o = o[ks[i]]; return o; }
+  function setAt(o, key, v){ var ks = key.split('.'); for (var i=0;i<ks.length-1;i++) o = o[ks[i]]; o[ks[ks.length-1]] = v; }
+  function tsave(){ try { localStorage.setItem(TKEY, JSON.stringify(over)); } catch(_){} }
+  try { over = JSON.parse(localStorage.getItem(TKEY) || '{}') || {}; } catch(_){ over = {}; }
+  Object.keys(over).forEach(function(k){ try { setAt(DEFAULTS, k, over[k]); } catch(_){ delete over[k]; } });
+  var tune = {
+    list: TUNE,
+    get: function(key){ return getAt(DEFAULTS, key); },
+    set: function(key, v){ v = Math.round(v*10000)/10000; setAt(DEFAULTS, key, v); over[key] = v; tsave(); },
+    reset: function(){ Object.keys(over).forEach(function(k){ setAt(DEFAULTS, k, getAt(ORIG, k)); }); over = {}; tsave(); },
+    changed: function(key){ return key in over; }
+  };
+  window.AimGame = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create, tune:tune };
 })();
