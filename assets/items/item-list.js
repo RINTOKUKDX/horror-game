@@ -11,8 +11,9 @@
 // 品物の形
 //   { id, name, cat, icon, basic:true（技能表に最初から出す基本の武器）, dur:耐久, note,
 //     shoot:{ range:['near','mid','far']（撃てる距離）, best:'mid'（狙いやすい距離）, min:撃てない近さ（マス。2なら2マス以内は撃てない）,
-//             max:届く最大マス, dmg:'1D10'（区分で変わる物は dmgBand:{near,mid,far}）, shots:1手番に撃てる数, mag:装弾数,
+//             max:届く最大マス, dmg:'1D10'（区分で変わる物は dmgBand:{near,mid,far}）, shots:1回の射撃で選べる最大発数, mag:装弾数,
 //             reload:リロードの行動P（0＝使い捨てで弾込め無し）, malf:故障ナンバー（ダイスがこれ以上で弾詰まり）,
+//             per1P:1Pで撃てる弾の数（連射できる銃ほど多い。省略は kick があれば3、なければ1）, perTurn:1手番に撃てる数の上限（狙撃銃は1。省略は無し）,
 //             sway:ブレの強さ（1が普通・小さいほど安定）, scope:スコープ付き, kick:何発目から照準が大きく跳ねるか（null＝跳ねない）,
 //             burst:{ r:炸裂の半径マス, fall:1マス外へ行くごとの威力の割合 }（null＝炸裂しない）, fire:燃える } | null,
 //     melee:{ dmg:'1D4', misuse:true（本来の使い方ではない＝殴ると耐久が減る） } | null,
@@ -26,7 +27,7 @@
 //   ItemList.obtain(品物) → '職業：警察官' などの文   ItemList.QUALITY → 完成度の並び
 // 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
   var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '弓', '爆発物', '近接武器', '護身具', '日用品', '製作'];
   // 手に入れ方：anyone＝だれでも（店・家にある）、job＝職業があれば（job に職業名）、steal＝奪う・裏ルート、rare＝海外の舞台や特別なルート、craft＝製作で作る
@@ -35,7 +36,7 @@
   var N = ['near'], NM = ['near', 'mid'], NMF = ['near', 'mid', 'far'], MF = ['mid', 'far'];
   var FIRE_MELEE = { dmg:'1D4', misuse:true }, LONG_MELEE = { dmg:'1D6', misuse:true }, HEAVY_MELEE = { dmg:'1D8', misuse:true };
   var GUN_THROW = { dmg:'1D3', max:4, misuse:true }, LONG_THROW = { dmg:'1D4', max:3, misuse:true };
-  function gun(o){ return Object.assign({ min:0, shots:1, reload:2, malf:100, sway:1, scope:false, kick:null, burst:null, fire:false }, o); }
+  function gun(o){ var g = Object.assign({ min:0, shots:1, reload:3, malf:100, sway:1, scope:false, kick:null, burst:null, fire:false, per1P:null, perTurn:null }, o); if (g.per1P == null) g.per1P = g.kick ? 3 : 1; return g; }   // 1Pで撃てる数：連射する銃（kick あり）は3、ほかは1
 
   var ITEMS = [
     // ===== 拳銃（射撃・近〜中距離）=====
@@ -66,7 +67,7 @@
     { id:'enfield', name:'リー・エンフィールド', cat:'ライフル', icon:'︻', dur:4, note:'.303 軍用。弾が多い',
       shoot:gun({ range:MF, best:'far', min:2, max:30, dmg:'2D6+4', shots:1, mag:10, reload:3, sway:.5 }), melee:LONG_MELEE, throw:LONG_THROW },
     { id:'sniper', name:'狙撃銃', cat:'ライフル', icon:'︻', dur:2, note:'高倍率スコープ付き。近くは狙えない',
-      shoot:gun({ range:['far'], best:'far', min:4, max:40, dmg:'2D6+4', shots:1, mag:5, reload:3, sway:.3, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
+      shoot:gun({ range:['far'], best:'far', min:4, max:40, dmg:'2D6+4', shots:1, mag:5, reload:5, perTurn:1, sway:.3, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
     { id:'elephant', name:'象撃ち銃', cat:'ライフル', icon:'︻', dur:3, note:'2連の大口径。反動がすさまじい',
       shoot:gun({ range:NMF, best:'mid', min:1, max:20, dmg:'3D6+4', shots:2, mag:2, reload:3, sway:.9 }), melee:LONG_MELEE, throw:LONG_THROW },
 
