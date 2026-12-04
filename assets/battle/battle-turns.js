@@ -50,8 +50,11 @@
 // 装甲：敵に armor:数 を付けると、当たったダメージから引く（0 まで）。当たった時 view.armorHit(撃った人, 技能, 敵)、語りに足す手応えの文 view.armorFeel(撃った人, 技能, 敵, 品物) → 文
 // 調べる技能（技能に study:true。目星・クトゥルフ神話）：敵を押して判定 → view.study(人, 技能, 敵, 成功) → [文…] を語る
 // 敵が攻撃する時 view.enemyWeapon(敵)（使った武器が分かる）
+// 照準のミニゲーム：view.aimGame(撃つ人, 相手, 回数, 技能) → Promise<[{ unit|null }…]> があると、遠距離（shoot）は狙いの演出のあとミニゲームで撃つ。
+//   弾ごとに当たったキャラ（null＝相手が照準から外れていた → ダイス無しで外れ）。キャラが決まった弾だけダイス。失敗なら外れ。
+//   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 (function(){
-  var VERSION = '1.21.0';
+  var VERSION = '1.22.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -227,14 +230,26 @@
       refreshUndo();
       if (target){ call('face', u, target); if (!sk.study) call('anim', u, sk.anim || 'slash'); await (aimer ? (aimed ? wait(W.next) : call('aim', u, target, n, sk)) : wait(W.aim)); }
       function aimEnd(){ if (aimer) call('aimEnd', u, target); }
+      if (!T) return;
+      var ag = shoot && V.aimGame ? await call('aimGame', u, target, n, sk) : null;   // 照準のミニゲーム：弾ごとに当たるキャラ
+      if (!T) return;
       // 狙いの補正（view.aimMod）：距離・高さで成功率に ±、投擲は高い所からダメージに ＋
       var md = target && (sk.shoot || sk.throw) && V.aimMod ? call('aimMod', u, target, sk) : null;
       if (md){ sk = Object.assign({}, sk, { rate:clampRate(sk.rate + md.rate) }); if (md.dmg && sk.dmg) sk.dmg = sk.dmg + '+' + md.dmg; }
-      var checks = []; for (var i=0;i<n;i++) checks.push({ target:sk.rate, hue:R.hues[i % R.hues.length] });
-      var r = await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true });   // 攻撃は「命中判定」のカットイン
+      var idx = []; for (var i=0;i<n;i++) if (!ag || (ag[i] && ag[i].unit)) idx.push(i);   // ダイスを振る弾（照準から外れた弾は振らない）
+      var checks = idx.map(function(i){ return { target:sk.rate, hue:R.hues[i % R.hues.length] }; });
+      var r = checks.length ? await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true }) : { results:[], successes:0 };   // 攻撃は「命中判定」のカットイン
       if (!T) return;
       if (!r){ aimEnd(); backToRing(); return; }
       checkpoint();   // ダイスを振った：ここより前には戻れない
+      if (ag){   // 弾ごとの結果に並べ直す。相手以外に決まった弾は、相手から見れば外れ
+        var all = [], k = 0;
+        for (var bi=0; bi<n; bi++){ var who = ag[bi] && ag[bi].unit || null;
+          all.push(who ? Object.assign({ unit:who }, r.results[k++]) : { success:false, outcome:'fail', unit:null, out:true, hue:R.hues[bi % R.hues.length] }); }
+        var side = all.filter(function(x){ return x.success && x.unit !== target; });
+        r = { results:all.map(function(x){ return x.success && x.unit !== target ? Object.assign({}, x, { success:false, outcome:'fail', side:true }) : x; }),
+          successes:all.filter(function(x){ return x.success && x.unit === target; }).length, side:side, all:all };
+      }
       if (sk.study && target){   // 調べる技能（目星・神話）：分かったことを語る
         var sp = V.study ? call('study', u, sk, target, r.successes > 0) : null;
         await tellPages(sp && sp.length ? sp : [u.name+' の'+sk.name+'：'+(r.successes ? '成功' : '失敗')]); if (!T) return;
@@ -251,7 +266,8 @@
       }
       if (!target){ backToRing(sk.name+'：'+r.successes+'/'+n+' 成功'); return; }
       if (item && V.throwAt){ for (var ti=0; ti<n; ti++) await call('throwAt', u, target, item, ti); }
-      var strays = shoot ? await shots(u, target, r.results, d ? d.hits : [], sk) : [];
+      var strays = ag ? await gameShots(u, target, r.all, d ? d.hits : [], sk) : shoot ? await shots(u, target, r.results, d ? d.hits : [], sk) : [];
+      if (ag && !r.all.some(function(x){ return x.unit; })) strays.push({ out:true });
       aimEnd();
       if (!T) return;
       if (!shoot && sk.dmg) await showHits(target, r.results, d ? d.hits : []);   // 当たり・外れを判定の順に
@@ -263,6 +279,8 @@
       if (st && st.pages.length){ await tellPages(feel ? st.pages.concat([feel]) : st.pages); if (!T) return; }
       else if (feel){ await tellPages([feel]); if (!T) return; text = 'y'; }
       if (strays.length){ await tellPages(strays.map(strayText)); if (!T) return; text = 'y'; }   // 流れ弾
+      if (ag){ for (var si=0; si<strays.length; si++){ var sx = strays[si].u; if (sx && sx.side==='enemy' && sx !== target && !alive(sx)) await defeat(sx); if (!T) return; } }
+      if (!sideAlive('ally')){ nextTurn(); return; }
       if (r.results.some(function(x){ return x.outcome==='fumble'; })){
         var fm = st && st.fumble;
         if (fm && fm.lead){ await tellPages([fm.lead]); if (!T) return; }
@@ -299,6 +317,23 @@
       }
       await wait(W.hit);
       return strays;
+    }
+    // 照準のミニゲームのあと：銃声は済んでいるので、弾ごとに当たり（数字）・外れ（MISS）だけ。相手以外に当たった弾はそのキャラにダメージ
+    async function gameShots(u, t, all, hits, sk){
+      var j = 0, side = [];
+      for (var i=0;i<all.length;i++){ var x = all[i];
+        if (x.success && x.unit === t && hits[j]){ var h = hits[j++]; t.hp = Math.max(0, t.hp - h.total);
+          call('damage', t, h.total, { crit:h.crit, i:j-1 }); call('anim', t, 'hit', { restart:true }); call('update'); }
+        else if (x.success && x.unit){ var f = x.unit, dmg = rollF(sk.dmg);
+          if (G && f.side==='ally') dmg = G.reduce(f, dmg);
+          if (f.side==='enemy' && f.armor) dmg = Math.max(0, dmg - f.armor);
+          f.hp = Math.max(0, f.hp - dmg); call('damage', f, dmg, { i:0, from:u, stray:true }); call('anim', f, f.hp>0 ? 'hit' : 'defeat', { restart:true }); call('update');
+          side.push({ u:f, dmg:dmg }); }
+        else call('miss', x.unit || t, { i:i });
+        await wait(W.shot);
+      }
+      await wait(W.hit);
+      return side;
     }
     async function showHits(t, results, hits){
       var j = 0;
@@ -451,7 +486,7 @@
       await wait(W.hit);
       return { u:f, dmg:dmg };
     }
-    function strayText(st){ return '流れ弾が ' + st.u.name + ' に当たった！ ' + st.dmg + ' のダメージ' + (st.u.hp<=0 ? '\n' + st.u.name + ' は倒れた' : ''); }
+    function strayText(st){ if (st.out) return '照準から外れていた。弾はむなしく空を切った。'; return (st.u.side==='enemy' ? '弾は ' : '流れ弾が ') + st.u.name + ' に当たった！ ' + st.dmg + ' のダメージ' + (st.u.hp<=0 ? '\n' + st.u.name + (st.u.side==='enemy' ? ' を倒した' : ' は倒れた') : ''); }
 
     return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },
       cancel:function(){ if (T && (T.mode==='move' || T.mode==='target')) backToRing(); },
