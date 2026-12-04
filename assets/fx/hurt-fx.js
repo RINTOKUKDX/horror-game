@@ -1,8 +1,8 @@
-/* ダメージ演出の部品（HurtFX） v1.0.0
+/* ダメージ演出の部品（HurtFX） v1.1.0
    ダメージの量で演出を段階的に重ねる。画面の揺れ・画面が赤くなる・画面に血が付く（べちゃっ）。
    キャラが赤くなる・やられの動きはページ側（段階 level を返すので、それを見て頼む）。
    使い方：
-     var H = HurtFX.create({ parent:舞台の要素, shake:揺らす要素（省略で parent）, se:function(名前, 設定){ 音係へ } });
+     var H = HurtFX.create({ base:'../assets/fx/blood/'（血の形の絵の場所）, parent:舞台の要素, shake:揺らす要素（省略で parent）, se:function(名前, 設定){ 音係へ } });
      var lv = H.hit({ dmg:5, dead:false, ally:true })   段階を返す（1〜6、死ぬ時 7）。ally:false の時は揺れだけ（画面の赤と血は味方が受けた時）
      H.level(dmg, dead)    段階だけ計算
      H.shake(強さ) / H.red() / H.blood(量 1|2|'dead')   一つずつ出す
@@ -12,12 +12,12 @@
 */
 (function(){
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     steps: [1, 2, 3, 4, 5, 7],   // この数以上のダメージで段階1〜6
     shake: { time:.38, px:[0, 0, 7, 9, 11, 14, 16, 22] },   // 段階ごとの揺れ幅（px）
     red: { time:.75, alpha:.55 },
-    blood: { pop:.12, clear:.9, se:'血がたれる1', seBig:'ゾンビに体をえぐられる' },
+    blood: { pop:.12, clear:.9, se:'血がたれる1', seBig:'ゾンビに体をえぐられる', images:9 },   // images＝血の形の絵の数（assets/fx/blood/splat1〜.webp）
     z: 46   // 語りの窓（45）より上。真ん中は空けて置く
   };
   var css = '.hf-red{position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(ellipse at center,rgba(150,0,0,.2),rgba(150,0,0,.75));}'
@@ -64,7 +64,7 @@
     var bl = document.createElement('canvas'); bl.width = W; bl.height = H; var bc = bl.getContext('2d');
     bc.filter = 'blur(' + Math.max(2, W/260).toFixed(1) + 'px)'; bc.drawImage(mask, 0, 0);
     var m = mc.getImageData(0, 0, W, H).data, b = bc.getImageData(0, 0, W, H).data;
-    var oc = out.getContext('2d'), img = oc.createImageData(W, H), o = img.data, lo = 92, hi = 128;
+    var oc = out.getContext('2d'), img = oc.createImageData(W, H), o = img.data, lo = 60, hi = 110;
     for (var y=1; y<H-1; y++) for (var x=1; x<W-1; x++){
       var i = (y*W + x)*4, a = m[i+3]; if (a < lo) continue;
       var cut = a >= hi ? 1 : (a - lo)/(hi - lo);   // 縁をなめらかに
@@ -73,7 +73,7 @@
       var lit = Math.max(0, -(gx*.7 + gy*.7))*5, spec = Math.pow(Math.min(1, lit), 2.5)*.9, edge = Math.max(0, 1 - th*1.6);
       var R = 70 + 95*edge - 30*th, G = 2 + 8*edge, B = 4 + 8*edge;
       o[i] = Math.min(255, R + spec*200); o[i+1] = Math.min(255, G + spec*150); o[i+2] = Math.min(255, B + spec*140);
-      o[i+3] = 255*cut*Math.min(.97, .62 + th*.5 + spec*.3);
+      o[i+3] = 255*cut*Math.min(.97, .55 + th*.45 + (a/255)*.15 + spec*.3);
     }
     oc.putImageData(img, 0, 0);
   }
@@ -83,19 +83,32 @@
       if (ex*ex + ey*ey > 1) return [x, y]; }
     return [rnd(0, .15)*W, rnd(0, 1)*H];
   }
+  // 血の形の絵（墨のしぶきを取り込んだもの。白は透明、濃さ＝血の量）。読み込めるまでは手で描いた形を使う
+  var IMGS = [], imgBase = null;
+  function loadImgs(base){
+    if (imgBase === base) return; imgBase = base;
+    for (var i=1;i<=DEFAULTS.blood.images;i++){ (function(im){ im.onload = function(){ IMGS.push(im); }; im.src = base + 'splat' + i + '.webp'; })(new Image()); }
+  }
+  // 絵を一つ、回して・裏返して・大きさを変えて地図に置く
+  function stamp(c, x, y, size){
+    var im = IMGS[Math.random()*IMGS.length|0], k = size / Math.max(im.width, im.height);
+    c.save(); c.translate(x, y); c.rotate(rnd(0, 6.283)); c.scale(k*(Math.random() < .5 ? -1 : 1), k*rnd(.85, 1.15));
+    c.drawImage(im, -im.width/2, -im.height/2); c.restore();
+  }
+  function blob(c, x, y, size, dr){ if (IMGS.length) stamp(c, x, y, size); else splatMask(c, x, y, size*.12, dr); }
   // cv（表示する画面）に重ねて描く。計算は小さめの絵で行い、引き伸ばして貼る
   function paint(cv, amount){
     var S = .6, W = Math.max(1, cv.width*S|0), H = Math.max(1, cv.height*S|0), u = Math.min(W, H);
     var mask = document.createElement('canvas'); mask.width = W; mask.height = H; var c = mask.getContext('2d');
     if (amount === 'dead'){
-      for (var i=0;i<16;i++){ var p = edgePos(W, H); splatMask(c, p[0], p[1], u*rnd(.07, .15), Math.random() < .6); }
-      for (var j=0;j<16;j++) streakMask(c, rnd(0, W), -4, H*rnd(.08, .5), u*rnd(.008, .02));
-      for (var k=0;k<5;k++) splatMask(c, rnd(.3, .7)*W, rnd(.3, .7)*H, u*rnd(.02, .04), false);   // 真ん中は小さく
+      for (var i=0;i<12;i++){ var p = edgePos(W, H); blob(c, p[0], p[1], u*rnd(.6, 1.1), true); }
+      for (var j=0;j<12;j++) streakMask(c, rnd(0, W), -4, H*rnd(.08, .45), u*rnd(.006, .015));
+      for (var k=0;k<3;k++) blob(c, rnd(.3, .7)*W, rnd(.3, .7)*H, u*rnd(.15, .25), false);   // 真ん中は小さく
     } else {
-      var n = amount === 2 ? 7 : 2 + (Math.random()*2|0), side = Math.random() < .5;
+      var n = amount === 2 ? 5 : 1 + (Math.random()*2|0), side = Math.random() < .5;
       for (var m=0; m<n; m++){ var q = edgePos(W, H);
-        if (amount !== 2) q = m === 0 ? [(side ? rnd(.03, .18) : rnd(.82, .97))*W, rnd(.15, .85)*H] : [q[0]*.22 + (side ? 0 : W*.78), q[1]];   // 少ない時は片側にまとめる
-        splatMask(c, q[0], q[1], u*(m === 0 ? rnd(.1, .15) : rnd(.04, .08)), Math.random() < .7); }
+        if (amount !== 2) q = m === 0 ? [(side ? rnd(.05, .2) : rnd(.8, .95))*W, rnd(.2, .8)*H] : [q[0]*.22 + (side ? 0 : W*.78), q[1]];   // 少ない時は片側にまとめる
+        blob(c, q[0], q[1], u*(m === 0 ? rnd(.75, 1) : rnd(.35, .6)), Math.random() < .7); }
     }
     var out = document.createElement('canvas'); out.width = W; out.height = H; render(mask, out);
     var g = cv.getContext('2d');
@@ -108,6 +121,7 @@
 
   function create(o){
     inject(); o = o || {};
+    loadImgs(o.base || '../assets/fx/blood/');
     var parent = o.parent || document.body, shakeEl = o.shake || parent, se = o.se || function(){};
     var red = document.createElement('div'); red.className = 'hf-red'; red.style.zIndex = DEFAULTS.z; parent.appendChild(red);
     var cv = null, bloodOn = false, tOff = 0;
