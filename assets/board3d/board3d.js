@@ -39,6 +39,7 @@
 //   置き物に climb:1 を付けると、通れない物ではなく登れる物になる（高さ÷lv を四捨五入した段、最低1）。キャラはその上に立つ
 //   b.height(c, r) → そのマスに立った時の段（地面＋登れる置き物）
 //   b.aimLook(横の角度, 縦の角度)  今の画角のまま、カメラをその場で右・上へ向ける（度。照準のミニゲーム用。すぐ効く）。b.aimLook(null) でゆっくり戻す
+//   b.focusSee([id…])  狙う時：このキャラたち（敵）をしっかり見せる。隠す物は低くても透かし、隠すキャラ（味方など）も透かす（3Dキャラの ghost）。b.focusSee(null) で戻す
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
@@ -57,7 +58,7 @@ import * as Scenery from './scenery.js';
 import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.31.0';
+var VERSION = '0.32.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -85,6 +86,7 @@ var DEFAULTS = {
   lite: { maxRatio: 1, shadow: 512, sunShadow: 1024 },
   jump: { wind:.38, g:14, high:.25, land:.55, stop:.45, slowAt:.05, slow:1, resume:.08 },   // 飛び降り：溜め（秒）、重力（マス/秒²・大きいほど速く落ちる）、跳び上がる高さ（マス）、着地の形のまま待つ（秒）。横は同じ速さで進む（本物の放物線）
                          // stop＝頂点から落ち始めて、落ちる時間のこの割合の所で止まってダイス、slowAt＝止まる何秒手前（動きの時間）からスローにするか、slow＝スローの速さ（1＝スローなし）、resume＝動き出して元の速さに戻るまで（秒）
+  focus: { alpha:.12, pts:[.15, .8, 1.3, 1.7], r:.38, h:1.85 },   // 狙う時（focusSee）：味方などを透かす濃さ・敵のどこへ線を引くか（高さ）・キャラの当たりの太さと高さ
   see: { alpha:.1, speed:5, every:.15, step:2, hold:7, low:.6, cells:false },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止、low＝見たい点よりこれ以上高い物だけ透かす＝低い木箱などは透かさない、cells＝動けるマスを隠す物も透かすか（false＝キャラを隠す物だけ））
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
@@ -743,18 +745,34 @@ function create(opt){
   }
   // ===== 手前の物を薄くする：カメラからキャラと動けるマスへ線を引き、間にある物を薄くする =====
   var seeT = 0, sRay = new THREE.Ray(), sv = new THREE.Vector3(), sh = new THREE.Vector3();
+  var focusIds = null, ghosted = {};
+  function focusSee(ids){ focusIds = ids && ids.length ? ids.slice() : null; seeT = 0;
+    if (!focusIds) Object.keys(ghosted).forEach(function(id){ var U = units[id]; if (U && U.k3 && U.k3.ghost) U.k3.ghost(1); delete ghosted[id]; }); }
+  var gBox = new THREE.Box3(), gMin = new THREE.Vector3(), gMax = new THREE.Vector3();
   function seeTick(dt){
-    var S = DEFAULTS.see;
-    if (fades.length && (seeT -= dt) <= 0){
+    var S = DEFAULTS.see, FO = DEFAULTS.focus;
+    if ((fades.length || focusIds) && (seeT -= dt) <= 0){
       seeT = S.every;
       var pts = [], c, r;
-      Object.keys(units).forEach(function(id){ var U = units[id]; pts.push([U.x, U.y + .2, U.z], [U.x, U.y + 1.3, U.z]); });
+      if (focusIds) focusIds.forEach(function(id){ var U = units[id]; if (U) FO.pts.forEach(function(h){ pts.push([U.x, U.y + h, U.z]); }); });   // 狙う時は敵だけを見る
+      else Object.keys(units).forEach(function(id){ var U = units[id]; pts.push([U.x, U.y + .2, U.z], [U.x, U.y + 1.3, U.z]); });
+      if (focusIds){   // 敵を隠すキャラ（味方など）を透かす
+        var hide = {};
+        pts.forEach(function(p){ sv.set(p[0], p[1], p[2]); var d = camera.position.distanceTo(sv);
+          sRay.origin.copy(camera.position); sRay.direction.copy(sv).sub(camera.position).normalize();
+          Object.keys(units).forEach(function(id){ if (hide[id] || focusIds.indexOf(id) >= 0) return; var U = units[id];
+            gMin.set(U.x - FO.r, U.y, U.z - FO.r); gMax.set(U.x + FO.r, U.y + FO.h, U.z + FO.r); gBox.set(gMin, gMax);
+            if (gBox.containsPoint(camera.position) || (sRay.intersectBox(gBox, sh) && camera.position.distanceTo(sh) < d - .3)) hide[id] = true; }); });
+        Object.keys(units).forEach(function(id){ var U = units[id]; if (!U.k3 || !U.k3.ghost) return;
+          if (hide[id]){ if (!ghosted[id]){ ghosted[id] = 1; U.k3.ghost(FO.alpha); } }
+          else if (ghosted[id]){ delete ghosted[id]; U.k3.ghost(1); } });
+      }
       if (DEFAULTS.see.cells && markGoal > 0 && markList) markList.forEach(function(q){ pts.push([cx(q[0]), stand(q[0], q[1]) + .05, cz(q[1])]); });   // see.cells:true の時だけ、動けるマスを隠す物も透かす
       fades.forEach(function(f){ f.hit = false; });
       pts.forEach(function(p){
         sv.set(p[0], p[1], p[2]); var d = camera.position.distanceTo(sv);
         sRay.origin.copy(camera.position); sRay.direction.copy(sv).sub(camera.position).normalize();
-        fades.forEach(function(f){ if (f.hit || f.box.containsPoint(sv) || f.box.max.y < p[1] + S.low) return;   // 低い物（その点より low しか高くない物）は透かさない
+        fades.forEach(function(f){ if (f.hit || f.box.containsPoint(sv) || (!focusIds && f.box.max.y < p[1] + S.low)) return;   // 狙う時は低い物でも敵を隠せば透かす   // 低い物（その点より low しか高くない物）は透かさない
           if (sRay.intersectBox(f.box, sh) && camera.position.distanceTo(sh) < d - .3) f.hit = true; });
       });
       fades.forEach(function(f){   // 隠したらすぐ薄く、隠さなくなってもしばらく待ってから戻す（ちらつき防止）
@@ -843,7 +861,7 @@ function create(opt){
   }
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, focus:focus, view:view, aimLook:aimLook, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
+    follow:follow, focus:focus, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
     level:level, height:height, jumpUnit:jumpUnit, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
