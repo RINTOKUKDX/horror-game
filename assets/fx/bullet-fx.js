@@ -64,7 +64,7 @@
     function world(B, u, i){
       if (!B || !B.THREE || !u) return; var T = B.THREE;
       if (!tex){ tex = new T.TextureLoader().load(sheet); tex.colorSpace = T.SRGBColorSpace; }
-      var t = tex.clone(), rows = Math.ceil(D.frames/D.cols); t.repeat.set(1/D.cols, 1/rows); t.needsUpdate = true;
+      var t = tex.clone(), rows = Math.ceil(D.frames/D.cols); t.repeat.set(1/D.cols, 1/rows); if (tex.image) t.needsUpdate = true;
       var m = new T.SpriteMaterial({ map:t, transparent:true, toneMapped:false, depthWrite:false, depthTest:false, fog:false }), s = new T.Sprite(m);
       var p = B.cellWorld(u.c, u.r, D.world.h), sp = D.world.spread, n = i || 0;
       s.position.set(p.x + rnd(-sp, sp), p.y + rnd(-sp*.6, sp*.8), p.z + rnd(-sp, sp)); var sz = D.world.size*rnd(.85, 1.15); s.scale.set(sz, sz, 1);
