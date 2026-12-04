@@ -43,8 +43,15 @@
 //   view.fumble(u, 技能, 品物) → ダイスが無い時の自傷ダメージ（数）
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
+// 戻す：味方の手番の中で、移動と構えは戻せる。ダイスを振った時（bt.checkpoint()。ページのダイスからも呼ぶ）と手番が移った時が区切りで、それより前には戻れない
+//   bt.undo()  bt.canUndo()   view.undoBtn(出すか, 戻せる数)・view.place(u)（その場へ戻す。u.c・u.r は部品が書きかえ済み）
+// 敵の動ける範囲：敵が動く前に view.enemyRange(敵, [[c,r]…]) で1秒（DEFAULTS.rangeShow）見せ、view.enemyRange(null) で消す。bt.reach(敵) → [[c,r]…]
+// 攻撃の見通し：狙う敵を押してボタンが出た時に view.forecast({ actor, target, skill, n, rate, notes, dmg }) を呼ぶ（消すのは fireButton(null) の時にページ側で）
+// 装甲：敵に armor:数 を付けると、当たったダメージから引く（0 まで）。当たった時 view.armorHit(撃った人, 技能, 敵)、語りに足す手応えの文 view.armorFeel(撃った人, 技能, 敵, 品物) → 文
+// 調べる技能（技能に study:true。目星・クトゥルフ神話）：敵を押して判定 → view.study(人, 技能, 敵, 成功) → [文…] を語る
+// 敵が攻撃する時 view.enemyWeapon(敵)（使った武器が分かる）
 (function(){
-  var VERSION = '1.20.0';
+  var VERSION = '1.21.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -57,6 +64,8 @@
     ffChance: 50,       // 外れた弾が射線上の仲間に当たる確率（%）
     enemyHit: 45,       // 敵の命中（%）
     enemyDmg: 4,        // 敵のダメージ（1〜この数）
+    rangeShow: 1000,    // 敵が動く前に、動ける範囲を見せる時間（ミリ秒）
+    reach: 1,           // 殴る・蹴るの届く距離（マス。技能に reach があればそちら）
     hues: [0, 150, 215, 280, 95, 330],   // 連続の判定のダイスの色
     wait: { ring:900, enemy:1100, next:400, back:350, aim:500, hit:380, shot:300, end:900, enemyEnd:1400, enemyPrep:900, enemyHit:750 }   // enemyPrep＝敵が動いてから攻撃までの間、enemyHit＝攻撃の動きから当たるまで   // 間（ミリ秒）
   };
@@ -102,7 +111,7 @@
       }
       var u = T.order[T.i];
       if (!u || !alive(u) || units.indexOf(u) < 0){ T.i++; nextTurn(); return; }
-      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null; T.used = false;
+      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null; T.used = false; T.undo = []; refreshUndo();
       if (u.stance && G){ G.clear(u); call('stance', u, null); }   // 構えは次の自分の手番まで
       call('cam', 'turn'); call('turn', u, T.round);
       call('say', (T.round>1 && T.i===0 ? '第'+T.round+'巡\n' : '') + u.name + ' の手番');
@@ -112,7 +121,7 @@
     function endTurn(){
       if (!T) return;
       if (T.ring){ try{ T.ring.close(); }catch(_){} T.ring = null; }
-      call('bar', null); call('grid', false);
+      call('bar', null); call('grid', false); T.mode = 'busy'; T.undo = []; refreshUndo();
       T.i++; setTimeout(nextTurn, W.next);
     }
     function openRing(){
@@ -120,17 +129,18 @@
       T.mode = 'ring'; call('bar', null); call('grid', false);
       T.ring = call('openRing', T.cur, actionsFor(T.cur), T.pts,
         function(it){ T.ring = null; doAction(it); },
-        function(){ T.ring = null; T.mode = 'idle'; call('bar', 'ring'); call('say', 'キャラを押すか「行動の輪」で、もう一度開く'); });
+        function(){ T.ring = null; if (T.mode === 'undo') return; T.mode = 'idle'; call('bar', 'ring'); call('say', 'キャラを押すか「行動の輪」で、もう一度開く'); refreshUndo(); });
+      refreshUndo();
     }
     function backToRing(msg){
-      if (!T) return; call('fireButton', null); T.fireT = null; if (T.aimT){ T.aimT = null; call('aimEnd'); } T.mode = ''; T.pend = null; call('bar', null); call('grid', false); call('cam', 'turn');
+      if (!T) return; call('fireButton', null); T.fireT = null; if (T.aimT){ T.aimT = null; call('aimEnd'); } T.mode = ''; T.pend = null; call('bar', null); call('grid', false); call('cam', 'turn'); refreshUndo();
       if (msg) call('say', msg);
       if (T.pts <= 0){ call('say', T.cur.name+' は行動Pを使い切った'); setTimeout(endTurn, W.end); return; }
       setTimeout(openRing, W.back);
     }
     function doAction(it){
       var u = T.cur;
-      if (it.id==='move'){ T.mode = 'move'; call('bar', 'cancel'); call('grid', true); call('say', 'どこへ動く？（残り'+T.pts+'P）'); return; }
+      if (it.id==='move'){ T.mode = 'move'; call('bar', 'cancel'); call('grid', true); call('say', 'どこへ動く？（残り'+T.pts+'P）'); refreshUndo(); return; }
       if (it.id==='skill'){
         T.mode = 'skill';
         call('openSkills', u, skills.map(function(s){ var h = s.ammo ? call('ammoOf', u, s) : null, o = Object.assign({}, s);
@@ -140,7 +150,7 @@
             return o; }), T.pts,
           function(sk, n){
             if (sk.throw && V.openItems){ T.mode = 'item'; call('openItems', u, n, function(item){ T.mode = 'target'; T.pend = { s:Object.assign({}, sk, { dmg:item.dmg || '', name:sk.name+'（'+item.name+'）' }), n:n, item:item }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', item.name+'を投げる：狙う敵を押す'); }, function(){ backToRing(); }); return; }
-            if (sk.dmg){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'×'+n+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
+            if (sk.dmg || sk.study){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.study ? sk.name+'：調べる敵を押す' : sk.name+(n > 1 ? '×'+n : '')+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
           function(){ backToRing(); });
         return;
       }
@@ -148,7 +158,7 @@
       if (it.id==='hide' || it.id==='defend' || it.id==='cover'){
         var need = G ? G.DEFAULTS.cost : 2;
         if (T.pts < need){ backToRing('行動Pが足りない（'+need+'P いる）'); return; }
-        T.pts -= need; T.mode = 'busy'; G.set(u, it.id); call('stance', u, it.id); call('update');
+        pushUndo(); T.pts -= need; T.mode = 'busy'; G.set(u, it.id); call('stance', u, it.id); call('update');
         tellPages([u.name+' は'+({ hide:'物陰にしゃがんだ', defend:'防御の構えをとった', cover:'仲間を庇う構えをとった（まわり3×3）' })[it.id]+'\n（次の手番まで）']).then(function(){ if (T) setTimeout(endTurn, W.next); }); return;
       }
       if (it.id==='end'){ call('say', u.name+' はターンを終えた'); endTurn(); return; }
@@ -169,7 +179,7 @@
           if (!T || T.cur!==u) return;
           if (!m){ T.mode = 'move'; call('say', 'どこへ動く？（残り'+T.pts+'P）'); return; }
           if (m.cost > T.pts){ T.mode = 'move'; call('say', '行動Pが足りない（'+m.cost+'P いる・残り'+T.pts+'P）'); return; }
-          T.pts -= m.cost; T.mode = 'busy'; call('bar', null); call('grid', false);
+          pushUndo(); T.pts -= m.cost; T.mode = 'busy'; call('bar', null); call('grid', false); refreshUndo();
           walk(u, m.path).then(function(){ if (!alive(u)){ fell(u); return; } backToRing(); });
         });
         return;
@@ -178,18 +188,20 @@
         if (t===u){ backToRing(); return; }
         if (!t || t.side!=='enemy' || !alive(t)){ call('say', '狙う敵を押す'); return; }
         var pd = T.pend;
-        if ((pd.s.shoot || pd.s.throw) && V.canSee && !V.canSee(u, t, pd.s)){ call('say', 'あいだに物があって狙えない'); return; }
+        if ((pd.s.shoot || pd.s.throw || pd.s.study) && V.canSee && !V.canSee(u, t, pd.s)){ call('say', 'あいだに物があって'+(pd.s.study ? 'よく見えない' : '狙えない')); return; }
+        if (!pd.s.shoot && !pd.s.throw && !pd.s.study && dist(u, t) > (pd.s.reach || R.reach)){ call('say', '届かない（となりまで近づく）'); return; }
         // 撃つボタンがある時：敵を押すと狙い（銃は狙いの演出）とボタンが出る。ボタンを押すとダイスへ。ほかの敵を押すと狙い直し
-        if ((pd.s.shoot || pd.s.throw) && V.fireButton){
+        if (V.fireButton){
           if (T.fireT === t) return;
           T.fireT = t; call('face', u, t);
           if ((pd.s.shoot || pd.s.throw) && V.aim){ T.aimT = t; call('aim', u, t, pd.n, pd.s); }   // 投擲も狙いの演出（山なりの点線）
           call('fireButton', u, pd.s, pd.n, pd.item, function(){
             if (!T || T.mode!=='target' || T.fireT!==t) return;
             call('fireButton', null); T.fireT = null; call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item); });
-          var md = V.aimMod ? call('aimMod', u, t, pd.s) : null, mt = md && md.note.length ? '（'+md.note.join('・')+' → '+clampRate(pd.s.rate + md.rate)+'%）' : '';
+          var md = (pd.s.shoot || pd.s.throw) && V.aimMod ? call('aimMod', u, t, pd.s) : null, mt = md && md.note.length ? '（'+md.note.join('・')+' → '+clampRate(pd.s.rate + md.rate)+'%）' : '';
+          if (V.forecast) call('forecast', { actor:u, target:t, skill:pd.s, n:pd.n, rate:clampRate(pd.s.rate + (md ? md.rate : 0)), notes:md ? md.note : [], dmg:pd.s.dmg ? pd.s.dmg + (md && md.dmg ? '+' + md.dmg : '') : '' });
           var wn = pd.s.shoot ? lineWarn(onLine(u, t)) : '';
-          call('say', t.name+' を狙っている'+mt+(wn ? '\n'+wn : '')+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : '\nボタンで撃つ（ほかの敵を押すと狙い直す）')); if (wn && V.warnLine) call('warnLine', u, onLine(u, t)); return;
+          call('say', t.name+(pd.s.study ? ' を調べる' : ' を狙っている')+mt+(wn ? '\n'+wn : '')+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : pd.s.shoot ? '\nボタンで撃つ（ほかの敵を押すと狙い直す）' : '\nボタンで決める（ほかの敵を押すと選び直す）')); if (wn && V.warnLine) call('warnLine', u, onLine(u, t)); return;
         }
         // 狙いで一旦止まる演出（view.aimHold() が true）：1回目は狙うだけ（ほかの敵を押せば狙い直し）、同じ敵をもう一度押すと撃つ
         if (pd.s.shoot && V.aim && V.aimHold && V.aimHold() && T.aimT !== t){ T.aimT = t; call('face', u, t); call('aim', u, t, pd.n); var wn2 = lineWarn(onLine(u, t)); call('say', t.name+' を狙っている'+(wn2 ? '\n'+wn2 : '')+'\nもう一度押すと撃つ（ほかの敵を押すと狙い直す）'); return; }
@@ -212,7 +224,8 @@
       var aimed = T.aimT === target; T.aimT = null;   // 一旦止まる演出で、もう狙い終わっている
       if (sk.ammo) call('useAmmo', u, sk, n);
       if (item) call('useItem', u, item, n);   // 投げる物は使った時点で減る
-      if (target){ call('face', u, target); call('anim', u, sk.anim || 'slash'); await (aimer ? (aimed ? wait(W.next) : call('aim', u, target, n, sk)) : wait(W.aim)); }
+      refreshUndo();
+      if (target){ call('face', u, target); if (!sk.study) call('anim', u, sk.anim || 'slash'); await (aimer ? (aimed ? wait(W.next) : call('aim', u, target, n, sk)) : wait(W.aim)); }
       function aimEnd(){ if (aimer) call('aimEnd', u, target); }
       // 狙いの補正（view.aimMod）：距離・高さで成功率に ±、投擲は高い所からダメージに ＋
       var md = target && (sk.shoot || sk.throw) && V.aimMod ? call('aimMod', u, target, sk) : null;
@@ -221,10 +234,21 @@
       var r = await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true });   // 攻撃は「命中判定」のカットイン
       if (!T) return;
       if (!r){ aimEnd(); backToRing(); return; }
+      checkpoint();   // ダイスを振った：ここより前には戻れない
+      if (sk.study && target){   // 調べる技能（目星・神話）：分かったことを語る
+        var sp = V.study ? call('study', u, sk, target, r.successes > 0) : null;
+        await tellPages(sp && sp.length ? sp : [u.name+' の'+sk.name+'：'+(r.successes ? '成功' : '失敗')]); if (!T) return;
+        backToRing(); return;
+      }
       var hits = r.results.filter(function(x){ return x.success; }).map(function(x){ return { hue:x.hue, crit:x.outcome==='critical' }; });
       var d = null;
       if (target && sk.dmg && hits.length) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hits }, cutin:'damage' });
       if (!T) return;
+      var feel = '';
+      if (d && d.hits && d.hits.length && target && target.side==='enemy'){   // 装甲：当たったダメージから引く。図鑑に手応えを覚えさせ、語りに一言足す
+        var arm = target.armor || 0; d.hits.forEach(function(h){ h.raw = h.total; h.total = Math.max(0, h.total - arm); });
+        call('armorHit', u, sk, target); feel = V.armorFeel ? call('armorFeel', u, sk, target, item) || '' : '';
+      }
       if (!target){ backToRing(sk.name+'：'+r.successes+'/'+n+' 成功'); return; }
       if (item && V.throwAt){ for (var ti=0; ti<n; ti++) await call('throwAt', u, target, item, ti); }
       var strays = shoot ? await shots(u, target, r.results, d ? d.hits : [], sk) : [];
@@ -235,7 +259,9 @@
       // 行動のあとの語り。ファンブルは「暴発だ。」のあとにダメージロール → 自分にダメージ → 結果の文
       var st = V.story ? call('story', { skill:sk, item:item, actor:u, target:target, results:r.results, hits:d ? d.hits : [] }) : null;
       var text = st && (st.pages.length || st.fumble) ? 'y' : '';
-      if (st && st.pages.length){ await tellPages(st.pages); if (!T) return; }
+      if (feel && !alive(target)) feel = '';   // 倒れたら手応えの一言は出さない
+      if (st && st.pages.length){ await tellPages(feel ? st.pages.concat([feel]) : st.pages); if (!T) return; }
+      else if (feel){ await tellPages([feel]); if (!T) return; text = 'y'; }
       if (strays.length){ await tellPages(strays.map(strayText)); if (!T) return; text = 'y'; }   // 流れ弾
       if (r.results.some(function(x){ return x.outcome==='fumble'; })){
         var fm = st && st.fumble;
@@ -304,11 +330,7 @@
       function pick(p){ var b = null, bd = 1e9; foes.forEach(function(a){ var t = (G && G.coverOf(units, a)) || a; if (!sees(p, t)) return; var dd = hitDist(p, t); if (dd < bd){ bd = dd; b = t; } }); return b; }
       function nearFoe(p){ var b = null, bd = 1e9; foes.forEach(function(a){ var dd = dist(p, a); if (dd < bd){ bd = dd; b = a; } }); return b; }
       function cover(p){ return !!(V.nextToCover && call('nextToCover', { c:p.c, r:p.r, side:e.side })); }
-      function cells(n){ var out = [{ c:e.c, r:e.r, path:[] }];
-        for (var dx=-n; dx<=n; dx++) for (var dy=-n; dy<=n; dy++){ if (!dx && !dy) continue;
-          var c = e.c+dx, r = e.r+dy; if (call('blocked', c, r) || call('unitAt', c, r)) continue;
-          var p = call('path', e, c, r); if (p && p.length && p.length <= n) out.push({ c:c, r:r, path:p }); }
-        return out; }
+      function cells(n){ return cellsOf(e, n); }
       function go(o){ return o.path.length ? walk(e, o.path) : Promise.resolve(); }
       // 物陰に隠れる（隣に物陰が無ければ、残りの歩数で物陰の隣へ寄ってから）
       async function hide(left){
@@ -320,6 +342,7 @@
         G.set(e, 'hide'); call('stance', e, 'hide'); return e.name + ' は物陰に身を隠した';
       }
       (async function(){
+        if (V.enemyRange){ call('enemyRange', e, reachOf(e)); await wait(R.rangeShow); if (!T) return; call('enemyRange', null); }   // 動く前に、動ける範囲を少し見せる
         var cs = cells(steps), moved = 0, target = null;
         if (e.ranged){
           var opts = cs.map(function(o){ return { o:o, t:pick(o) }; }).filter(function(x){ return x.t; });
@@ -350,10 +373,35 @@
         call('update'); setTimeout(endTurn, hm2 ? W.enemyEnd : W.next);
       })();
     }
+    // 動ける所（今いる所も含む）：[{ c, r, path }]
+    function cellsOf(e, n){ var out = [{ c:e.c, r:e.r, path:[] }];
+      for (var dx=-n; dx<=n; dx++) for (var dy=-n; dy<=n; dy++){ if (!dx && !dy) continue;
+        var c = e.c+dx, r = e.r+dy; if (call('blocked', c, r) || call('unitAt', c, r)) continue;
+        var p = call('path', e, c, r); if (p && p.length && p.length <= n) out.push({ c:c, r:r, path:p }); }
+      return out; }
+    function reachOf(e){ return cellsOf(e, e.side==='enemy' ? R.enemyStep : ptsOf(e)).map(function(o){ return [o.c, o.r]; }); }
+    // ===== 戻す =====
+    function pushUndo(){ if (!T) return; T.undo.push({ pts:T.pts, used:T.used, us:units.filter(alive).map(function(u){ return { u:u, c:u.c, r:u.r, hp:u.hp, st:u.stance || null }; }) }); }
+    function checkpoint(){ if (!T) return; T.undo = []; refreshUndo(); }
+    function canUndo(){ return !!(T && T.cur && T.cur.side==='ally' && T.undo && T.undo.length && ['ring', 'idle', 'move'].indexOf(T.mode) >= 0); }
+    function refreshUndo(){ call('undoBtn', canUndo(), T && T.undo ? T.undo.length : 0); }
+    function undo(){
+      if (!canUndo()) return false;
+      var s = T.undo.pop(); T.mode = 'undo';
+      if (T.ring){ var rg = T.ring; T.ring = null; try{ rg.close(); }catch(_){} }
+      call('bar', null); call('grid', false);
+      s.us.forEach(function(o){ var u = o.u; if (units.indexOf(u) < 0) return;
+        var moved = u.c !== o.c || u.r !== o.r; u.c = o.c; u.r = o.r; u.hp = o.hp;
+        if ((u.stance || null) !== o.st){ if (G){ if (o.st) G.set(u, o.st); else G.clear(u); } else u.stance = o.st; call('stance', u, o.st); }
+        if (moved) call('place', u); });
+      T.pts = s.pts; T.used = s.used; call('update'); call('cam', 'turn'); call('say', '一つ前に戻した（残り'+T.pts+'P）');
+      T.mode = ''; refreshUndo(); setTimeout(openRing, W.back); return true;
+    }
     // 敵の攻撃。遠距離：構える（view.enemyAim：狙いの演出・ひとこと）→ 簡易ダイス（view.enemyRoll）→ 銃声（view.shot）と同時にダメージか MISS
     //   外れた時、射線上に敵の仲間がいれば流れ弾の判定。近接：動きのあと少しして当たり外れ
     async function attackGo(e, best){
       var d = 1 + (Math.random()*100|0), hitOk = d <= R.enemyHit, gun = e.ranged && V.enemyAim, line = e.ranged ? onLine(e, best) : [];
+      call('enemyWeapon', e);   // 使った武器は図鑑に残る
       if (gun){
         await call('enemyAim', e, best, line); if (!T) return;
         if (V.enemyRoll){ await call('enemyRoll', e, best, d, hitOk); if (!T) return; }
@@ -408,7 +456,7 @@
     return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },
       cancel:function(){ if (T && (T.mode==='move' || T.mode==='target')) backToRing(); },
       state:function(){ return T ? { round:T.round, cur:T.cur, pts:T.pts, mode:T.mode, shoot:!!(T.pend && T.pend.s.shoot), arc:!!(T.pend && T.pend.s.throw) } : null; },
-      alive:alive, ptsOf:ptsOf };
+      alive:alive, ptsOf:ptsOf, undo:undo, canUndo:canUndo, checkpoint:checkpoint, reach:reachOf };
   }
 
   window.BattleTurns = { VERSION:VERSION, DEFAULTS:DEFAULTS, ACTIONS:ACTIONS, create:create };
