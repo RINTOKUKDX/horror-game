@@ -41,6 +41,7 @@
 //   view.tell([文…]) → Promise：文をタップで読み進める窓で出す（部品 StoryBox）。無ければ字幕で出して少し待つ
 //   ファンブルは lead を出す → view.roll({ formula }) でダメージロール → 部品が u の HP を減らす → result(出た数) を出す
 //   view.fumble(u, 技能, 品物) → ダイスが無い時の自傷ダメージ（数）
+// 技能に gap（連射の間・ミリ秒）があると、連射の見た目の速さがそれになる（view.aimGame へ sk を渡す）
 // 撃つ技能（shoot:true と per1P がある）の行動P：「狙う P（距離で決まる。DEFAULTS.aimP）」＋「撃つ P（発数 ÷ per1P の切り上げ）」。
 //   P が残っていれば何度でも撃てるが、狙う P は撃つたびにかかる。技能の1回（T.used）は使わない。perTurn のある銃（狙撃銃）は1手番にその数まで
 //   技能に range:['near','mid','far']（撃てる距離。狙う P の表示に使う）があると、表の行に「狙1〜3P ＋ 撃1P」が出る
@@ -63,7 +64,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.28.1';
+  var VERSION = '1.29.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -385,8 +386,8 @@
         if (results[i].success && hits[j]){ var h = hits[j++]; t.hp = Math.max(0, t.hp - h.total);
           call('damage', t, h.total, { crit:h.crit, i:j-1 }); call('anim', t, 'hit', { restart:true }); call('update'); }
         else if (!results[i].success){ call('miss', t, { i:i });   // 外れた弾は銃声と同時に MISS
-          if (sk && sk.shoot){ await wait(W.shot); var st = await stray(u, t, sk.dmg); if (!T) return strays; if (st) strays.push(st); } }
-        await wait(W.shot);
+          if (sk && sk.shoot){ await wait(sk && sk.gap ? Math.min(W.shot, sk.gap) : W.shot); var st = await stray(u, t, sk.dmg); if (!T) return strays; if (st) strays.push(st); } }
+        await wait(sk && sk.gap ? Math.min(W.shot, sk.gap) : W.shot);
       }
       await wait(W.hit);
       return strays;
@@ -403,7 +404,7 @@
           f.hp = Math.max(0, f.hp - dmg); call('damage', f, dmg, { i:0, from:u, stray:true }); call('anim', f, f.hp>0 ? 'hit' : 'defeat', { restart:true }); call('update');
           side.push({ u:f, dmg:dmg }); }
         else { call('shotMiss', u, x.unit || t, i); call('miss', x.unit || t, { i:i }); }
-        await wait(W.shot);
+        await wait(sk && sk.gap ? Math.min(W.shot, sk.gap) : W.shot);
       }
       await wait(W.hit);
       return side;
