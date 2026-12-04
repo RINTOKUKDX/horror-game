@@ -44,7 +44,7 @@
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.15.0';
+  var VERSION='1.16.0';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
@@ -960,6 +960,10 @@
       view:function(w){ moveCam(w==='result'?resultView():startView(),CFG.rTime); },
       setVolume:function(v){ EXTVOL=v; applyAudio(); },
       unlockAudio:ac, hit:hit,
+      // 転がる音だけ鳴らす（ダイスを見せずに。敵の簡易ダイスなど）：ms の間、壁・ダイス同士・床に当たる音がだんだん弱く
+      rattle:function(ms){ ac(); ms=ms||850; var n=Math.max(4,Math.round(ms/90)), kinds=['wall','dice','floor','dice','floor'];
+        for(var i=0;i<n;i++){ (function(i){ var k=i/n, t=k*ms*(.85+Math.random()*.3); setTimeout(function(){ hitBudget=Math.max(hitBudget,4); hit(kinds[(Math.random()*kinds.length)|0],(1-k*.75)*(.55+Math.random()*.35)); },t); })(i); }
+        setTimeout(function(){ hitBudget=Math.max(hitBudget,2); hit('floor',.15); },ms); },
       testSound:function(){ ac(); hit('wall',.8); setTimeout(function(){ hit('dice',.9); },180); setTimeout(function(){ hit('floor',.7); },360); setTimeout(function(){ hit('dice',.5); },470); },
       resize:function(){ resize(); if(state==='idle') placeHome(); },
       start:start, stop:stop, el:host,
