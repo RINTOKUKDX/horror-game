@@ -31,7 +31,7 @@
 - `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える。type:'button' の項目も置ける）
 - `assets/board3d/camera-tuner.js` 画角を決める（場面ごとの基準の画角を指で決めて登録。上の帯のつまみで見る高さ・横位置・回る速さ。端末に覚える）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
-- `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
+- `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。ボタンの音 ui（knock＝木のコッ・switch＝カチッ、決定は強め）。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
 - `assets/battle/guard-rules.js` 構えのルール（隠れる・防御・庇うの計算だけ。行動P・ダメージ半分・庇う3×3・しゃがむと1段でも射線を切る。数値は DEFAULTS）
 - `assets/battle/move-rules.js` 移動のルール（平ら・斜め・よじ登る・よじ降りるの行動Pと飛び降りのダメージを計算するだけ。数値は DEFAULTS、変えた値は端末に覚える）
 - `assets/battle/move-rules-panel.js` 移動時のダメージ計算（移動のルールの数値を表で見て −／＋ で変える画面）

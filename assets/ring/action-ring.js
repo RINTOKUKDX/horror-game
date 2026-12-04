@@ -10,10 +10,11 @@
 //     opt: { theme:'brass', radius:130, ... }   DEFAULTS の一部を上書き（省略可）
 //     pick: function(item){ 選んだとき },
 //     close: function(){ 何も選ばず閉じたとき }
+//     sound: function(kind){ 指を離した時に音を頼む。'pick'＝決定、'open'＝中の項目へ・戻る、'off'＝選べない、'cancel'＝真ん中で閉じる }（省略可）
 //   });
 //   r.close()   r.setPoints(n)
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
 
   // 見た目の決まり（見本ページで決めた値をここに入れる）
   var DEFAULTS = {
@@ -213,8 +214,10 @@
     wrap.addEventListener('pointermove', function(e){ if (down) setHot(segAt(e)); });
     wrap.addEventListener('pointerup', function(e){
       if (!down) return; down = false; var i = segAt(e); setHot(i);
-      if (i<0){ if (Math.hypot(e.clientX-(svg.getBoundingClientRect().left+M), e.clientY-(svg.getBoundingClientRect().top+M)) < r*0.55) finish(null); return; }
-      var s = segs[i]; if (s.off){ shake(s); return; }
+      function snd(k){ if (o.sound) try{ o.sound(k); }catch(_){} }
+      if (i<0){ if (Math.hypot(e.clientX-(svg.getBoundingClientRect().left+M), e.clientY-(svg.getBoundingClientRect().top+M)) < r*0.55){ snd('cancel'); finish(null); } return; }
+      var s = segs[i]; if (s.off){ snd('off'); shake(s); return; }
+      snd(s.it.id==='__back' || s.it.children ? 'open' : 'pick');
       if (s.it.id==='__back'){ flash(s, function(){ currentList = stack.pop(); build(currentList); }); return; }
       if (s.it.children){ flash(s, function(){ stack.push(currentList); currentList = s.it.children; build(currentList); }); return; }
       flash(s, function(){ finish(s.it); });
