@@ -2,6 +2,8 @@
 //   撃つ人の胸 → 相手の胸 の線（投擲は山なりの線）が、壁や箱にぶつかるかで「狙える／狙えない」を決める。
 //   見た目の点線と同じ線で調べるので、「線は通って見えるのに×」が起きない。
 //   距離が遠いと成功率に −（線の色も変わる）、相手より高い所からだと ＋。投擲は高い所からだとダメージにも ＋。
+//   しゃがんでいる相手（hide）は、体の何点か（頭・肩・脇など）へ線を引き、見えている割合で決める（射撃だけ）。
+//     全部見える（真横・後ろ）＝成功率 ＋、一部だけ＝見えていない分だけ −、1点も見えない＝狙えない。
 //   投擲は近い相手ほど低い山、遠い相手ほど高い山。物にぶつかる時は、もっと高い山で越えられるか試す。
 //
 // 使い方（ページ側）
@@ -10,14 +12,18 @@
 //     solid:function(c, r){ return そのマスでさえぎる物のてっぺんの高さ（3Dの高さ・マス）; } });
 //   var L = lof.check({ c, r }, { c, r, hide:true }, { arc:true });   arc＝投擲（山なり）
 //   L → { ok, cut（ぶつかる所。線の何割か）, block:{c,r}, lift（山の高さ）, dist, band（距離の段階）, color,
-//         rate（成功率に足す%）, dmg（ダメージに足す数）, note:['遠い −10%', '高所 +10%'], label:'−10%' }
+//         rate（成功率に足す%）, seen（しゃがむ相手の見えている割合 0〜1）, aimH（線の着く高さ）, dmg（ダメージに足す数）, note:['遠い −10%', '高所 +10%'], label:'−10%' }
 // 1マス＝長さ1。数値は DEFAULTS に集約。
 (function(){
-  var VERSION = '1.0.1';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     lvH: .5,              // 1段の高さ（マス）
     chest: 1.0,           // 線の出る高さ・着く高さ（立つ所から・マス）
     chestHide: .35,       // しゃがんでいる相手の胸の高さ（低い箱でも隠れられる）
+    // しゃがんでいる相手の体の点：[横のずれ（撃つ線に直角・マス）, 高さ（立つ所から・マス）]
+    hidePts: [ [0, .35], [0, .62], [-.24, .45], [.24, .45], [-.2, .18], [.2, .18] ],
+    hideAll: 10,          // 全部見えている時の成功率 ＋%
+    hidePart: 40,         // 見えていない割合 × これ を成功率から引く（半分見えていれば −20%）
     step: .08,            // 線を調べる細かさ（マス）
     edge: .05,            // かすめる程度はぶつからない（マス）
     // 距離の段階：upTo マスまで。rate＝成功率に足す%、color＝線の色
@@ -52,7 +58,7 @@
       opt = opt || {}; var arc = !!opt.arc;
       var sa = stand(a.c, a.r), sb = stand(b.c, b.r), ya = sa + D.chest, yb = sb + (b.hide ? D.chestHide : D.chest);
       var dist = Math.hypot(b.c - a.c, b.r - a.r), bi = bandOf(dist), band = D.bands[bi];
-      var hit, lift = 0;
+      var hit, lift = 0, seen = null, aimH = null;
       if (arc){
         var base = D.arcBase + dist*D.arcPer, first = null;
         for (var k=0;k<D.arcTry.length;k++){
@@ -61,14 +67,26 @@
           if (!h){ hit = null; lift = lf; break; }
           hit = first.h; lift = first.lift;
         }
+      } else if (b.hide){
+        // 体の点ごとに線を引く。見えた点の数で決める（線は見えた点のうち先の物へ）
+        var ux = b.c - a.c, uz = b.r - a.r, ul = Math.hypot(ux, uz) || 1, px = -uz/ul, pz = ux/ul, firstHit = null;
+        seen = 0;
+        D.hidePts.forEach(function(pt){
+          var h = hitOn(a, { c:b.c + px*pt[0], r:b.r + pz*pt[0] }, ya, sb + pt[1], 0);
+          if (!h){ seen++; if (aimH == null) aimH = pt[1]; } else if (!firstHit) firstHit = h;
+        });
+        seen = seen / D.hidePts.length; hit = seen > 0 ? null : firstHit;
       } else hit = hitOn(a, b, ya, yb, 0);
       var lv = Math.round((sa - sb) / D.lvH), high = lv > 0 ? Math.min(D.highMax, lv*D.highPer) : 0;
       var dmg = arc && lv > 0 ? Math.min(D.throwMax, lv*D.throwPer) : 0, rate = band.rate + high, note = [];
+      var hid = 0;
+      if (seen != null && seen > 0){ hid = seen >= 1 ? D.hideAll : -Math.round((1 - seen)*D.hidePart); rate += hid; }
+      if (hid) note.push((hid > 0 ? '丸見え +' : '一部しか見えない −')+Math.abs(hid)+'%');
       if (band.rate) note.push(band.name+' '+(band.rate > 0 ? '+' : '−')+Math.abs(band.rate)+'%');
       if (high) note.push('高所 +'+high+'%');
       if (dmg) note.push('ダメージ +'+dmg);
       return { ok:!hit, cut:hit ? hit.t : 1, block:hit ? { c:hit.c, r:hit.r } : null, lift:lift, dist:dist, band:bi, color:band.color,
-        rate:rate, dmg:dmg, high:high, note:note, label:rate ? (rate > 0 ? '+' : '−')+Math.abs(rate)+'%' : '' };
+        rate:rate, dmg:dmg, high:high, seen:seen, aimH:aimH != null ? aimH : (b.hide ? D.chestHide : D.chest), note:note, label:rate ? (rate > 0 ? '+' : '−')+Math.abs(rate)+'%' : '' };
     }
     return { check:check, D:D };
   }
