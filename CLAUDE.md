@@ -48,4 +48,6 @@
 - `assets/board3d/mist-fog.js` 霧（three.js の霧の描き方を差し替える。遠くの霞み＋地面近くほど濃く流れるモヤ＋日の方が光る。3D盤が読み込む。値は setSky の mist・mistH・glow・wind）
 - `assets/board3d/surface-look.js` 床と壁の質感（石畳・木の床・苔むした石・レンガなどの色と凹凸の絵をその場で描くだけ。貼るのは3D盤の setSurface）
 - `assets/look/look-settings.js` 見た目の設定（空と天気・明るさ・霧・フィルムノイズ・四隅の暗さ・質感を端末に覚え、各部品に頼んで盤に当てる。見本 tools/look-sample.html、戦闘の見本も同じ値を使う）
+- `assets/fx/hurt-fx.js` ダメージ演出（ダメージの量で段階的に重ねる：揺れ・画面が赤く・画面に血がべちゃっ・倒れる時は血まみれ。血は clear でフェードで消す。キャラが赤くなるのはページ側で Chara3D の flash）
+- `assets/dice/quick-dice.js` 簡易ダイス（敵の判定用。10面ダイス2つがその場で回ってパッと止まり「🎲 80/？ 成功」。見た目はダイス部品と同じ面の絵）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）

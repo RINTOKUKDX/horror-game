@@ -8,9 +8,10 @@
 //   <script src="../assets/fx/aim-focus.js"></script>
 //   var af = AimFocus.create({ parent:stage, pos:function(who, 高さ){ return {x,y} } });   // pos＝キャラの画面上の位置（毎コマ聞く）
 //   af.play('shoulder'|'dark', 撃つ人, 相手).then(...)   ロックし終わったら進む
+//   af.play('dark', 撃つ人, 相手, { dark:.5, line:true, sight:true, lock:900 })   この時だけ暗さ・点線・照準・ロックの長さを変える
 //   af.end()                                            消す
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     lock: 900,          // ロックし終わるまで（ミリ秒）
     bar: .11,           // 黒い帯の高さ（画面の高さに対する割合）
@@ -29,7 +30,7 @@
     var wrap = document.createElement('div'); wrap.className = 'af-wrap';
     wrap.innerHTML = '<div class="af-bar af-top"></div><div class="af-bar af-bot"></div><canvas class="af-cv"></canvas>';
     o.parent.appendChild(wrap);
-    var cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), raf = 0, style = '', from = null, to = null, t0 = 0, alive = false;
+    var cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), raf = 0, style = '', from = null, to = null, t0 = 0, alive = false, P = D;
     function bars(on){ wrap.querySelectorAll('.af-bar').forEach(function(b){ b.style.height = (D.bar*100) + '%'; b.style.display = on ? 'block' : 'none'; }); }
     function sight(x, y, k, a){   // k＝絞り（1→0でロック）
       var r = D.sight*(1 + k*1.6); g.save(); g.globalAlpha = a; g.strokeStyle = D.color; g.lineWidth = 3; g.shadowColor = D.color; g.shadowBlur = 10;
@@ -42,23 +43,24 @@
       var W = cv.clientWidth, H = cv.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
       if (cv.width !== Math.round(W*dpr)){ cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-      var k = Math.max(0, 1 - (now - t0)/D.lock), e = k*k, a = o.pos(from, 1.0), b = o.pos(to, 1.0);
+      var k = Math.max(0, 1 - (now - t0)/P.lock), e = k*k, a = o.pos(from, 1.0), b = o.pos(to, 1.0);
       if (style === 'dark'){
-        g.fillStyle = 'rgba(0,0,0,' + D.dark + ')'; g.fillRect(0, 0, W, H);
+        g.fillStyle = 'rgba(0,0,0,' + P.dark + ')'; g.fillRect(0, 0, W, H);
         g.globalCompositeOperation = 'destination-out';
         [a, b].forEach(function(p){ if (!p) return; var R = H*D.hole, gr = g.createRadialGradient(p.x, p.y, R*.35, p.x, p.y, R);
           gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, R, 0, Math.PI*2); g.fill(); });
         g.globalCompositeOperation = 'source-over';
-        if (a && b){ g.save(); g.strokeStyle = D.color; g.lineWidth = 3; g.setLineDash([12, 9]); g.lineDashOffset = -now/30; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.restore(); }
+        if (a && b && P.line !== false){ g.save(); g.strokeStyle = D.color; g.lineWidth = 3; g.setLineDash([12, 9]); g.lineDashOffset = -now/30; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.restore(); }
       }
-      if (b) sight(b.x, b.y, e, 1 - k*.6);
+      if (b && P.sight !== false) sight(b.x, b.y, e, 1 - k*.6);
       raf = requestAnimationFrame(frame);
     }
-    function play(st, f, t){
+    function play(st, f, t, o2){
+      P = Object.assign({}, D, o2 || {});
       style = st === 'dark' ? 'dark' : 'shoulder'; from = f; to = t; alive = true; t0 = performance.now() + 250;   // カメラが回り込む間を少し待ってから絞る
       bars(style === 'shoulder'); void wrap.offsetWidth; wrap.classList.add('af-on');
       cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
-      return new Promise(function(ok){ setTimeout(ok, D.lock + 250); });
+      return new Promise(function(ok){ setTimeout(ok, P.lock + 250); });
     }
     function end(){ wrap.classList.remove('af-on'); setTimeout(function(){ if (wrap.classList.contains('af-on')) return; alive = false; cancelAnimationFrame(raf); g.clearRect(0, 0, cv.width, cv.height); }, 500); }
     return { play:play, end:end, dispose:function(){ end(); wrap.remove(); } };
