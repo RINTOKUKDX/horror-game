@@ -15,18 +15,18 @@
 //     fire(i)                                 i 発目を撃った時（銃声・反動はページ側）
 //   }).then(function(list){ … })             list＝[{ id|null, mod, u, v }…]（弾ごと。mod＝成功率に足す%：円の中を相手が占める割合が多いほど＋、少ないほど−。
 //                                            u・v＝当たったキャラの四角の中のどこか（0〜1。u＝左→右、v＝上→下）。撃った瞬間は着弾を見せない（見せるのはダイスのあとページ側で）
-// 連射は1発ごとに照準が上へ跳ね上がる（反動＝マズルライズ）。勝手には戻らず、指でなぞって下げないと次の弾は上へ。撃ち始めたあとほったらかすと、じわじわ空の方へ流れる。跳ねた所で次の弾を決める
+// 連射は1発ごとに照準が上へ跳ね上がる（反動＝マズルライズ）。半分は自然に戻るが、残り半分は指でなぞって下げないと次の弾は上へ。撃ち始めたあとほったらかすと、じわじわ空の方へ流れる。跳ねた所で次の弾を決める
 // 技能（rate）が低いほど円が大きく、ブレが強く・多く・速い。
 //   ag.stop()                                 途中でやめる（Promise は null で終わる）
 (function(){
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var DEFAULTS = {
     time: 3000,          // 狙える長さ（ミリ秒）
     radius: [.10, .05],  // 照準の円の半径（画面の高さに対する割合。成功率0%→100%）
     minR: 20,            // 円の半径の最小(px)
     drag: .9,            // 指の動き → 景色の動き
     gap: 300,            // 連射の間（ミリ秒）
-    kick: { up:[1.3, .55], side:.25, back:0, drift:[1.4, .6] },   // 反動（マズルライズ）：1発で跳ね上がる量（円の半径の何倍。成功率0%→100%）・横へずれる幅（上がる量に対して）・戻る速さ（0＝勝手に戻らない。指でなぞって下げる）・撃ち始めてから、ほったらかすとさらに上（空）へ流れる速さ（円の半径の何倍／秒。成功率0%→100%）
+    kick: { up:[1.3, .55], side:.25, auto:.5, back:3.5, drift:[1.4, .6] },   // 反動（マズルライズ）：1発で跳ね上がる量（円の半径の何倍。成功率0%→100%）・横へずれる幅（上がる量に対して）・勝手に戻る割合（auto。.5＝半分は自然に戻り、残り半分は指でなぞって下げる）・戻る速さ・撃ち始めてから、ほったらかすとさらに上（空）へ流れる速さ（円の半径の何倍／秒。成功率0%→100%）
     sway: { amp:[1.6, .55], move:[.9, .4], wait:[500, 1400], speed:[3.2, 1.8] },   // ゆらっと流れる：大きさ（円の半径の何倍）・流れる確率・次に流れるまで（ミリ秒）・追う速さ（どれも成功率0%→100%）
     mod: [-30, 0, 15],   // 撃った瞬間に円の中を相手が占める割合 → 成功率に足す%：［ほぼ0, cover.mid, cover.full 以上］
     cover: { mid:.3, full:.6 },
@@ -65,7 +65,7 @@
       var k = Math.max(0, Math.min(1, (p.rate||0)/100)), R = Math.max(D.minR, H*lerp(D.radius[0], D.radius[1], k)), S = D.sway, spd = lerp(S.speed[0], S.speed[1], k);
       var amp = R*lerp(S.amp[0], S.amp[1], k), mv = lerp(S.move[0], S.move[1], k);
       var kup = R*lerp(D.kick.up[0], D.kick.up[1], k);
-      var c = { p:p, t0:performance.now(), dx:0, dy:0, sx:0, sy:0, kx:0, ky:0, gx:0, gy:0, next:0, fired:[], shot:0, done:false, last:performance.now(), sparks:[] };
+      var c = { p:p, t0:performance.now(), dx:0, dy:0, sx:0, sy:0, kx:0, ky:0, qx:0, qy:0, gx:0, gy:0, next:0, fired:[], shot:0, done:false, last:performance.now(), sparks:[] };
       cur = c; bar.style.width = '0'; el.querySelector('.agm-tip').style.opacity = '1';
       var down = null;
       el.onpointerdown = function(e){ down = { x:e.clientX, y:e.clientY, id:e.pointerId }; try{ el.setPointerCapture(e.pointerId); }catch(_){} };
@@ -81,9 +81,9 @@
           if (now >= c.next){ c.next = now + lerp(S.wait[0], S.wait[1], Math.random());
             if (Math.random() < mv){ var a = Math.random()*Math.PI*2, m = amp*(.4 + .6*Math.random()); c.gx = Math.cos(a)*m; c.gy = Math.sin(a)*m; } }
           var e = 1 - Math.exp(-spd*dt); c.sx += (c.gx - c.sx)*e; c.sy += (c.gy - c.sy)*e;
-          var eb = 1 - Math.exp(-D.kick.back*dt); c.kx -= c.kx*eb; c.ky -= c.ky*eb;   // 反動から戻る速さ（既定は0＝戻らない）
+          var eb = 1 - Math.exp(-D.kick.back*dt); c.qx -= c.qx*eb; c.qy -= c.qy*eb;   // 跳ね上がりのうち「自然に戻る分」だけ戻る（残りは手で下げる）
           if (c.shot > 0 && !c.done) c.ky -= R*lerp(D.kick.drift[0], D.kick.drift[1], k)*dt;   // 撃ち始めたらほったらかしだと銃口が空の方へ
-          if (p.look) p.look(c.dx + c.sx + c.kx, c.dy + c.sy + c.ky);
+          if (p.look) p.look(c.dx + c.sx + c.kx + c.qx, c.dy + c.sy + c.ky + c.qy);
           var list = p.shapes ? p.shapes() || [] : [];
           var cx = W/2, cy = H/2, cvr = cover(cx, cy, R, list), onFoe = !!cvr.cnt[p.target];
           var el2 = now - c.t0, fill = Math.min(1, el2/D.time); bar.style.width = (fill*100) + '%';
@@ -96,7 +96,7 @@
               var f = n0/pts.length, C = D.cover;
               md = Math.round(f >= C.mid ? lerp(D.mod[1], D.mod[2], Math.min(1, (f - C.mid)/(C.full - C.mid))) : lerp(D.mod[0], D.mod[1], f/C.mid)); }
             c.fired.push({ id:pick, mod:md, u:uu, v:vv }); c.sparks.push({ t:now, mod:pick === p.target ? md : null, i:c.shot });
-            c.ky -= kup; c.kx += (Math.random()*2 - 1)*kup*D.kick.side;   // 反動：照準が上へ跳ねる
+            c.ky -= kup*(1 - D.kick.auto); c.qy -= kup*D.kick.auto; c.kx += (Math.random()*2 - 1)*kup*D.kick.side;   // 反動：照準が上へ跳ねる
             if (p.fire) p.fire(c.shot); c.shot++; c.nextShot = now + (p.gap || D.gap);
             if (c.shot >= (p.n||1)){ c.done = true; c.end = now + D.after; el.querySelector('.agm-tip').style.opacity = '0'; }
           }
