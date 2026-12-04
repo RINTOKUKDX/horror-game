@@ -12,9 +12,11 @@
 //     close: function(){ 何も選ばず閉じたとき }
 //   });
 //   t.close()   t.setPoints(n)
+//   reload:true の技能（弾が0の銃。名前は「射撃 ハンドガン リロード」）：行には名前とPだけ、押すと「弾をこめる」ボタンが1つ開く（have・ammo＝いまの弾と装弾数）
+//   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -28,7 +30,8 @@
     maxCount: 12,       // 回数の上限
     speed: 1,           // アニメーションの速さ（2＝倍速）
     tabs: [ { id:'fav', label:'よく使う' }, { id:'combat', label:'戦闘' }, { id:'search', label:'探索' }, { id:'magic', label:'魔術' }, { id:'other', label:'他' } ],
-    unusableLabel: 'この場では使えない'
+    unusableLabel: 'この場では使えない',
+    moreLabel: 'ほかの武器 ▸', backLabel: '◂ もどる', reloadLabel: '弾をこめる'
   };
 
   var css = ''
@@ -54,7 +57,7 @@
     + '.st-ic{width:24px;height:24px;border-radius:50%;border:2px solid #5a3d1e;margin-right:12px;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none;}'
     + '.st-nm{flex:1;font-size:var(--fs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
     + '.st-cost{font-size:12px;color:#6b4c28;margin-right:10px;}'
-    + '.st-bar{width:80px;height:6px;background:rgba(60,40,20,.2);border-radius:3px;margin-right:12px;overflow:hidden;flex:none;}'
+    + '.st-bar{width:54px;height:6px;background:rgba(60,40,20,.2);border-radius:3px;margin-right:12px;overflow:hidden;flex:none;}'
     + '.st-bar i{display:block;height:100%;background:#5a2a12;}'
     + '.st-rate{font-size:var(--rfs);font-weight:bold;width:70px;text-align:right;font-family:"DejaVu Serif",serif;flex:none;}'
     + '.st-drawer{max-height:0;opacity:0;overflow:hidden;transition:max-height calc(.25s/var(--sp)) ease,opacity calc(.25s/var(--sp)) ease;}'
@@ -70,6 +73,10 @@
     + '.st-item.off{opacity:.4;}'
     + '.st-sep{text-align:center;font-size:12px;color:#6b4c28;margin:8px 0 2px;}'
     + '.st-item.dark{opacity:.45;background:rgba(40,25,10,.3);}.st-item.dark .st-row{cursor:default;}'
+    + '.st-item.rl{background:rgba(255,225,205,.95);border:2px solid #b5361e;box-shadow:0 0 14px rgba(220,60,30,.55);}.st-item.rl .st-cost{color:#b5361e;font-weight:bold;font-size:17px;margin:0;}'
+    + '.st-item.rl .st-drawer-in{border-top-color:rgba(181,54,30,.6);gap:10px;}.st-ammo{font-size:13px;color:#6b4c28;white-space:nowrap;}'
+    + '.st-chip.rl{flex:1;background:#7a2a14;color:#ffe6c0;flex-direction:row;gap:8px;}.st-chip.rl b{font-size:19px;}'
+    + '.st-more{margin:8px 0;padding:11px 0;text-align:center;font-size:17px;border-radius:8px;border:1px dashed #6b4c28;background:rgba(80,55,25,.12);cursor:pointer;}'
     + '.st-empty{text-align:center;color:#6b4c28;font-size:14px;padding:24px 0;}'
     + '@keyframes st-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}'
     + '.st-shake{animation:st-shake .2s linear 2;}';
@@ -93,14 +100,16 @@
     panel.appendChild(head); panel.appendChild(tabs); panel.appendChild(list);
     back.appendChild(panel); o.parent.appendChild(back);
 
-    function inTab(s){ return tab==='fav' ? !!s.fav : (s.cat||'other')===tab; }
+    var sub = false;   // 「ほかの武器」の一覧を見ているか
+    function inTab(s){ if (s.other) return sub; return !sub && (tab==='fav' ? !!s.fav : (s.cat||'other')===tab); }
+    function hasOther(){ return skills.some(function(s){ return s.other; }); }
     function shade(rate){ var t = Math.max(0, Math.min(1, rate/100)), l = 48 - t*30; return 'hsl(22,60%,'+l.toFixed(0)+'%)'; }   // 成功率が高いほど濃いインク色
 
     function drawTabs(){
       tabs.innerHTML = '';
       D.tabs.forEach(function(t){
         var b = el('div', 'st-tab'+(t.id===tab?' on':''), t.label);
-        b.addEventListener('click', function(e){ e.stopPropagation(); if (tab===t.id) return; tab = t.id; openId = null; draw(); list.scrollTop = 0; drawTabs(); });
+        b.addEventListener('click', function(e){ e.stopPropagation(); if (tab===t.id) return; tab = t.id; sub = false; openId = null; draw(); list.scrollTop = 0; drawTabs(); });
         tabs.appendChild(b);
       });
     }
@@ -108,20 +117,28 @@
 
     function item(s, dark){
       var low = !dark && s.cost!=null && s.cost > points;
-      var it = el('div', 'st-item'+(dark?' dark':'')+(low?' off':'')+(!dark && openId===s.id?' open':''));
+      var it = el('div', 'st-item'+(dark?' dark':'')+(low?' off':'')+(s.reload?' rl':'')+(!dark && openId===s.id?' open':''));
       var row = el('div', 'st-row');
       row.appendChild(el('div', 'st-ic', s.icon||'◆'));
       row.appendChild(el('div', 'st-nm', s.name));
       if (s.cost!=null) row.appendChild(el('div', 'st-cost', s.cost+'P'));
-      var bar = el('div', 'st-bar'), bi = el('i'); bi.style.width = Math.min(100, s.rate)+'%'; bar.appendChild(bi); row.appendChild(bar);
-      var rate = el('div', 'st-rate', s.rate+'%'); rate.style.color = shade(s.rate); row.appendChild(rate);
+      if (!s.reload){
+        var bar = el('div', 'st-bar'), bi = el('i'); bi.style.width = Math.min(100, s.rate)+'%'; bar.appendChild(bi); row.appendChild(bar);
+        var rate = el('div', 'st-rate', s.rate+'%'); rate.style.color = shade(s.rate); row.appendChild(rate);
+      }
       it.appendChild(row);
       if (!dark){
         var dr = el('div', 'st-drawer'), inn = el('div', 'st-drawer-in'), strip = el('div', 'st-strip');
-        inn.appendChild(el('div', 'st-lbl', '回数'));
+        if (!s.reload) inn.appendChild(el('div', 'st-lbl', '回数'));
         var cost = s.cost||0, n = cost>0 ? Math.floor(points/cost) : 1;
         n = Math.max(0, Math.min(s.max || D.maxCount, n));
-        var single = (s.max || D.maxCount) === 1;   // 1回しか使えない技能は回数を選ばず、押したら確定
+        var single = !s.reload && (s.max || D.maxCount) === 1;   // 1回しか使えない技能は回数を選ばず、押したら確定
+        if (s.reload){   // リロード：弾の数と「弾をこめる」ボタンだけ（Pは行に出ているので出さない）
+          inn.appendChild(el('div', 'st-ammo', '弾 '+(s.have||0)+'/'+(s.ammo||0)));
+          var rb = el('div', 'st-chip rl'); rb.appendChild(el('b', '', '⟳ '+D.reloadLabel));
+          rb.addEventListener('click', function(e){ e.stopPropagation(); finish(s, 1); }); strip.appendChild(rb);
+          n = 0;
+        }
         for (var c=1;c<=n;c++){ (function(c){
           var ch = el('div', 'st-chip'); ch.appendChild(el('b', '', '×'+c)); if (cost>0) ch.appendChild(el('span', '', (cost*c)+'P'));
           ch.addEventListener('click', function(e){ e.stopPropagation(); finish(s, c); });
@@ -130,7 +147,7 @@
         inn.appendChild(strip); dr.appendChild(inn); it.appendChild(dr);
         row.addEventListener('click', function(e){
           e.stopPropagation();
-          if (low || n<1){ it.classList.remove('st-shake'); void it.offsetWidth; it.classList.add('st-shake'); return; }
+          if (low || (n<1 && !s.reload)){ it.classList.remove('st-shake'); void it.offsetWidth; it.classList.add('st-shake'); return; }
           if (single){ it.classList.add('open'); finish(s, 1); return; }
           openId = (openId===s.id) ? null : s.id;
           // 開いている行をつけかえる（他の行は閉じる）
@@ -148,7 +165,9 @@
       var shown = skills.filter(inTab), ok = shown.filter(function(s){ return s.usable!==false; }), ng = shown.filter(function(s){ return s.usable===false; });
       // 使えるもの：Pが足りるものを上、足りないものを下
       ok.sort(function(a,b){ return ((a.cost>points)?1:0) - ((b.cost>points)?1:0); });
+      if (sub){ var bk = el('div', 'st-more', D.backLabel); bk.addEventListener('click', function(e){ e.stopPropagation(); sub = false; openId = null; draw(); list.scrollTop = 0; }); list.appendChild(bk); }
       ok.forEach(function(s){ list.appendChild(item(s, false)); });
+      if (!sub && (tab==='fav' || tab==='combat') && hasOther()){ var mb = el('div', 'st-more', D.moreLabel); mb.addEventListener('click', function(e){ e.stopPropagation(); sub = true; openId = null; draw(); list.scrollTop = 0; }); list.appendChild(mb); }
       if (!ok.length && !ng.length) list.appendChild(el('div', 'st-empty', '技能がありません'));
       if (ng.length){ list.appendChild(el('div', 'st-sep', '― '+D.unusableLabel+' ―')); ng.forEach(function(s){ list.appendChild(item(s, true)); }); }
     }

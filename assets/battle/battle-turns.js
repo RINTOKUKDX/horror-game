@@ -41,6 +41,8 @@
 //   view.tell([文…]) → Promise：文をタップで読み進める窓で出す（部品 StoryBox）。無ければ字幕で出して少し待つ
 //   ファンブルは lead を出す → view.roll({ formula }) でダメージロール → 部品が u の HP を減らす → result(出た数) を出す
 //   view.fumble(u, 技能, 品物) → ダイスが無い時の自傷ダメージ（数）
+// リロード：技能に ammo（装弾数）と reloadP（リロードの行動P。無ければ使い捨て）があり、弾が0になると、技能表の名前が「○○ リロード」に変わる（reload:true）。
+//   押すと行動Pを使い、技能の1回を使い、弾を装弾数まで戻す（view.useAmmo(u, 技能, −込めた数)）。view.reload(u, 技能, 込めた数) → Promise（ガチャ音など）。そのあと行動の輪へ戻る
 // 技能は種類を問わず1手番に1回だけ。skills に multi:true（銃など連射できるもの）を付けると、その1回で回数（発数）を選べる。
 //   bt.start()  bt.stop()  bt.tap(c, r, u)  bt.reopen()  bt.cancel()  bt.state() → { round, cur, pts, mode } / null
 // 戻す：味方の手番の中で、移動と構えは戻せる。ダイスを振った時（bt.checkpoint()。ページのダイスからも呼ぶ）と手番が移った時が区切りで、それより前には戻れない
@@ -58,7 +60,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.26.0';
+  var VERSION = '1.27.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -151,11 +153,13 @@
       if (it.id==='skill'){
         T.mode = 'skill';
         call('openSkills', u, skills.map(function(s){ var h = s.ammo ? call('ammoOf', u, s) : null, o = Object.assign({}, s);
+            if (h != null && h < 1 && s.reloadP){ return Object.assign(o, { name:s.name+' リロード', reload:true, cost:s.reloadP, max:1, have:h, usable:!T.used }); }   // 弾が0：リロードに変わる
             if (!s.multi) o.max = 1;
             if (T.used) o.usable = false;   // 技能は種類を問わず1手番に1回
             if (h != null){ o.max = Math.min(o.max || h, h); if (h < 1) o.usable = false; }
             return o; }), T.pts,
           function(sk, n){
+            if (sk.reload){ doReload(u, sk); return; }
             if (sk.throw && V.openItems){ T.mode = 'item'; call('openItems', u, n, function(item){ T.mode = 'target'; T.pend = { s:Object.assign({}, sk, { dmg:item.dmg || '', name:sk.name+'（'+item.name+'）' }), n:n, item:item }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', item.name+'を投げる：狙う敵を押す'); }, function(){ backToRing(); }); return; }
             if (sk.area && sk.study && V.searchArea){ T.mode = 'area'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'：調べるマスを押す'); return; }
             if (sk.dmg || sk.study){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.study ? sk.name+'：調べる敵を押す' : sk.name+(n > 1 ? '×'+n : '')+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
@@ -224,6 +228,16 @@
         if (pd.s.shoot && V.aim && V.aimHold && V.aimHold() && T.aimT !== t){ T.aimT = t; call('face', u, t); call('aim', u, t, pd.n); var wn2 = lineWarn(onLine(u, t)); call('say', t.name+' を狙っている'+(wn2 ? '\n'+wn2 : '')+'\nもう一度押すと撃つ（ほかの敵を押すと狙い直す）'); return; }
         call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item);
       }
+    }
+    // リロード：手番の技能を1回使い、行動Pを使って、弾を装弾数まで込める
+    async function doReload(u, sk){
+      var n = (sk.ammo || 0) - (sk.have || 0);
+      T.used = true; T.mode = 'busy'; T.pts -= (sk.cost || 0); T.undo = []; refreshUndo(); call('update');
+      call('useAmmo', u, sk, -n);
+      call('say', sk.name.replace(' リロード', '') + ' に弾を込める');
+      await call('reload', u, sk, n); if (!T) return;
+      await tellPages([u.name+' は '+sk.name.replace(' リロード', '')+' に弾を'+n+'発こめた。']); if (!T) return;
+      backToRing();
     }
     // 移動中に倒れた（飛び降りのダメージなど）
     function fell(u){

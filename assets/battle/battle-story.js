@@ -128,7 +128,7 @@
 
   function create(o){
     var D = Object.assign({}, DEFAULTS, (o && o.opt) || {}), T = Object.assign({}, TABLES, (o && o.tables) || {}), rnd = (o && o.rand) || Math.random, last = {};
-    function key(sk, item){ if (sk && sk.throw && item) return 'throw:' + item.id; var k = sk && sk.id; return T[k] ? k : '_'; }
+    function key(sk, item){ if (sk && sk.throw && item) return 'throw:' + item.id; var k = sk && (sk.story || sk.id); return T[k] ? k : '_'; }
     function pick(list, tag){   // 直前と同じ文を避けて選ぶ
       if (!list || !list.length) return '';
       var i = Math.floor(rnd() * list.length);
