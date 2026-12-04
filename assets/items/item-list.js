@@ -22,10 +22,11 @@
 //   effect:'stun'（気絶させる）|'blind'（目をくらます）  reach:殴れる距離（マス。省略は1）
 //   craft:{ skill:'製作', time:作る分, turns:戦闘中なら何手番, mats:['材料'…], fumble:'欠陥品の時' }
 //     製作の品は、撃つ・殴るに quality:{ best, good, normal, poor }（完成度ごとの威力）を持つ。dmg は普通の値
+//   ItemList.add([品物…])  一覧に足す（製作の品 craft-items.js など。同じ id は上書き）。sub＝製作の小分け
 //   ItemList.obtain(品物) → '職業：警察官' などの文   ItemList.QUALITY → 完成度の並び
 // 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
   var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '弓', '爆発物', '近接武器', '護身具', '日用品', '製作'];
   // 手に入れ方：anyone＝だれでも（店・家にある）、job＝職業があれば（job に職業名）、steal＝奪う・裏ルート、rare＝海外の舞台や特別なルート、craft＝製作で作る
@@ -199,33 +200,34 @@
       shoot:gun({ range:N, best:'near', max:3, dmg:'', shots:1, mag:3, reload:0, sway:.5, burst:{ r:1, fall:1 } }), melee:{ dmg:'1D6', misuse:true }, throw:{ dmg:'1D4', max:2, misuse:true } },
 
     // ===== 製作で作る武器（完成度で威力が変わる）=====
-    { id:'blackjack', name:'ブラックジャック', cat:'製作', icon:'🧦', dur:3, note:'靴下に小銭や砂を詰めた殴打武器。音がしない', obtain:{ how:'craft' },
+    { id:'blackjack', sub:'近接', name:'ブラックジャック', cat:'製作', icon:'🧦', dur:3, note:'靴下に小銭や砂を詰めた殴打武器。音がしない', obtain:{ how:'craft' },
       craft:{ skill:'製作', time:10, turns:1, mats:['靴下', '小銭か砂'], fumble:'振った瞬間に破れて中身が散らばる' },
       shoot:null, melee:{ dmg:'1D6', quality:{ best:'1D8', good:'1D6+1', normal:'1D6', poor:'1D4' } }, throw:null },
-    { id:'nailgun', name:'釘打ち機銃', cat:'製作', icon:'🔩', dur:2, note:'釘打ち機を改造した銃。近くだけ', obtain:{ how:'craft' },
+    { id:'nailgun', sub:'射撃', name:'釘打ち機銃', cat:'製作', icon:'🔩', dur:2, note:'釘打ち機を改造した銃。近くだけ', obtain:{ how:'craft' },
       craft:{ skill:'製作（または機械修理）', time:60, turns:3, mats:['釘打ち機', 'バッテリー', '釘'], fumble:'撃つと暴発して自分の手を撃ち抜く' },
       shoot:gun({ range:N, best:'near', max:4, dmg:'1D6', quality:{ best:'1D8+2', good:'1D8', normal:'1D6', poor:'1D4' }, shots:3, mag:20, reload:2, malf:92, sway:1.2 }), melee:{ dmg:'1D4', misuse:true }, throw:GUN_THROW },
-    { id:'spear', name:'即席の槍', cat:'製作', icon:'🔱', dur:2, note:'モップの柄に包丁を縛った槍。2マス先まで届く', obtain:{ how:'craft' }, reach:2,
+    { id:'spear', sub:'近接', name:'即席の槍', cat:'製作', icon:'🔱', dur:2, note:'モップの柄に包丁を縛った槍。2マス先まで届く', obtain:{ how:'craft' }, reach:2,
       craft:{ skill:'製作', time:15, turns:2, mats:['モップの柄', '包丁', 'ガムテープ'], fumble:'突いた時に刃が外れる' },
       shoot:null, melee:{ dmg:'1D6+1', quality:{ best:'1D8+1', good:'1D8', normal:'1D6+1', poor:'1D6' } }, throw:{ dmg:'1D4', max:3 } },
-    { id:'glassknife', name:'割れ瓶ナイフ', cat:'製作', icon:'⚱', dur:1, note:'割った瓶の首にテープを巻いた刃', obtain:{ how:'craft' },
+    { id:'glassknife', sub:'近接', name:'割れ瓶ナイフ', cat:'製作', icon:'⚱', dur:1, note:'割った瓶の首にテープを巻いた刃', obtain:{ how:'craft' },
       craft:{ skill:'製作', time:5, turns:1, mats:['瓶', 'ガムテープ'], fumble:'持つ手を切る' },
       shoot:null, melee:{ dmg:'1D4', quality:{ best:'1D6', good:'1D4+1', normal:'1D4', poor:'1D3' } }, throw:null },
-    { id:'nailbat', name:'釘バット', cat:'製作', icon:'🏏', dur:4, note:'板やバットに釘を打った物', obtain:{ how:'craft' },
+    { id:'nailbat', sub:'近接', name:'釘バット', cat:'製作', icon:'🏏', dur:4, note:'板やバットに釘を打った物', obtain:{ how:'craft' },
       craft:{ skill:'製作', time:20, turns:2, mats:['板かバット', '釘', '金づち'], fumble:'釘が抜けて自分に刺さる' },
       shoot:null, melee:{ dmg:'1D8', quality:{ best:'1D8+2', good:'1D8+1', normal:'1D8', poor:'1D6' } }, throw:{ dmg:'1D3', max:3, misuse:true } },
-    { id:'sling', name:'スリングショット', cat:'製作', icon:'Y', dur:2, note:'ゴム管で石を飛ばす。石が弾になる', obtain:{ how:'craft' },
+    { id:'sling', sub:'射撃', name:'スリングショット', cat:'製作', icon:'Y', dur:2, note:'ゴム管で石を飛ばす。石が弾になる', obtain:{ how:'craft' },
       craft:{ skill:'製作', time:15, turns:2, mats:['Y字の枝', 'ゴム管'], fumble:'ゴムが切れて顔に当たる' },
       shoot:gun({ range:NM, best:'near', max:8, dmg:'1D3', quality:{ best:'1D4+1', good:'1D4', normal:'1D3', poor:'1D2' }, shots:1, mag:1, reload:1, sway:1.1, ammo:'stone' }), melee:null, throw:null },
-    { id:'torch_spray', name:'即席の火炎放射', cat:'製作', icon:'🔥', dur:1, note:'スプレー缶とライター。よく失敗する', obtain:{ how:'craft' },
+    { id:'torch_spray', sub:'射撃', name:'即席の火炎放射', cat:'製作', icon:'🔥', dur:1, note:'スプレー缶とライター。よく失敗する', obtain:{ how:'craft' },
       craft:{ skill:'製作', time:5, turns:1, mats:['スプレー缶', 'ライター'], fumble:'缶が破裂して自分が燃える' },
       shoot:gun({ range:N, best:'near', max:2, dmg:'1D6', quality:{ best:'2D6', good:'1D6+2', normal:'1D6', poor:'1D4' }, shots:1, mag:3, reload:0, malf:80, sway:.7, fire:true }), melee:null, throw:null },
-    { id:'wiretrap', name:'ワイヤーの罠', cat:'製作', icon:'〰', dur:1, note:'足元に張る。踏んだ敵が転ぶ（敵も味方も）', obtain:{ how:'craft' }, effect:'trip',
+    { id:'wiretrap', sub:'罠', name:'ワイヤーの罠', cat:'製作', icon:'〰', dur:1, note:'足元に張る。踏んだ敵が転ぶ（敵も味方も）', obtain:{ how:'craft' }, effect:'trip',
       craft:{ skill:'製作', time:20, turns:2, mats:['ワイヤーか釣り糸'], fumble:'自分が引っかかる' },
       shoot:null, melee:null, throw:null }
   ];
 
 
+  function add(list){ (list || []).forEach(function(it){ for (var i=0;i<ITEMS.length;i++) if (ITEMS[i].id === it.id){ ITEMS[i] = it; return; } ITEMS.push(it); }); }
   function get(id){ for (var i=0;i<ITEMS.length;i++) if (ITEMS[i].id === id) return ITEMS[i]; return null; }
   function list(f){
     f = f || {};
@@ -239,5 +241,5 @@
   function obtainOf(it){ return it.obtain || { how:GUN_CATS.indexOf(it.cat) >= 0 ? 'rare' : 'anyone' }; }
   function obtain(it){ var o = obtainOf(it); return o.how === 'job' ? '職業：' + o.job : OBTAIN[o.how] || ''; }
   function band(d){ return d <= BANDS.near.to ? 'near' : d <= BANDS.mid.to ? 'mid' : 'far'; }
-  window.ItemList = { VERSION:VERSION, BANDS:BANDS, cats:CATS, items:ITEMS, get:get, list:list, band:band, obtain:obtain, obtainOf:obtainOf, OBTAIN:OBTAIN, QUALITY:QUALITY };
+  window.ItemList = { VERSION:VERSION, BANDS:BANDS, cats:CATS, items:ITEMS, add:add, get:get, list:list, band:band, obtain:obtain, obtainOf:obtainOf, OBTAIN:OBTAIN, QUALITY:QUALITY };
 })();
