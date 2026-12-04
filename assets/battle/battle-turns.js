@@ -390,7 +390,7 @@
         var k = ((u.c-a.c)*dx + (u.r-a.r)*dy)/L2, px = a.c + dx*k - u.c, py = a.r + dy*k - u.r; return { u:u, k:k, d:Math.sqrt(px*px + py*py) }; })
         .filter(function(o){ return o.k > 0 && o.k < 1 && o.d <= R.ffWidth; }).sort(function(x, y){ return x.k - y.k; }).map(function(o){ return o.u; });
     }
-    function lineWarn(list){ return list.length ? '⚠ 射線上に ' + list.map(function(u){ return u.name; }).join('・') + ' がいる（外れると当たるかもしれない）' : ''; }
+    function lineWarn(list){ return list.length ? '⚠ 射線上に味方がいます。外れた場合、味方に当たるおそれがあります。' : ''; }
     function rollF(f){ var t = 0; String(f || '1D3').toUpperCase().replace(/\s/g, '').split('+').forEach(function(p){ var m = p.match(/^(\d*)D(\d+)$/); if (m){ for (var i=0;i<(+m[1]||1);i++) t += 1 + (Math.random()*(+m[2])|0); } else if (/^\d+$/.test(p)) t += +p; }); return Math.max(1, t); }
     // 外れた弾が、射線上の仲間に当たるか（view.ffRoll で簡易ダイスを見せる）。当たれば { u, dmg }
     async function stray(a, t, formula){
