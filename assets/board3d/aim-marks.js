@@ -8,13 +8,14 @@
 //   <script src="../assets/board3d/aim-marks.js"></script>
 //   var aim = AimMarks.create({ board:b });   // b＝Board3D.create の戻り値
 //   aim.show(撃つ人{c,r}, [{ c, r, ok:true }, { c, r, ok:false, block:{ c, r } }, ...], { arc:false })
-//     arc:true にすると点線が山なり（投擲用）。省略か false は直線（銃など）
+//     arc:true にすると点線が山なり（投擲用）。省略か false は直線（銃など）。fromRing:true で撃つ人の足元にも輪
+//     目標に line:false で点線なし、sight:false で照準なし（画面側で描く時）
 //     目標ごとに渡せるもの（部品 LineOfFire の結果をそのまま使える）：
 //       color＝点線の色、lift＝山の高さ（山なりの形を判定と同じにする）、cut＝ぶつかる所（線の何割か）、h＝着く高さ、label＝'−10%' など
 //   aim.hide()
 // 1マス＝長さ1。数値は DEFAULTS に集約。
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var DEFAULTS = {
     red: 0xeb3c32, gray: 0x9a9a9a, white: 0xffe6dc,
     chest: 1.0,            // 点線の出る高さ・着く高さ（マス）
@@ -66,15 +67,16 @@
     function show(from, targets, opt){
       clear(); goal = 1; var arc = !!(opt && opt.arc);
       var a = world(from.c, from.r, D.chest);
+      if (opt && opt.fromRing){ var ff = world(from.c, from.r, .03), fr = [D.ring[0], D.ring[1]].map(function(rad, i){ var m = new T.Mesh(new T.PlaneGeometry(rad*2, rad*2), mat(D.red, ringTex(T))); m.rotation.x = -Math.PI/2; m.position.copy(ff); m.position.y += .01*i; root.add(m); return m; }); items.push({ ok:true, line:null, rings:fr }); }   // 撃つ人の足元の輪
       (targets || []).forEach(function(t){
         var b = world(t.c, t.r, t.h != null ? t.h : D.chest), foot = world(t.c, t.r, .03);
         var curve = lineOf(a, b, arc, t.lift || 0);
         if (t.ok){
           var col = t.color != null ? t.color : D.red;
           var rings = [D.ring[0], D.ring[1]].map(function(rad, i){ var m = new T.Mesh(new T.PlaneGeometry(rad*2, rad*2), mat(col, ringTex(T))); m.rotation.x = -Math.PI/2; m.position.copy(foot); m.position.y += .01*i; root.add(m); return m; });
-          var sg = sprite(D.white, sightTex(T), D.sight); sg.position.copy(world(t.c, t.r, D.sightH)); root.add(sg);
+          var sg = null; if (t.sight !== false){ sg = sprite(D.white, sightTex(T), D.sight); sg.position.copy(world(t.c, t.r, D.sightH)); root.add(sg); }
           if (t.label){ var lb = sprite(0xffffff, labelTex(T, t.label, col), D.sight*1.2); lb.position.copy(world(t.c, t.r, D.sightH + D.sight*.8)); root.add(lb); }
-          items.push({ ok:true, line:dashes(curve, curve.getLength(), col), rings:rings, sight:sg });
+          items.push({ ok:true, line:t.line === false ? null : dashes(curve, curve.getLength(), col), rings:rings, sight:sg });
         } else {
           var cut = t.cut != null ? t.cut : null, line, len, bp;
           if (cut != null){ line = part(curve, cut); len = Math.max(.3, curve.getLength()*cut); bp = curve.getPoint(cut); }
@@ -92,8 +94,8 @@
       var dt = Math.min(.05, (now - last)/1000), t = now/1000; last = now;
       k += (goal - k) * (1 - Math.exp(-D.fade*dt)); if (Math.abs(k - goal) < .01) k = goal;
       items.forEach(function(it){
-        var L = it.line, step = 1 / L.n, off = ((t*D.flow) / L.len) % step;
-        L.list.forEach(function(d, i){ var u = Math.min(1, i*step + off), u2 = Math.min(1, u + D.dash/L.len);
+        var L = it.line, step = L ? 1 / L.n : 0, off = L ? ((t*D.flow) / L.len) % step : 0;
+        if (L) L.list.forEach(function(d, i){ var u = Math.min(1, i*step + off), u2 = Math.min(1, u + D.dash/L.len);
           L.curve.getPoint(u, p); L.curve.getPoint(u2, q); d.position.copy(p).add(q).multiplyScalar(.5); d.lookAt(q); });
         if (it.rings){ var s = 1 + .08*Math.sin(t*D.pulse); it.rings[0].scale.set(s, s, 1); it.rings[1].scale.set(2 - s, 2 - s, 1); it.rings[0].rotation.z += dt*.6; it.rings[1].rotation.z -= dt*.4; }
         if (it.sight) it.sight.material.rotation += dt*.8;

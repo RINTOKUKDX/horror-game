@@ -14,6 +14,7 @@
 //   k.play('fire', { holdAt:秒 })  その秒の形で止めて待つ（銃を構えたまま）。{ from:秒 } はその秒から再生、{ stay:true } は終わっても待機へ戻らず最後の形のまま
 //   k.crouch(true)       その場にしゃがむ（false で立つ）。フェードでなめらかに
 //   k.pose('wind'|'air'|'land'|'reach'|'pull'|null)  跳ぶ・よじ登る時の形（溜め・空中のバンザイ・忍者の着地・縁へ手を伸ばす・体を引き上げる）。なめらかに切り替わる
+//   k.flash(0xff2020, .45)  体が一瞬その色に光って、フェードで戻る（ダメージを受けた時）
 //   k.dispose()          消す
 //
 // 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
@@ -25,7 +26,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.10.0';
+var VERSION = '1.11.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -165,6 +166,7 @@ var POSE = {
 function addRim(m, rim, self){
   m.traverse(function(o){ if (!o.isMesh || !o.material) return;
     o.material = Array.isArray(o.material) ? o.material.map(function(x){ return x.clone(); }) : o.material.clone();
+    o.userData.ownMat = true;   // 自分だけの材質（flash で写し直さない）
     [].concat(o.material).forEach(function(mt){
       mt.roughness = Math.max(mt.roughness == null ? 1 : mt.roughness, .85);   // てかりを抑える（服の白い欠けに見えるため）
       mt.onBeforeCompile = function(sh){
@@ -275,6 +277,18 @@ Inst.prototype.setLight = function(v){ this.light = v; };
 // 輪郭の光の強さ（1＝そのまま、0＝消す）。明るい場面では消す
 Inst.prototype.setRim = function(k){ this.rimK = k; if (!this.model) return;
   this.model.traverse(function(o){ if (o.isMesh) [].concat(o.material).forEach(function(m){ if (m.userData.rimU) m.userData.rimU.value.copy(m.userData.rimBase).multiplyScalar(k); }); }); };
+// 一瞬光る：初めて呼ばれた時に自分だけの材質に写し（同じモデルの他のキャラは光らない）、emissive をフェードで戻す
+Inst.prototype.flash = function(color, sec){
+  var self = this; if (!this.model) return; sec = sec || .45;
+  if (!this.flashMats){ this.flashMats = [];
+    this.model.traverse(function(o){ if (!o.isMesh || !o.material) return;
+      if (!o.userData.ownMat){ o.material = Array.isArray(o.material) ? o.material.map(function(x){ var c = x.clone(); c.onBeforeCompile = x.onBeforeCompile; c.customProgramCacheKey = x.customProgramCacheKey; return c; }) : (function(x){ var c = x.clone(); c.onBeforeCompile = x.onBeforeCompile; c.customProgramCacheKey = x.customProgramCacheKey; return c; })(o.material); o.userData.ownMat = true; }
+      [].concat(o.material).forEach(function(m){ if (m.emissive) self.flashMats.push({ m:m, base:m.emissive.clone() }); }); }); }
+  var col = new THREE.Color(color == null ? 0xff2020 : color), t0 = performance.now(); cancelAnimationFrame(this.flashRaf);
+  (function step(){ var k = Math.min(1, (performance.now() - t0)/(sec*1000)), a = k < .15 ? k/.15 : 1 - (k - .15)/.85;
+    self.flashMats.forEach(function(f){ f.m.emissive.copy(f.base).lerp(col, a*.9); });
+    if (k < 1) self.flashRaf = requestAnimationFrame(step); })();
+};
 Inst.prototype.dispose = function(){ this.dead = true; if (this.parent && this.holder.parent) this.holder.parent.remove(this.holder); var i = list.indexOf(this); if (i>=0) list.splice(i,1); };
 
 Inst.prototype.draw = function(dt){
