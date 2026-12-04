@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.39.0">
+<meta name="page-ver" content="1.40.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -71,37 +71,38 @@
 <div id="start"><b>タップして戦闘を始める</b><span>全画面・横向きになります</span><span id="sv"></span></div>
 <div id="rot"><div>スマホを横向きにしてください</div></div>
 
-<script src="../assets/ring/action-ring.js?v=1.39.0"></script>
-<script src="../assets/skilltable/skill-table.js?v=1.39.0"></script>
-<script src="../assets/dice/dice-engine.js?v=1.13.0"></script>
-<script src="../assets/fx/float-text.js?v=1.39.0"></script>
-<script src="../assets/battle/guard-rules.js?v=1.39.0"></script>
-<script src="../assets/battle/battle-turns.js?v=1.39.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.39.0"></script>
-<script src="../assets/sound/sound-box.js?v=1.39.0"></script>
-<script src="../assets/manifest.js?v=1.39.0"></script>
-<script src="../assets/sound/bgm-shelf.js?v=1.39.0"></script>
-<script src="../assets/settings/settings-panel.js?v=1.39.0"></script>
-<script src="../assets/board3d/camera-tuner.js?v=1.39.0"></script>
-<script src="../assets/battle/move-rules.js?v=1.39.0"></script>
-<script src="../assets/battle/move-rules-panel.js?v=1.39.0"></script>
+<script src="../assets/ring/action-ring.js?v=1.40.0"></script>
+<script src="../assets/skilltable/skill-table.js?v=1.40.0"></script>
+<script src="../assets/dice/dice-engine.js?v=1.14.0"></script>
+<script src="../assets/fx/float-text.js?v=1.40.0"></script>
+<script src="../assets/battle/guard-rules.js?v=1.40.0"></script>
+<script src="../assets/battle/battle-turns.js?v=1.40.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.40.0"></script>
+<script src="../assets/sound/sound-box.js?v=1.40.0"></script>
+<script src="../assets/manifest.js?v=1.40.0"></script>
+<script src="../assets/sound/bgm-shelf.js?v=1.40.0"></script>
+<script src="../assets/settings/settings-panel.js?v=1.40.0"></script>
+<script src="../assets/board3d/camera-tuner.js?v=1.40.0"></script>
+<script src="../assets/battle/move-rules.js?v=1.40.0"></script>
+<script src="../assets/battle/move-rules-panel.js?v=1.40.0"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
-<script type="module" src="../assets/model3d/chara3d.js?v=1.39.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.39.0"></script>
-<script src="../assets/board3d/aim-marks.js?v=1.39.0"></script>
-<script src="../assets/battle/line-of-fire.js?v=1.39.0"></script>
-<script src="../assets/items/item-bag.js?v=1.39.0"></script>
-<script src="../assets/battle/fire-button.js?v=1.39.0"></script>
-<script src="../assets/battle/battle-story.js?v=1.39.0"></script>
-<script src="../assets/fx/story-box.js?v=1.39.0"></script>
-<script src="../assets/fx/aim-focus.js?v=1.39.0"></script>
-<script src="../assets/fx/hurt-fx.js?v=1.39.0"></script>
-<script src="../assets/fx/bullet-fx.js?v=1.39.0"></script>
-<script src="../assets/dice/quick-dice.js?v=1.39.0"></script>
-<script src="../assets/fx/screen-fx.js?v=1.39.0"></script>
-<script src="../assets/board3d/sky-weather.js?v=1.39.0"></script>
-<script src="../assets/board3d/surface-look.js?v=1.39.0"></script>
-<script src="../assets/look/look-settings.js?v=1.39.0"></script>
+<script type="module" src="../assets/model3d/chara3d.js?v=1.40.0"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.40.0"></script>
+<script src="../assets/board3d/aim-marks.js?v=1.40.0"></script>
+<script src="../assets/battle/line-of-fire.js?v=1.40.0"></script>
+<script src="../assets/items/item-bag.js?v=1.40.0"></script>
+<script src="../assets/battle/fire-button.js?v=1.40.0"></script>
+<script src="../assets/battle/battle-story.js?v=1.40.0"></script>
+<script src="../assets/fx/story-box.js?v=1.40.0"></script>
+<script src="../assets/fx/aim-focus.js?v=1.40.0"></script>
+<script src="../assets/fx/hurt-fx.js?v=1.40.0"></script>
+<script src="../assets/fx/throw-fx.js?v=1.40.0"></script>
+<script src="../assets/fx/bullet-fx.js?v=1.40.0"></script>
+<script src="../assets/dice/quick-dice.js?v=1.40.0"></script>
+<script src="../assets/fx/screen-fx.js?v=1.40.0"></script>
+<script src="../assets/board3d/sky-weather.js?v=1.40.0"></script>
+<script src="../assets/board3d/surface-look.js?v=1.40.0"></script>
+<script src="../assets/look/look-settings.js?v=1.40.0"></script>
 <script>
 (function(){
   var PAGE_VER = 'v' + document.querySelector('meta[name="page-ver"]').content;   // 版は <head> の page-ver に書く（自動更新もこれを見る）
@@ -208,7 +209,7 @@
   var SWING = { slash:['パンチの素振り1'], kick:['キックの素振り1'], fire:['拳銃を撃つ', { max:1.1, vol:2.2 }], cast:['暗黒魔法', { max:1.6 }], throw:['衣擦れ1', { vol:.9, max:1.2 }] };   // 攻撃の動き → 振る音
   var HIT = { slash:'打撃3', kick:'重いキック1', fire:'ショット命中', cast:'打撃5', throw:'ドサッと置く1' };                                           // 当たった時の音
   var lastSwing = 'slash';
-  var THROW = { from:.9, hold:1.75, whoosh:['振り回す1', { vol:.9, max:.7 }], release:220 };   // 投擲：振りかぶった形（秒）で止めてダイス → 投げる時にブン
+  var THROW = { from:.9, hold:1.75, whoosh:['振り回す1', { vol:.9, max:.7 }], release:150, gap:140, speed:1.6, stop:110, shake:6 };   // 投擲：振りかぶった形（秒）で止めてダイス → 投げる時にブン
   // BGM：曲の棚（部品 BgmShelf）から選ぶ。スマホの曲を取り込める。選んだ曲はこの端末に覚える。無ければ仮の曲
   var bgmKey = ''; try{ bgmKey = localStorage.getItem('battle3dBgmKey') || ''; }catch(_){}
   function playBgm(){ BgmShelf.url(bgmKey).then(function(u){ SND.bgm(u ? { url:u } : 'battle'); }); }
@@ -527,6 +528,7 @@
     damage: function(u, n, o){
       // ダメージの量で演出を重ねる（部品 HurtFX）：1 動きだけ → 2 揺れ → 3 キャラが赤く → 4 画面が赤く → 5 血 → 6 血が倍 → 倒れる時 画面全体が血まみれ
       var lv = HF ? HF.hit({ dmg:n, dead:u.hp <= 0, ally:u.side==='ally' }) : 1;
+      if (lastSwing === 'throw' && u.side === 'enemy'){ if (window.Chara3D && Chara3D.freeze){ Chara3D.freeze(true); setTimeout(function(){ Chara3D.freeze(false); }, THROW.stop); } if (HF && lv < 2) HF.shake(THROW.shake); }   // 投げた物が当たった：一瞬止める（ヒットストップ）＋小さく揺らす
       if (lv >= 3){ var kc = chara(u); if (kc && kc.flash) kc.flash(0xff2a2a, .5); }
       var gunHit = (o.from && (o.from.ranged || o.stray)) || (u.side==='enemy' && lastSwing==='fire');
       if (BF && gunHit) BF.world(B, u, o.i);   // 銃で撃たれた：敵も味方も体に小さな着弾の光（画面には血だけ）
@@ -568,16 +570,13 @@
     openItems: function(u, n, pick, close){ BAG.open({ parent:stage, who:u.id, title:'何を投げる？', filter:{ throwable:true }, need:n, pick:pick, close:close }); },
     useItem: function(u, item, n){ BAG.use(u.id, item.id, n); },
     // 投げた物が山なりに飛ぶ（小さな球。着いたら消える）
-    throwAt: function(u, t, item, i){ return new Promise(function(ok){
-      if (!i){ var k = chara(u); if (k) k.play('slash', { from:THROW.hold }); SND.se(THROW.whoosh[0], THROW.whoosh[1]); }   // 判定が終わってから動き出して投げる（ブン）
-      var T = B.THREE, a = B.cellWorld(u.c, u.r, 1.2), b = B.cellWorld(t.c, t.r, 1.0);
-      var m = new T.Mesh(new T.SphereGeometry(.09, 10, 8), new T.MeshBasicMaterial({ color:item.color || 0xcccccc })); B.scene.add(m);
-      var dur = 520 + Math.hypot(b.x-a.x, b.z-a.z)*35, t0 = performance.now() + THROW.release + i*250, up = .6 + Math.hypot(b.x-a.x, b.z-a.z)*.12;
-      m.visible = false;
-      (function f(now){ var k = (now - t0) / dur; if (k < 0){ requestAnimationFrame(f); return; } m.visible = true;
-        if (k >= 1){ B.scene.remove(m); m.geometry.dispose(); m.material.dispose(); ok(); return; }
-        m.position.set(a.x + (b.x-a.x)*k, a.y + (b.y-a.y)*k + up*4*k*(1-k), a.z + (b.z-a.z)*k); requestAnimationFrame(f); })(performance.now());
-    }); },
+    throwAt: function(u, t, item, i){
+      if (!i){ var k = chara(u); if (k) k.play('slash', { from:THROW.hold, speed:THROW.speed }); SND.se(THROW.whoosh[0], THROW.whoosh[1]); }   // 判定が終わってから動き出して投げる（ブン）
+      if (!TF) TF = ThrowFX.create({ board:B });
+      var L = lof(u, t, true);   // 狙いの点線と同じ山なり（部品 ThrowFX：速い光の軌跡だけ。着いた所に破片と土ぼこり）
+      return new Promise(function(ok){ setTimeout(ok, THROW.release + i*THROW.gap); }).then(function(){ return TF.fly({ c:u.c, r:u.r, h:1.2 }, { c:t.c, r:t.r, h:L.aimH }, L.lift); })
+        .then(function(){ TF.impact({ c:t.c, r:t.r, h:L.aimH }); });
+    },
     // 敵の射撃：構える（カチャ）→ 撃つ人と相手だけ照らす（少し明るめ）・点線・照準・二人の足元に輪 → ひとこと
     enemyAim: function(e, t, line){
       if (!AF) AF = AimFocus.create({ parent:stage, pos:function(w, h){ return B.screenPos(w.id, h); } });
@@ -686,7 +685,7 @@
   var DICE_SE = { spin:['碁石を碁笥から取り出す', { vol:.8, max:.85 }], stop:['将棋の駒を打つ', { vol:.9, max:.45 }] };
   function diceOpt(o){ return Object.assign({ x:stage.clientWidth/2, y:stage.clientHeight*.52,
     onStart:function(){ SND.se(DICE_SE.spin[0], DICE_SE.spin[1]); }, onStop:function(){ SND.se(DICE_SE.stop[0], DICE_SE.stop[1]); } }, o); }   // 敵が構えた時の暗さ（味方の狙いより明るめ）・照準が絞れてからダイスまでの間（ミリ秒）   // 銃の動き：aim＝構え終わる秒（ここで止めてダイス）、lower＝撃ち終わって下ろすまでのミリ秒
-  var lastRound = 0, approachZ = 0, FX = null, HF = null, BF = null, QD = null, SP = null, CT = null, moveZoom = BattleCamera.DEFAULTS.presets.move.zoom;
+  var lastRound = 0, approachZ = 0, FX = null, HF = null, BF = null, QD = null, TF = null, SP = null, CT = null, moveZoom = BattleCamera.DEFAULTS.presets.move.zoom;
   var SCENES = {
     overview:{ name:'何も選んでいない時・行動の輪（全体）', knobs:[{ key:'lookY', label:'見る高さ', min:0, max:4, step:.05 }] },
     attack:{ name:'攻撃の時', take:['tilt', 'dist', 'pitch'], knobs:[{ key:'lookY', label:'見る高さ', min:0, max:2, step:.05 }] }
