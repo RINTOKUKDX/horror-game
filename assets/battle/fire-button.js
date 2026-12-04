@@ -9,8 +9,8 @@
 //     have＝今の残り、max＝並べる数の上限（撃つと右の弾から減る＝左が暗くなる）。tone＝'red'（射撃）'amber'（投擲）
 //   fb.hide()   fb.dispose()
 (function(){
-  var VERSION = '1.0.0';
-  var DEFAULTS = { fade: .25, right: 22, iconH: 44, maxIcons: 12 };   // 出入りの秒・右の余白(px)・絵の高さ(px)・並べる数の上限
+  var VERSION = '1.1.0';
+  var DEFAULTS = { fade: .25, right: 22, iconH: 44, maxIcons: 12, pad: 34 };   // pad＝ボタンのまわりの「押しても何も起こらない」余白(px)。押し間違えを防ぐ   // 出入りの秒・右の余白(px)・絵の高さ(px)・並べる数の上限
   var TONE = { red:['#eb3c32', 'rgba(235,60,50,.5)'], amber:['#e0a030', 'rgba(224,160,48,.5)'] };
   var DEFS = '<svg width="0" height="0" style="position:absolute"><defs>'
     + '<linearGradient id="fbBr" x1="0" x2="1"><stop offset="0" stop-color="#7a5316"/><stop offset=".3" stop-color="#f4d77a"/><stop offset=".55" stop-color="#c8962e"/><stop offset="1" stop-color="#5e3f0e"/></linearGradient>'
@@ -39,7 +39,7 @@
 
   function create(o){
     addCss(); var D = Object.assign({}, DEFAULTS, o.opt || {});
-    var wrap = document.createElement('div'); wrap.className = 'fb-wrap'; wrap.style.right = D.right + 'px'; wrap.style.setProperty('--fd', D.fade + 's');
+    var wrap = document.createElement('div'); wrap.className = 'fb-wrap'; wrap.style.right = (D.right - D.pad) + 'px'; wrap.style.padding = D.pad + 'px'; wrap.style.setProperty('--fd', D.fade + 's');
     (o.parent || document.body).appendChild(wrap);
     var timer = 0, press = null;
     function show(p){

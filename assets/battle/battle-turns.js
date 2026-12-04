@@ -49,13 +49,16 @@
 // 攻撃の見通し：狙う敵を押してボタンが出た時に view.forecast({ actor, target, skill, n, rate, notes, dmg }) を呼ぶ（消すのは fireButton(null) の時にページ側で）
 // 装甲：敵に armor:数 を付けると、当たったダメージから引く（0 まで）。当たった時 view.armorHit(撃った人, 技能, 敵)、語りに足す手応えの文 view.armorFeel(撃った人, 技能, 敵, 品物) → 文
 // 調べる技能（技能に study:true。目星・クトゥルフ神話）：敵を押して判定 → view.study(人, 技能, 敵, 成功) → [文…] を語る
+// 調べる広さ（技能に area:true と study:true。目星）：技能を選ぶとマスを押す（view.searchArea(人, 技能, c, r, press(info)) が円とボタンを出す。押し直すと円が動く）
+//   「調べる」が押されると info（{ cells:[[c,r]…], mod, rate, label }）で判定（成功率＝info.rate）→ view.studyArea(人, 技能, 円の中の見える敵[], 成功, info) → [文…]
+//   view.fireButton(null) が呼ばれた時に、ページは円も消す。bt.back()＝狙い（撃つボタン・円）を出した状態から1つ戻って敵を選び直せる。state().armed＝その状態か
 // 敵が攻撃する時 view.enemyWeapon(敵)（使った武器が分かる）
 // 照準のミニゲーム：view.aimGame(撃つ人, 相手, 回数, 技能) → Promise<[{ unit|null }…]> があると、遠距離（shoot）は狙いの演出のあとミニゲームで撃つ。
 //   弾ごとに { unit, mod }：mod＝狙いの良さで成功率に足す%。当たったキャラ（null＝相手が照準から外れていた → ダイス無しで外れ）。キャラが決まった弾だけダイス。失敗なら外れ。
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.25.0';
+  var VERSION = '1.26.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -137,7 +140,7 @@
       refreshUndo();
     }
     function backToRing(msg){
-      if (!T) return; call('fireButton', null); T.fireT = null; if (T.aimT){ T.aimT = null; call('aimEnd'); } T.mode = ''; T.pend = null; call('bar', null); call('grid', false); call('cam', 'turn'); refreshUndo();
+      if (!T) return; call('fireButton', null); T.fireT = null; T.areaC = null; if (T.aimT){ T.aimT = null; call('aimEnd'); } T.mode = ''; T.pend = null; call('bar', null); call('grid', false); call('cam', 'turn'); refreshUndo();
       if (msg) call('say', msg);
       if (T.pts <= 0){ call('say', T.cur.name+' は行動Pを使い切った'); setTimeout(endTurn, W.end); return; }
       setTimeout(openRing, W.back);
@@ -154,6 +157,7 @@
             return o; }), T.pts,
           function(sk, n){
             if (sk.throw && V.openItems){ T.mode = 'item'; call('openItems', u, n, function(item){ T.mode = 'target'; T.pend = { s:Object.assign({}, sk, { dmg:item.dmg || '', name:sk.name+'（'+item.name+'）' }), n:n, item:item }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', item.name+'を投げる：狙う敵を押す'); }, function(){ backToRing(); }); return; }
+            if (sk.area && sk.study && V.searchArea){ T.mode = 'area'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'：調べるマスを押す'); return; }
             if (sk.dmg || sk.study){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.study ? sk.name+'：調べる敵を押す' : sk.name+(n > 1 ? '×'+n : '')+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
           function(){ backToRing(); });
         return;
@@ -188,6 +192,15 @@
         });
         return;
       }
+      if (T.mode==='area'){
+        var pa = T.pend;
+        if (T.areaC){ T.areaC = [c, r]; call('searchMove', c, r); return; }
+        T.areaC = [c, r]; call('face', u, { c:c, r:r });
+        call('searchArea', u, pa.s, c, r, function(info){
+          if (!T || T.mode!=='area') return;
+          call('fireButton', null); T.areaC = null; call('bar', null); call('grid', false); useSkill(u, pa.s, 1, null, null, info); });
+        call('say', pa.s.name+'：なぞって広さを決める（円の外を押すとマスを選び直す）'); return;
+      }
       if (T.mode==='target'){
         if (t===u){ backToRing(); return; }
         if (!t || t.side!=='enemy' || !alive(t)){ call('say', '狙う敵を押す'); return; }
@@ -221,7 +234,7 @@
       return Promise.resolve(call('walk', u, path)).then(function(){ var p = path[path.length-1]; u.c = p[0]; u.r = p[1]; });
     }
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
-    async function useSkill(u, sk, n, target, item){
+    async function useSkill(u, sk, n, target, item, area){
       T.used = true;   // 技能は種類を問わず1手番に1回（連射できる物は、その1回で発数を選ぶ）
       T.mode = 'busy'; T.pts -= (sk.cost||0) * n;
       var shoot = !!(target && sk.shoot && V.aim), aimer = !!(target && (sk.shoot || sk.throw) && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
@@ -236,6 +249,7 @@
       if (!T) return;
       // 狙いの補正（view.aimMod）：距離・高さで成功率に ±、投擲は高い所からダメージに ＋
       var md = target && (sk.shoot || sk.throw) && V.aimMod ? call('aimMod', u, target, sk) : null, baseRate = sk.rate;
+      if (area){ md = { rate:area.mod, dmg:0, note:[] }; }   // 調べる広さの補正
       if (md){ sk = Object.assign({}, sk, { rate:clampRate(sk.rate + md.rate) }); if (md.dmg && sk.dmg) sk.dmg = sk.dmg + '+' + md.dmg; }
       var idx = []; for (var i=0;i<n;i++) if (!ag || (ag[i] && ag[i].unit)) idx.push(i);   // ダイスを振る弾（照準から外れた弾は振らない）
       var checks = idx.map(function(i){ return { target:clampRate(sk.rate + (ag && ag[i].mod || 0)), hue:R.hues[i % R.hues.length] }; });   // 照準の真ん中で捉えた弾ほど成功率が上がる
@@ -256,6 +270,12 @@
         var side = all.filter(function(x){ return x.success && x.unit !== target; });
         r = { results:all.map(function(x){ return x.success && x.unit !== target ? Object.assign({}, x, { success:false, outcome:'fail', side:true }) : x; }),
           successes:all.filter(function(x){ return x.success && x.unit === target; }).length, side:side, all:all };
+      }
+      if (sk.study && area){   // 調べる広さ：円の中の見える敵を調べる
+        var seen = units.filter(function(e){ return e.side==='enemy' && alive(e) && area.cells.some(function(q){ return q[0]===e.c && q[1]===e.r; }) && (!V.canSee || call('canSee', u, e, sk)); });
+        var spa = V.studyArea ? call('studyArea', u, sk, seen, r.successes > 0, area) : null;
+        await tellPages(spa && spa.length ? spa : [u.name+' の'+sk.name+'：'+(r.successes ? '成功' : '失敗')]); if (!T) return;
+        backToRing(); return;
       }
       if (sk.study && target){   // 調べる技能（目星・神話）：分かったことを語る
         var sp = V.study ? call('study', u, sk, target, r.successes > 0) : null;
@@ -496,8 +516,13 @@
     function strayText(st){ if (st.out) return '照準から外れていた。弾はむなしく空を切った。'; return (st.u.side==='enemy' ? '弾は ' : '流れ弾が ') + st.u.name + ' に当たった！ ' + st.dmg + ' のダメージ' + (st.u.hp<=0 ? '\n' + st.u.name + (st.u.side==='enemy' ? ' を倒した' : ' は倒れた') : ''); }
 
     return { start:start, stop:stop, tap:tap, reopen:function(){ if (T && T.mode==='idle') openRing(); },
-      cancel:function(){ if (T && (T.mode==='move' || T.mode==='target')) backToRing(); },
-      state:function(){ return T ? { round:T.round, cur:T.cur, pts:T.pts, mode:T.mode, shoot:!!(T.pend && T.pend.s.shoot), arc:!!(T.pend && T.pend.s.throw) } : null; },
+      cancel:function(){ if (T && (T.mode==='move' || T.mode==='target' || T.mode==='area')) backToRing(); },
+      back:function(){   // 狙い（撃つボタン・円）を出した状態から1つ戻る：敵（マス）を選び直せる。戻したら true
+        if (!T) return false;
+        if (T.mode==='target' && T.fireT){ call('fireButton', null); T.fireT = null; if (T.aimT){ T.aimT = null; call('aimEnd'); } call('cam', 'target'); call('say', T.pend && T.pend.s.study ? T.pend.s.name+'：調べる敵を押す' : '狙う敵を押す'); return true; }
+        if (T.mode==='area' && T.areaC){ call('fireButton', null); T.areaC = null; call('cam', 'target'); call('say', T.pend.s.name+'：調べるマスを押す'); return true; }
+        return false; },
+      state:function(){ return T ? { round:T.round, cur:T.cur, pts:T.pts, mode:T.mode, armed:!!(T.fireT || T.areaC), shoot:!!(T.pend && T.pend.s.shoot), arc:!!(T.pend && T.pend.s.throw) } : null; },
       alive:alive, ptsOf:ptsOf, undo:undo, canUndo:canUndo, checkpoint:checkpoint, reach:reachOf };
   }
 
