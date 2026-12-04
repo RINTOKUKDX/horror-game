@@ -15,10 +15,10 @@
 //   SearchArea.cells(c, r, level, cols, rows) / SearchArea.mod(level) は計算だけ（画面なしでも使える）
 // 数値は DEFAULTS に集約。
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
-    levels: [ { r:0, mod:20 }, { r:1, mod:-5 }, { r:2, mod:-25 } ],   // 円の半径（マス）と、成功率に足す%（仮の数値）
-    drag: 70,        // 指を横に何px動かすと1段変わるか
+    levels: [ { r:0, mod:20 }, { r:1, mod:5 }, { r:2, mod:-10 }, { r:3, mod:-25 }, { r:4, mod:-40 } ],   // 円の半径（マス）と、成功率に足す%（仮の数値）
+    drag: 55,        // 指を横に何px動かすと1段変わるか
     fade: .25,       // 出入りの秒
     ease: 12,        // 円の大きさがなじむ速さ
     color: '#f0d27a',
