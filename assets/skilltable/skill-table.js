@@ -13,10 +13,11 @@
 //   });
 //   t.close()   t.setPoints(n)
 //   reload:true の技能（弾が0の銃。名前は「射撃 ハンドガン リロード」）：行には名前とPだけ、押すと「弾をこめる」ボタンが1つ開く（have・ammo＝いまの弾と装弾数）
+//   撃つ技能：costLabel（行に出す文字。例「狙1〜3P＋撃1P」）・costOf(回数) → 撃つP（回数ボタンの下に「撃◯P」）・have・ammo（行に「弾 5/8」）・cost＝最低限いるP（足りなければ押せない）・max＝回数の上限
 //   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -76,6 +77,8 @@
     + '.st-item.rl{background:rgba(255,225,205,.95);border:2px solid #b5361e;box-shadow:0 0 14px rgba(220,60,30,.55);}.st-item.rl .st-cost{color:#b5361e;font-weight:bold;font-size:17px;margin:0;}'
     + '.st-item.rl .st-drawer-in{border-top-color:rgba(181,54,30,.6);gap:10px;}.st-ammo{font-size:13px;color:#6b4c28;white-space:nowrap;}'
     + '.st-chip.rl{flex:1;background:#7a2a14;color:#ffe6c0;flex-direction:row;gap:8px;}.st-chip.rl b{font-size:19px;}'
+    + '.st-sub{font-size:12px;color:#6b4c28;line-height:1.1;margin-top:1px;}'
+    + '.st-am{font-size:12px;color:#6b4c28;margin-right:8px;white-space:nowrap;flex:none;}'
     + '.st-more{margin:8px 0;padding:11px 0;text-align:center;font-size:17px;border-radius:8px;border:1px dashed #6b4c28;background:rgba(80,55,25,.12);cursor:pointer;}'
     + '.st-empty{text-align:center;color:#6b4c28;font-size:14px;padding:24px 0;}'
     + '@keyframes st-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}'
@@ -120,17 +123,21 @@
       var it = el('div', 'st-item'+(dark?' dark':'')+(low?' off':'')+(s.reload?' rl':'')+(!dark && openId===s.id?' open':''));
       var row = el('div', 'st-row');
       row.appendChild(el('div', 'st-ic', s.icon||'◆'));
-      row.appendChild(el('div', 'st-nm', s.name));
-      if (s.cost!=null) row.appendChild(el('div', 'st-cost', s.cost+'P'));
-      if (!s.reload){
+      var two = !!s.costOf;   // 撃つ技能：名前の下に小さく「弾 8/8　狙1P＋撃1P」
+      var nm = el('div', 'st-nm', s.name);
+      if (two){ nm.style.whiteSpace = 'normal'; nm.appendChild(el('div', 'st-sub', (s.have!=null ? '弾 '+s.have+'/'+(s.ammo||0)+'　' : '') + (s.costLabel || ''))); }
+      row.appendChild(nm);
+      if (s.cost!=null && !two) row.appendChild(el('div', 'st-cost', s.costLabel || s.cost+'P'));
+      if (!s.reload && !two){
         var bar = el('div', 'st-bar'), bi = el('i'); bi.style.width = Math.min(100, s.rate)+'%'; bar.appendChild(bi); row.appendChild(bar);
         var rate = el('div', 'st-rate', s.rate+'%'); rate.style.color = shade(s.rate); row.appendChild(rate);
       }
+      if (two){ var rt = el('div', 'st-rate', s.rate+'%'); rt.style.color = shade(s.rate); row.appendChild(rt); }
       it.appendChild(row);
       if (!dark){
         var dr = el('div', 'st-drawer'), inn = el('div', 'st-drawer-in'), strip = el('div', 'st-strip');
         if (!s.reload) inn.appendChild(el('div', 'st-lbl', '回数'));
-        var cost = s.cost||0, n = cost>0 ? Math.floor(points/cost) : 1;
+        var cost = s.cost||0, n = s.costOf ? (s.max || D.maxCount) : (cost>0 ? Math.floor(points/cost) : 1);
         n = Math.max(0, Math.min(s.max || D.maxCount, n));
         var single = !s.reload && (s.max || D.maxCount) === 1;   // 1回しか使えない技能は回数を選ばず、押したら確定
         if (s.reload){   // リロード：弾の数と「弾をこめる」ボタンだけ（Pは行に出ているので出さない）
@@ -140,7 +147,7 @@
           n = 0;
         }
         for (var c=1;c<=n;c++){ (function(c){
-          var ch = el('div', 'st-chip'); ch.appendChild(el('b', '', '×'+c)); if (cost>0) ch.appendChild(el('span', '', (cost*c)+'P'));
+          var ch = el('div', 'st-chip'); ch.appendChild(el('b', '', '×'+c)); if (s.costOf) ch.appendChild(el('span', '', '撃'+s.costOf(c)+'P')); else if (cost>0) ch.appendChild(el('span', '', (cost*c)+'P'));
           ch.addEventListener('click', function(e){ e.stopPropagation(); finish(s, c); });
           strip.appendChild(ch);
         })(c); }
