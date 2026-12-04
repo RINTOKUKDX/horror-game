@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>持ち物の一覧</title>
+<meta name="page-ver" content="1.50.0">
+<script src="../assets/update/auto-update.js"></script>
+<style>
+  :root { --bg:#0b0908; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; --red:#e07a6a; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); overflow:hidden;
+    font-family:'Shippori Mincho','Noto Serif JP','Yu Mincho',serif; user-select:none; }
+  #app { position:fixed; inset:0; display:flex; flex-direction:column; }
+  #tabs { flex:none; display:flex; gap:6px; padding:8px 10px; overflow-x:auto; border-bottom:1px solid rgba(199,176,124,.3); background:#120f0d; }
+  #tabs button { flex:none; font:inherit; font-size:13px; padding:6px 12px; background:rgba(40,32,24,.9); color:var(--text); border:1px solid rgba(199,176,124,.4); border-radius:4px; }
+  #tabs button.on { background:rgba(120,96,52,.95); border-color:var(--gold); color:#fff; }
+  #grid { flex:1; overflow-y:auto; padding:10px; display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:10px; align-content:start; -webkit-overflow-scrolling:touch; }
+  .card { border:1px solid rgba(199,176,124,.45); border-radius:8px; background:linear-gradient(#1b1610, #110d0a); padding:8px 10px 10px; opacity:0; transform:translateY(6px); transition:opacity .3s ease, transform .3s ease; }
+  .card.on { opacity:1; transform:none; }
+  .hd { display:flex; align-items:center; gap:8px; border-bottom:1px solid rgba(199,176,124,.3); padding-bottom:5px; }
+  .hd .ic { font-size:20px; width:28px; text-align:center; }
+  .hd b { font-size:17px; flex:1; }
+  .hd .tag { font-size:10px; color:#1b1610; background:var(--gold); border-radius:3px; padding:1px 5px; }
+  .note { font-size:11px; color:var(--dim); margin:4px 0 2px; }
+  .sec { margin-top:6px; }
+  .sec h4 { margin:0 0 2px; font-size:12px; font-weight:normal; color:var(--gold); }
+  .sec.no h4 { color:var(--dim); }
+  .sec.no h4::after { content:'　できない'; font-size:11px; }
+  .rw { display:flex; font-size:12px; line-height:1.55; }
+  .rw span { width:6.5em; flex:none; color:var(--dim); }
+  .rw em { font-style:normal; }
+  .band i { font-style:normal; padding:0 4px; margin-right:3px; border-radius:3px; border:1px solid rgba(199,176,124,.25); color:var(--dim); }
+  .band i.ok { color:#fff; border-color:var(--gold); }
+  .band i.best { background:rgba(199,176,124,.3); }
+  .warn { color:var(--red); }
+  .dur { margin-top:6px; font-size:12px; }
+  #ver { position:fixed; right:8px; bottom:4px; font-size:10px; color:var(--dim); pointer-events:none; }
+  #start, #rot { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:#0b0908; text-align:center; transition:opacity .6s ease; }
+  #start b { font-size:20px; font-weight:normal; } #start span { color:var(--dim); font-size:13px; }
+  #rot { display:none; }
+  @media (orientation:portrait){ #rot { display:flex; } }
+</style>
+</head>
+<body>
+<div id="app"><div id="tabs"></div><div id="grid"></div></div>
+<div id="ver"></div>
+<div id="start"><b>タップして一覧を開く</b><span>全画面・横向きになります</span></div>
+<div id="rot"><b>横向きにしてください</b></div>
+<script src="../assets/items/item-list.js?v=1.50.0"></script>
+<script>
+(function(){
+  var PAGE_VER = 'v' + document.querySelector('meta[name="page-ver"]').content;
+  var $ = function(id){ return document.getElementById(id); };
+  $('ver').textContent = '持ち物の一覧 ' + PAGE_VER + ' ／ ItemList v' + ItemList.VERSION + '（' + ItemList.items.length + '品）';
+  var cur = ItemList.cats[0];
+  function esc(t){ return String(t == null ? '' : t).replace(/[&<>]/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]; }); }
+  function rw(k, v, cls){ return '<div class="rw"><span>' + k + '</span><em class="' + (cls || '') + '">' + v + '</em></div>'; }
+  function sway(s){ return s <= .4 ? 'とても小さい' : s <= .7 ? '小さい' : s <= 1.05 ? '普通' : s <= 1.2 ? '大きい' : 'とても大きい'; }
+  function burst(b){ return b ? '半径' + b.r + 'マス（外へ1マスごとに威力×' + b.fall + '）敵も味方も' : ''; }
+  function shootHtml(s){
+    if (!s) return '<div class="sec no"><h4>▪️撃つ</h4></div>';
+    var B = ItemList.BANDS, band = ['near', 'mid', 'far'].map(function(k){ return '<i class="' + (s.range.indexOf(k) >= 0 ? 'ok' : '') + (s.best === k ? ' best' : '') + '">' + B[k].name + '</i>'; }).join('');
+    var dmg = s.dmgBand ? '近 ' + s.dmgBand.near + '／中 ' + s.dmgBand.mid + '／遠 ' + s.dmgBand.far : s.dmg;
+    return '<div class="sec"><h4>▪️撃つ（射撃）</h4>'
+      + '<div class="rw band"><span>距離</span><em>' + band + '</em></div>'
+      + rw('届く', s.max + 'マス') + (s.min ? rw('撃てない近さ', s.min + 'マス以内', 'warn') : '')
+      + rw('威力', dmg) + rw('1手番', s.shots + '発まで') + rw('装弾数', s.mag + '発')
+      + rw('リロード', s.reload ? '必要（行動P ' + s.reload + '）' : '不要')
+      + rw('故障', s.malf < 100 ? s.malf + '以上で弾詰まり' : '100で弾詰まり')
+      + rw('ブレ', sway(s.sway)) + (s.scope ? rw('スコープ', 'あり（覗いて狙う）') : '')
+      + (s.kick ? rw('連射', s.kick + '発目から照準が大きく跳ねる', 'warn') : '')
+      + (s.burst ? rw('炸裂', burst(s.burst), 'warn') : '') + (s.fire ? rw('炎', '燃え広がる', 'warn') : '') + '</div>';
+  }
+  function meleeHtml(m){
+    if (!m) return '<div class="sec no"><h4>▪️殴る</h4></div>';
+    return '<div class="sec"><h4>▪️殴る（近接）</h4>' + rw('威力', m.dmg) + (m.misuse ? rw('使い方', '本来の使い方ではない（耐久が減る）', 'warn') : '') + '</div>';
+  }
+  function throwHtml(t){
+    if (!t) return '<div class="sec no"><h4>▪️投げる</h4></div>';
+    return '<div class="sec"><h4>▪️投げる（投擲）</h4>' + rw('威力', t.dmg || (t.smoke ? '煙（ダメージなし）' : '—')) + rw('届く', t.max + 'マス')
+      + (t.burst ? rw('炸裂', burst(t.burst), 'warn') : '') + (t.fire ? rw('炎', '燃え広がる', 'warn') : '') + (t.misuse ? rw('使い方', '本来の使い方ではない（耐久が減る）', 'warn') : '') + '</div>';
+  }
+  function render(){
+    $('tabs').innerHTML = ''; ItemList.cats.forEach(function(c){ var b = document.createElement('button'); b.textContent = c + '（' + ItemList.list({ cat:c }).length + '）'; if (c === cur) b.className = 'on';
+      b.onclick = function(){ cur = c; render(); }; $('tabs').appendChild(b); });
+    var g = $('grid'); g.innerHTML = ''; g.scrollTop = 0;
+    ItemList.list({ cat:cur }).forEach(function(it, i){
+      var d = document.createElement('div'); d.className = 'card';
+      d.innerHTML = '<div class="hd"><span class="ic">' + esc(it.icon) + '</span><b>' + esc(it.name) + '</b>' + (it.basic ? '<span class="tag">基本</span>' : '') + '</div>'
+        + '<div class="note">' + esc(it.note) + '</div>' + shootHtml(it.shoot) + meleeHtml(it.melee) + throwHtml(it.throw)
+        + '<div class="dur">耐久 ' + it.dur + '<span style="color:var(--dim);font-size:11px">（本来の使い方でない時・ファンブルで−1、0で壊れる）</span></div>';
+      g.appendChild(d); setTimeout(function(){ d.classList.add('on'); }, 30 + i*40);
+    });
+  }
+  render();
+  function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  async function goFull(){
+    var el = document.documentElement;
+    try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
+  }
+  $('start').onclick = function(){ goFull(); var s = $('start'); s.style.opacity = '0'; setTimeout(function(){ s.style.display = 'none'; }, 600); };
+})();
+</script>
+</body>
+</html>

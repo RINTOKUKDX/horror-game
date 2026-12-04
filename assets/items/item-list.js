@@ -1,0 +1,150 @@
+// 持ち物の一覧（ItemList）  武器も日用品も、持てる物ぜんぶの「情報」だけを持つ部品。画面・盤・ダイスは知らない。
+//   1つの品物は、撃つ・殴る・投げる の3つの使い方を持つ。できない使い方は null。
+//   ほかの部品（技能表・照準・ダイス・持ち物）は ItemList.get(id) で情報をもらうだけにする。
+//
+//   ItemList.get('handgun')                 → 品物（無ければ null）
+//   ItemList.list({ cat:'拳銃' })            → 条件に合う品物の並び（cat・basic・shoot:true（撃てる物）など）
+//   ItemList.cats                            → 分類の並び（一覧の画面のタブの順）
+//   ItemList.band(マス)                      → 'near' | 'mid' | 'far'（距離の区分）
+//   ItemList.BANDS                           → 距離の区分のマス数と名前
+//
+// 品物の形
+//   { id, name, cat, icon, basic:true（技能表に最初から出す基本の武器）, dur:耐久, note,
+//     shoot:{ range:['near','mid','far']（撃てる距離）, best:'mid'（狙いやすい距離）, min:撃てない近さ（マス。2なら2マス以内は撃てない）,
+//             max:届く最大マス, dmg:'1D10'（区分で変わる物は dmgBand:{near,mid,far}）, shots:1手番に撃てる数, mag:装弾数,
+//             reload:リロードの行動P（0＝使い捨てで弾込め無し）, malf:故障ナンバー（ダイスがこれ以上で弾詰まり）,
+//             sway:ブレの強さ（1が普通・小さいほど安定）, scope:スコープ付き, kick:何発目から照準が大きく跳ねるか（null＝跳ねない）,
+//             burst:{ r:炸裂の半径マス, fall:1マス外へ行くごとの威力の割合 }（null＝炸裂しない）, fire:燃える } | null,
+//     melee:{ dmg:'1D4', misuse:true（本来の使い方ではない＝殴ると耐久が減る） } | null,
+//     throw:{ dmg:'1D3', max:届く最大マス, burst:{…}（炸裂する物）, misuse:true } | null }
+//   耐久：本来の使い方をしなかった時（misuse）とファンブルで1減り、0で壊れる。
+// 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
+(function(){
+  var VERSION = '1.0.0';
+  var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
+  var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '爆発物', '近接武器', '日用品'];
+  var N = ['near'], NM = ['near', 'mid'], NMF = ['near', 'mid', 'far'], MF = ['mid', 'far'];
+  var FIRE_MELEE = { dmg:'1D4', misuse:true }, LONG_MELEE = { dmg:'1D6', misuse:true }, HEAVY_MELEE = { dmg:'1D8', misuse:true };
+  var GUN_THROW = { dmg:'1D3', max:4, misuse:true }, LONG_THROW = { dmg:'1D4', max:3, misuse:true };
+  function gun(o){ return Object.assign({ min:0, shots:1, reload:2, malf:100, sway:1, scope:false, kick:null, burst:null, fire:false }, o); }
+
+  var ITEMS = [
+    // ===== 拳銃（射撃・近〜中距離）=====
+    { id:'handgun', name:'ハンドガン', cat:'拳銃', icon:'🔫', basic:true, dur:3, note:'9mm オートマチック。扱いやすい',
+      shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10', shots:3, mag:8 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'derringer', name:'デリンジャー', cat:'拳銃', icon:'🔫', dur:2, note:'袖に隠せる小さな拳銃。1発だけ',
+      shoot:gun({ range:N, best:'near', max:4, dmg:'1D8', shots:1, mag:1, sway:1.3 }), melee:{ dmg:'1D2', misuse:true }, throw:GUN_THROW },
+    { id:'pistol25', name:'小型オートマチック', cat:'拳銃', icon:'🔫', dur:2, note:'.25口径。弱いが隠し持てる',
+      shoot:gun({ range:NM, best:'near', max:7, dmg:'1D6', shots:3, mag:6, sway:1.1 }), melee:{ dmg:'1D2', misuse:true }, throw:GUN_THROW },
+    { id:'rev32', name:'.32リボルバー', cat:'拳銃', icon:'🔫', dur:4, note:'古い回転式。弾詰まりしにくい',
+      shoot:gun({ range:NM, best:'near', max:9, dmg:'1D8', shots:3, mag:6, reload:3 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'rev38', name:'.38リボルバー', cat:'拳銃', icon:'🔫', dur:4, note:'警官の定番',
+      shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10', shots:3, mag:6, reload:3 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'auto45', name:'.45オートマチック', cat:'拳銃', icon:'🔫', dur:3, note:'軍用。重く強い',
+      shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10+2', shots:3, mag:7, sway:1.15 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'magnum', name:'.357マグナム', cat:'拳銃', icon:'🔫', dur:4, note:'反動が大きい',
+      shoot:gun({ range:NM, best:'near', max:12, dmg:'1D8+1D4', shots:2, mag:6, reload:3, sway:1.3 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'mauser', name:'モーゼルC96', cat:'拳銃', icon:'🔫', dur:3, note:'箱型弾倉の大型拳銃',
+      shoot:gun({ range:NM, best:'mid', max:12, dmg:'1D10', shots:3, mag:10, malf:98 }), melee:FIRE_MELEE, throw:GUN_THROW },
+
+    // ===== ライフル（射撃・長距離。近すぎると撃てない・ブレが少なく強い）=====
+    { id:'rifle', name:'ライフル', cat:'ライフル', icon:'︻', basic:true, dur:3, note:'.30-06 ボルトアクション。遠くまで威力が落ちない',
+      shoot:gun({ range:MF, best:'far', min:2, max:30, dmg:'2D6+4', shots:1, mag:5, reload:3, sway:.45, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'rifle22', name:'.22ライフル', cat:'ライフル', icon:'︻', dur:3, note:'狩猟用の小口径',
+      shoot:gun({ range:NMF, best:'mid', min:1, max:22, dmg:'1D6+1', shots:1, mag:6, sway:.6, malf:99 }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'lever3030', name:'レバーアクション', cat:'ライフル', icon:'︻', dur:3, note:'.30-30。西部の定番',
+      shoot:gun({ range:MF, best:'mid', min:1, max:25, dmg:'2D6', shots:2, mag:6, reload:3, sway:.6, malf:98 }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'enfield', name:'リー・エンフィールド', cat:'ライフル', icon:'︻', dur:4, note:'.303 軍用。弾が多い',
+      shoot:gun({ range:MF, best:'far', min:2, max:30, dmg:'2D6+4', shots:1, mag:10, reload:3, sway:.5 }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'sniper', name:'狙撃銃', cat:'ライフル', icon:'︻', dur:2, note:'高倍率スコープ付き。近くは狙えない',
+      shoot:gun({ range:['far'], best:'far', min:4, max:40, dmg:'2D6+4', shots:1, mag:5, reload:3, sway:.3, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'elephant', name:'象撃ち銃', cat:'ライフル', icon:'︻', dur:3, note:'2連の大口径。反動がすさまじい',
+      shoot:gun({ range:NMF, best:'mid', min:1, max:20, dmg:'3D6+4', shots:2, mag:2, reload:3, sway:.9 }), melee:LONG_MELEE, throw:LONG_THROW },
+
+    // ===== ショットガン（射撃・近いほど強い）=====
+    { id:'shotgun', name:'ショットガン', cat:'ショットガン', icon:'︻', dur:3, note:'12ゲージ2連。散弾は離れると弱い',
+      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D6' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'sawedoff', name:'ソードオフ', cat:'ショットガン', icon:'︻', dur:3, note:'銃身を切り詰めた散弾銃。近くだけ',
+      shoot:gun({ range:N, best:'near', max:3, dmgBand:{ near:'4D6', mid:'1D6', far:'1D6' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:1.1 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'gauge20', name:'20ゲージ', cat:'ショットガン', icon:'︻', dur:3, note:'軽い散弾銃',
+      shoot:gun({ range:NM, best:'near', max:9, dmgBand:{ near:'2D6', mid:'1D6', far:'1D3' }, dmg:'2D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'pump', name:'ポンプアクション', cat:'ショットガン', icon:'︻', dur:3, note:'12ゲージ5発',
+      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D6' }, dmg:'4D6', shots:1, mag:5, reload:3, sway:.85 }), melee:LONG_MELEE, throw:LONG_THROW },
+
+    // ===== 短機関銃（射撃・中距離。1マス以内は撃てない・3発目から大きく跳ねる）=====
+    { id:'machinegun', name:'マシンガン', cat:'短機関銃', icon:'▬', basic:true, dur:3, note:'トンプソン。連射で照準が暴れる',
+      shoot:gun({ range:NM, best:'mid', min:1, max:12, dmg:'1D10+2', shots:6, mag:30, reload:3, sway:1.1, kick:3, malf:96 }), melee:HEAVY_MELEE, throw:LONG_THROW },
+    { id:'mp40', name:'MP40', cat:'短機関銃', icon:'▬', dur:3, note:'軍用の短機関銃',
+      shoot:gun({ range:NM, best:'mid', min:1, max:12, dmg:'1D10', shots:6, mag:32, reload:3, sway:1, kick:3, malf:96 }), melee:HEAVY_MELEE, throw:LONG_THROW },
+    { id:'sten', name:'ステンガン', cat:'短機関銃', icon:'▬', dur:2, note:'安く作られた短機関銃。よく詰まる',
+      shoot:gun({ range:NM, best:'mid', min:1, max:10, dmg:'1D10', shots:6, mag:32, reload:3, sway:1.15, kick:3, malf:94 }), melee:HEAVY_MELEE, throw:LONG_THROW },
+
+    // ===== 機関銃（射撃・中〜長距離。重い）=====
+    { id:'bar', name:'自動小銃', cat:'機関銃', icon:'▬', dur:3, note:'ブローニングM1918。重いが強い',
+      shoot:gun({ range:MF, best:'mid', min:1, max:24, dmg:'2D6+4', shots:5, mag:20, reload:3, sway:.9, kick:3 }), melee:HEAVY_MELEE, throw:LONG_THROW },
+    { id:'lewis', name:'軽機関銃', cat:'機関銃', icon:'▬', dur:3, note:'ルイス軽機関銃。円盤の弾倉',
+      shoot:gun({ range:MF, best:'mid', min:1, max:24, dmg:'2D6+4', shots:8, mag:47, reload:4, sway:1.2, kick:3, malf:96 }), melee:HEAVY_MELEE, throw:null },
+
+    // ===== 重火器（射撃・炸裂する。敵も味方も巻き込む）=====
+    { id:'rocket', name:'ロケットランチャー', cat:'重火器', icon:'🚀', basic:true, dur:2, note:'着弾した所のまわりも吹き飛ぶ。味方も巻き込む',
+      shoot:gun({ range:MF, best:'mid', min:3, max:25, dmg:'6D10', shots:1, mag:1, reload:4, sway:1, malf:98, burst:{ r:2, fall:.5 } }), melee:HEAVY_MELEE, throw:null },
+    { id:'flamer', name:'火炎放射器', cat:'重火器', icon:'🔥', dur:2, note:'炎を吹きつける。近くだけ',
+      shoot:gun({ range:N, best:'near', max:3, dmg:'2D6', shots:1, mag:10, reload:4, sway:.7, malf:93, burst:{ r:1, fall:.5 }, fire:true }), melee:HEAVY_MELEE, throw:null },
+
+    // ===== 爆発物（投擲・炸裂する）=====
+    { id:'grenade', name:'手榴弾', cat:'爆発物', icon:'💣', dur:1, note:'投げると炸裂。まわりも巻き込む',
+      shoot:null, melee:null, throw:{ dmg:'4D10', max:6, burst:{ r:2, fall:.5 } } },
+    { id:'dynamite', name:'ダイナマイト', cat:'爆発物', icon:'🧨', dur:1, note:'導火線に火をつけて投げる',
+      shoot:null, melee:null, throw:{ dmg:'4D10', max:5, burst:{ r:2, fall:.5 } } },
+    { id:'molotov', name:'火炎瓶', cat:'爆発物', icon:'🍾', dur:1, note:'割れると燃え広がる',
+      shoot:null, melee:{ dmg:'1D3', misuse:true }, throw:{ dmg:'2D6', max:5, burst:{ r:1, fall:.5 }, fire:true } },
+    { id:'flare', name:'発煙筒', cat:'爆発物', icon:'✹', dur:1, note:'煙で視界を奪う',
+      shoot:null, melee:{ dmg:'1D2', misuse:true }, throw:{ dmg:'', max:6, smoke:true } },
+
+    // ===== 近接武器（殴る・斬る）=====
+    { id:'knife', name:'ナイフ', cat:'近接武器', icon:'†', basic:true, dur:4, note:'刺さる。投げることもできる',
+      shoot:null, melee:{ dmg:'1D4+2' }, throw:{ dmg:'1D4', max:4 } },
+    { id:'machete', name:'鉈', cat:'近接武器', icon:'🗡', dur:5, note:'重い刃物',
+      shoot:null, melee:{ dmg:'1D8' }, throw:{ dmg:'1D4', max:3, misuse:true } },
+    { id:'axe', name:'斧', cat:'近接武器', icon:'🪓', dur:5, note:'薪割りの斧',
+      shoot:null, melee:{ dmg:'1D8+2' }, throw:{ dmg:'1D6', max:3, misuse:true } },
+    { id:'bat', name:'野球バット', cat:'近接武器', icon:'🏏', dur:4, note:'木のバット',
+      shoot:null, melee:{ dmg:'1D8' }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'pipe', name:'鉄パイプ', cat:'近接武器', icon:'┃', dur:6, note:'どこにでも落ちている',
+      shoot:null, melee:{ dmg:'1D8' }, throw:{ dmg:'1D3', max:3 } },
+    { id:'club', name:'こん棒', cat:'近接武器', icon:'┃', dur:4, note:'警棒・杖など',
+      shoot:null, melee:{ dmg:'1D6' }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'katana', name:'日本刀', cat:'近接武器', icon:'⚔', dur:4, note:'よく切れる',
+      shoot:null, melee:{ dmg:'1D10' }, throw:{ dmg:'1D3', max:2, misuse:true } },
+    { id:'knuckle', name:'メリケンサック', cat:'近接武器', icon:'✊', dur:6, note:'拳に着ける',
+      shoot:null, melee:{ dmg:'1D3+1' }, throw:{ dmg:'1D2', max:3, misuse:true } },
+    { id:'chainsaw', name:'チェーンソー', cat:'近接武器', icon:'⚙', dur:3, note:'重くうるさい。ファンブルは自分を切る',
+      shoot:null, melee:{ dmg:'2D8' }, throw:null },
+
+    // ===== 日用品（何でも殴れる・投げられる。撃てない）=====
+    { id:'stone', name:'石', cat:'日用品', icon:'●', dur:9, note:'ただの石',
+      shoot:null, melee:{ dmg:'1D3' }, throw:{ dmg:'1D3', max:5 } },
+    { id:'bottle', name:'空き瓶', cat:'日用品', icon:'⚱', dur:1, note:'割れる',
+      shoot:null, melee:{ dmg:'1D3', misuse:true }, throw:{ dmg:'1D2', max:5 } },
+    { id:'phone', name:'スマホ', cat:'日用品', icon:'📱', dur:2, note:'殴ると画面が割れる',
+      shoot:null, melee:{ dmg:'1D2', misuse:true }, throw:{ dmg:'1D2', max:5, misuse:true } },
+    { id:'flashlight', name:'懐中電灯', cat:'日用品', icon:'🔦', dur:3, note:'金属の筒',
+      shoot:null, melee:{ dmg:'1D4', misuse:true }, throw:{ dmg:'1D2', max:4, misuse:true } },
+    { id:'brick', name:'レンガ', cat:'日用品', icon:'▰', dur:4, note:'重い',
+      shoot:null, melee:{ dmg:'1D4' }, throw:{ dmg:'1D4', max:3 } },
+    { id:'chair', name:'椅子', cat:'日用品', icon:'🪑', dur:2, note:'振り回すと壊れる',
+      shoot:null, melee:{ dmg:'1D6', misuse:true }, throw:{ dmg:'1D4', max:2, misuse:true } }
+  ];
+
+  function get(id){ for (var i=0;i<ITEMS.length;i++) if (ITEMS[i].id === id) return ITEMS[i]; return null; }
+  function list(f){
+    f = f || {};
+    return ITEMS.filter(function(it){
+      return Object.keys(f).every(function(k){
+        if (k === 'shoot' || k === 'melee' || k === 'throw') return !!it[k] === !!f[k];
+        return k === 'basic' ? !!it.basic === !!f.basic : it[k] === f[k]; });
+    });
+  }
+  function band(d){ return d <= BANDS.near.to ? 'near' : d <= BANDS.mid.to ? 'mid' : 'far'; }
+  window.ItemList = { VERSION:VERSION, BANDS:BANDS, cats:CATS, items:ITEMS, get:get, list:list, band:band };
+})();
