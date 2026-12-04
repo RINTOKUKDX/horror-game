@@ -18,11 +18,19 @@
 //     melee:{ dmg:'1D4', misuse:true（本来の使い方ではない＝殴ると耐久が減る） } | null,
 //     throw:{ dmg:'1D3', max:届く最大マス, burst:{…}（炸裂する物）, misuse:true } | null }
 //   耐久：本来の使い方をしなかった時（misuse）とファンブルで1減り、0で壊れる。
+//   obtain:{ how:'anyone'|'job'|'steal'|'rare'|'craft', job:'警察官' }（省略時は分類から決める）
+//   effect:'stun'（気絶させる）|'blind'（目をくらます）  reach:殴れる距離（マス。省略は1）
+//   craft:{ skill:'製作', time:作る分, turns:戦闘中なら何手番, mats:['材料'…], fumble:'欠陥品の時' }
+//     製作の品は、撃つ・殴るに quality:{ best, good, normal, poor }（完成度ごとの威力）を持つ。dmg は普通の値
+//   ItemList.obtain(品物) → '職業：警察官' などの文   ItemList.QUALITY → 完成度の並び
 // 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
-  var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '爆発物', '近接武器', '日用品'];
+  var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '弓', '爆発物', '近接武器', '護身具', '日用品', '製作'];
+  // 手に入れ方：anyone＝だれでも（店・家にある）、job＝職業があれば（job に職業名）、steal＝奪う・裏ルート、rare＝海外の舞台や特別なルート、craft＝製作で作る
+  var OBTAIN = { anyone:'だれでも', job:'職業', steal:'奪う・裏ルート', rare:'海外・特別なルート', craft:'製作' };
+  var QUALITY = [ ['best', '傑作（決定的成功）'], ['good', '上出来（イクストリーム成功）'], ['normal', '普通（ハード成功）'], ['poor', '粗末（成功）'] ];   // 製作の完成度
   var N = ['near'], NM = ['near', 'mid'], NMF = ['near', 'mid', 'far'], MF = ['mid', 'far'];
   var FIRE_MELEE = { dmg:'1D4', misuse:true }, LONG_MELEE = { dmg:'1D6', misuse:true }, HEAVY_MELEE = { dmg:'1D8', misuse:true };
   var GUN_THROW = { dmg:'1D3', max:4, misuse:true }, LONG_THROW = { dmg:'1D4', max:3, misuse:true };
@@ -133,8 +141,90 @@
     { id:'brick', name:'レンガ', cat:'日用品', icon:'▰', dur:4, note:'重い',
       shoot:null, melee:{ dmg:'1D4' }, throw:{ dmg:'1D4', max:3 } },
     { id:'chair', name:'椅子', cat:'日用品', icon:'🪑', dur:2, note:'振り回すと壊れる',
-      shoot:null, melee:{ dmg:'1D6', misuse:true }, throw:{ dmg:'1D4', max:2, misuse:true } }
+      shoot:null, melee:{ dmg:'1D6', misuse:true }, throw:{ dmg:'1D4', max:2, misuse:true } },
+    // ===== 日本の舞台で手に入る銃 =====
+    { id:'newnambu', name:'ニューナンブM60', cat:'拳銃', icon:'🔫', dur:4, note:'日本の警察官の回転式拳銃（.38）', obtain:{ how:'job', job:'警察官' },
+      shoot:gun({ range:NM, best:'near', max:9, dmg:'1D10', shots:2, mag:5, reload:3 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'p220', name:'9mm拳銃', cat:'拳銃', icon:'🔫', dur:3, note:'自衛隊の拳銃（SIG P220）', obtain:{ how:'job', job:'自衛官' },
+      shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10', shots:3, mag:9 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'tokarev', name:'トカレフ', cat:'拳銃', icon:'🔫', dur:2, note:'裏で出回る安い拳銃。よく詰まる', obtain:{ how:'steal' },
+      shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10', shots:3, mag:8, malf:95, sway:1.15 }), melee:FIRE_MELEE, throw:GUN_THROW },
+    { id:'zipgun', name:'改造銃', cat:'拳銃', icon:'🔫', dur:1, note:'モデルガンを改造した密造品。1発ごとに込める', obtain:{ how:'steal' },
+      shoot:gun({ range:N, best:'near', max:5, dmg:'1D8', shots:1, mag:1, reload:2, malf:88, sway:1.4 }), melee:{ dmg:'1D3', misuse:true }, throw:GUN_THROW },
+    { id:'type89', name:'89式小銃', cat:'ライフル', icon:'︻', dur:4, note:'自衛隊の小銃。3点連射ができる', obtain:{ how:'job', job:'自衛官' },
+      shoot:gun({ range:NMF, best:'mid', min:1, max:25, dmg:'2D6', shots:3, mag:30, reload:3, sway:.6, kick:3 }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'huntrifle', name:'猟銃（ライフル）', cat:'ライフル', icon:'︻', dur:3, note:'鹿や熊を撃つ猟銃', obtain:{ how:'job', job:'猟師（狩猟免許）' },
+      shoot:gun({ range:MF, best:'far', min:2, max:30, dmg:'2D6+4', shots:1, mag:3, reload:3, sway:.5, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'huntshot', name:'猟銃（散弾）', cat:'ショットガン', icon:'︻', dur:3, note:'鳥や猪を撃つ上下2連の散弾銃', obtain:{ how:'job', job:'猟師（狩猟免許）' },
+      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D6' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
+
+    // ===== 弓（射撃・音がしない）=====
+    { id:'bow', name:'弓', cat:'弓', icon:'🏹', dur:3, note:'和弓。音がしない', obtain:{ how:'job', job:'弓道部・弓道家' },
+      shoot:gun({ range:NMF, best:'mid', min:1, max:20, dmg:'1D6+2', shots:1, mag:1, reload:1, sway:.8 }), melee:{ dmg:'1D3', misuse:true }, throw:null },
+    { id:'crossbow', name:'ボウガン', cat:'弓', icon:'🏹', dur:3, note:'引き金で撃てる弓。込めるのに時間がかかる', obtain:{ how:'anyone' },
+      shoot:gun({ range:NM, best:'mid', max:15, dmg:'1D8+2', shots:1, mag:1, reload:3, sway:.6 }), melee:{ dmg:'1D4', misuse:true }, throw:{ dmg:'1D3', max:3, misuse:true } },
+
+    // ===== 日本の身近な武器（だれでも）=====
+    { id:'kitchenknife', name:'包丁', cat:'近接武器', icon:'🔪', dur:3, note:'台所にある', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D6' }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'cutter', name:'カッターナイフ', cat:'近接武器', icon:'🔪', dur:2, note:'刃が折れやすい', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D3' }, throw:{ dmg:'1D2', max:3, misuse:true } },
+    { id:'fruitknife', name:'果物ナイフ', cat:'近接武器', icon:'🔪', dur:3, note:'小さな刃物', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D4' }, throw:{ dmg:'1D3', max:4 } },
+    { id:'metalbat', name:'金属バット', cat:'近接武器', icon:'🏏', dur:6, note:'野球部の部室にある', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D8' }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'golfclub', name:'ゴルフクラブ', cat:'近接武器', icon:'🏌', dur:4, note:'家の物置にある', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D8' }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'bokuto', name:'木刀', cat:'近接武器', icon:'⚔', dur:5, note:'土産物屋や剣道部にある', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D8' }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'shinai', name:'竹刀', cat:'近接武器', icon:'⚔', dur:4, note:'当たっても痛いだけ', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D4' }, throw:{ dmg:'1D2', max:3, misuse:true } },
+    { id:'crowbar', name:'バール', cat:'近接武器', icon:'┃', dur:8, note:'扉もこじ開けられる', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D8' }, throw:{ dmg:'1D4', max:3 } },
+    { id:'shovel', name:'スコップ', cat:'近接武器', icon:'⛏', dur:5, note:'穴も掘れる', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D8' }, throw:{ dmg:'1D3', max:2, misuse:true } },
+    { id:'sickle', name:'鎌', cat:'近接武器', icon:'☾', dur:3, note:'農家の納屋にある', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D6+1' }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'family_katana', name:'家宝の日本刀', cat:'近接武器', icon:'⚔', dur:3, note:'古い屋敷の床の間にある。錆びているかも', obtain:{ how:'job', job:'旧家の人・居合' },
+      shoot:null, melee:{ dmg:'1D10' }, throw:{ dmg:'1D3', max:2, misuse:true } },
+
+    // ===== 護身具（だれでも買える）=====
+    { id:'baton', name:'特殊警棒', cat:'護身具', icon:'┃', dur:6, note:'伸び縮みする警棒', obtain:{ how:'anyone' },
+      shoot:null, melee:{ dmg:'1D6' }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'stungun', name:'スタンガン', cat:'護身具', icon:'⚡', dur:3, note:'当てると気絶させることがある（人間だけ）', obtain:{ how:'anyone' }, effect:'stun',
+      shoot:null, melee:{ dmg:'1D3' }, throw:{ dmg:'1D2', max:3, misuse:true } },
+    { id:'pepper', name:'催涙スプレー', cat:'護身具', icon:'💨', dur:1, note:'目をくらませる（人間だけ）', obtain:{ how:'anyone' }, effect:'blind',
+      shoot:gun({ range:N, best:'near', max:2, dmg:'', shots:1, mag:5, reload:0, sway:.6 }), melee:{ dmg:'1D2', misuse:true }, throw:{ dmg:'1D2', max:4, misuse:true } },
+    { id:'extinguisher', name:'消火器', cat:'護身具', icon:'🧯', dur:3, note:'重くて殴れる。噴けば白い粉で目くらまし', obtain:{ how:'anyone' }, effect:'blind',
+      shoot:gun({ range:N, best:'near', max:3, dmg:'', shots:1, mag:3, reload:0, sway:.5, burst:{ r:1, fall:1 } }), melee:{ dmg:'1D6', misuse:true }, throw:{ dmg:'1D4', max:2, misuse:true } },
+
+    // ===== 製作で作る武器（完成度で威力が変わる）=====
+    { id:'blackjack', name:'ブラックジャック', cat:'製作', icon:'🧦', dur:3, note:'靴下に小銭や砂を詰めた殴打武器。音がしない', obtain:{ how:'craft' },
+      craft:{ skill:'製作', time:10, turns:1, mats:['靴下', '小銭か砂'], fumble:'振った瞬間に破れて中身が散らばる' },
+      shoot:null, melee:{ dmg:'1D6', quality:{ best:'1D8', good:'1D6+1', normal:'1D6', poor:'1D4' } }, throw:null },
+    { id:'nailgun', name:'釘打ち機銃', cat:'製作', icon:'🔩', dur:2, note:'釘打ち機を改造した銃。近くだけ', obtain:{ how:'craft' },
+      craft:{ skill:'製作（または機械修理）', time:60, turns:3, mats:['釘打ち機', 'バッテリー', '釘'], fumble:'撃つと暴発して自分の手を撃ち抜く' },
+      shoot:gun({ range:N, best:'near', max:4, dmg:'1D6', quality:{ best:'1D8+2', good:'1D8', normal:'1D6', poor:'1D4' }, shots:3, mag:20, reload:2, malf:92, sway:1.2 }), melee:{ dmg:'1D4', misuse:true }, throw:GUN_THROW },
+    { id:'spear', name:'即席の槍', cat:'製作', icon:'🔱', dur:2, note:'モップの柄に包丁を縛った槍。2マス先まで届く', obtain:{ how:'craft' }, reach:2,
+      craft:{ skill:'製作', time:15, turns:2, mats:['モップの柄', '包丁', 'ガムテープ'], fumble:'突いた時に刃が外れる' },
+      shoot:null, melee:{ dmg:'1D6+1', quality:{ best:'1D8+1', good:'1D8', normal:'1D6+1', poor:'1D6' } }, throw:{ dmg:'1D4', max:3 } },
+    { id:'glassknife', name:'割れ瓶ナイフ', cat:'製作', icon:'⚱', dur:1, note:'割った瓶の首にテープを巻いた刃', obtain:{ how:'craft' },
+      craft:{ skill:'製作', time:5, turns:1, mats:['瓶', 'ガムテープ'], fumble:'持つ手を切る' },
+      shoot:null, melee:{ dmg:'1D4', quality:{ best:'1D6', good:'1D4+1', normal:'1D4', poor:'1D3' } }, throw:null },
+    { id:'nailbat', name:'釘バット', cat:'製作', icon:'🏏', dur:4, note:'板やバットに釘を打った物', obtain:{ how:'craft' },
+      craft:{ skill:'製作', time:20, turns:2, mats:['板かバット', '釘', '金づち'], fumble:'釘が抜けて自分に刺さる' },
+      shoot:null, melee:{ dmg:'1D8', quality:{ best:'1D8+2', good:'1D8+1', normal:'1D8', poor:'1D6' } }, throw:{ dmg:'1D3', max:3, misuse:true } },
+    { id:'sling', name:'スリングショット', cat:'製作', icon:'Y', dur:2, note:'ゴム管で石を飛ばす。石が弾になる', obtain:{ how:'craft' },
+      craft:{ skill:'製作', time:15, turns:2, mats:['Y字の枝', 'ゴム管'], fumble:'ゴムが切れて顔に当たる' },
+      shoot:gun({ range:NM, best:'near', max:8, dmg:'1D3', quality:{ best:'1D4+1', good:'1D4', normal:'1D3', poor:'1D2' }, shots:1, mag:1, reload:1, sway:1.1, ammo:'stone' }), melee:null, throw:null },
+    { id:'torch_spray', name:'即席の火炎放射', cat:'製作', icon:'🔥', dur:1, note:'スプレー缶とライター。よく失敗する', obtain:{ how:'craft' },
+      craft:{ skill:'製作', time:5, turns:1, mats:['スプレー缶', 'ライター'], fumble:'缶が破裂して自分が燃える' },
+      shoot:gun({ range:N, best:'near', max:2, dmg:'1D6', quality:{ best:'2D6', good:'1D6+2', normal:'1D6', poor:'1D4' }, shots:1, mag:3, reload:0, malf:80, sway:.7, fire:true }), melee:null, throw:null },
+    { id:'wiretrap', name:'ワイヤーの罠', cat:'製作', icon:'〰', dur:1, note:'足元に張る。踏んだ敵が転ぶ（敵も味方も）', obtain:{ how:'craft' }, effect:'trip',
+      craft:{ skill:'製作', time:20, turns:2, mats:['ワイヤーか釣り糸'], fumble:'自分が引っかかる' },
+      shoot:null, melee:null, throw:null }
   ];
+
 
   function get(id){ for (var i=0;i<ITEMS.length;i++) if (ITEMS[i].id === id) return ITEMS[i]; return null; }
   function list(f){
@@ -145,6 +235,9 @@
         return k === 'basic' ? !!it.basic === !!f.basic : it[k] === f[k]; });
     });
   }
+  var GUN_CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '爆発物'];
+  function obtainOf(it){ return it.obtain || { how:GUN_CATS.indexOf(it.cat) >= 0 ? 'rare' : 'anyone' }; }
+  function obtain(it){ var o = obtainOf(it); return o.how === 'job' ? '職業：' + o.job : OBTAIN[o.how] || ''; }
   function band(d){ return d <= BANDS.near.to ? 'near' : d <= BANDS.mid.to ? 'mid' : 'far'; }
-  window.ItemList = { VERSION:VERSION, BANDS:BANDS, cats:CATS, items:ITEMS, get:get, list:list, band:band };
+  window.ItemList = { VERSION:VERSION, BANDS:BANDS, cats:CATS, items:ITEMS, get:get, list:list, band:band, obtain:obtain, obtainOf:obtainOf, OBTAIN:OBTAIN, QUALITY:QUALITY };
 })();
