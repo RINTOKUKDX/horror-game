@@ -39,7 +39,7 @@
 //   置き物に climb:1 を付けると、通れない物ではなく登れる物になる（高さ÷lv を四捨五入した段、最低1）。キャラはその上に立つ
 //   b.height(c, r) → そのマスに立った時の段（地面＋登れる置き物）
 //   b.aimLook(横の角度, 縦の角度)  今の画角のまま、カメラをその場で右・上へ向ける（度。照準のミニゲーム用。すぐ効く）。b.aimLook(null) でゆっくり戻す
-//   b.focusSee([id…])  狙う時：このキャラたち（敵）をしっかり見せる。隠す物は低くても透かし、隠すキャラ（味方など）も透かす（3Dキャラの ghost）。b.focusSee(null) で戻す
+//   b.focusSee([id…], 透かさないキャラのid)  狙う時：このキャラたち（敵）をしっかり見せる。隠す物は低くても透かし、隠すキャラ（味方など）も透かす（3Dキャラの ghost）。b.focusSee(null) で戻す
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
@@ -58,7 +58,7 @@ import * as Scenery from './scenery.js';
 import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.32.0';
+var VERSION = '0.33.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -745,8 +745,8 @@ function create(opt){
   }
   // ===== 手前の物を薄くする：カメラからキャラと動けるマスへ線を引き、間にある物を薄くする =====
   var seeT = 0, sRay = new THREE.Ray(), sv = new THREE.Vector3(), sh = new THREE.Vector3();
-  var focusIds = null, ghosted = {};
-  function focusSee(ids){ focusIds = ids && ids.length ? ids.slice() : null; seeT = 0;
+  var focusIds = null, focusKeep = [], ghosted = {};
+  function focusSee(ids, keep){ focusIds = ids && ids.length ? ids.slice() : null; focusKeep = keep ? [].concat(keep) : []; seeT = 0;   // keep＝透かさないキャラ（行動しているキャラ。何が起きているか分かるように）
     if (!focusIds) Object.keys(ghosted).forEach(function(id){ var U = units[id]; if (U && U.k3 && U.k3.ghost) U.k3.ghost(1); delete ghosted[id]; }); }
   var gBox = new THREE.Box3(), gMin = new THREE.Vector3(), gMax = new THREE.Vector3();
   function seeTick(dt){
@@ -760,7 +760,7 @@ function create(opt){
         var hide = {};
         pts.forEach(function(p){ sv.set(p[0], p[1], p[2]); var d = camera.position.distanceTo(sv);
           sRay.origin.copy(camera.position); sRay.direction.copy(sv).sub(camera.position).normalize();
-          Object.keys(units).forEach(function(id){ if (hide[id] || focusIds.indexOf(id) >= 0) return; var U = units[id];
+          Object.keys(units).forEach(function(id){ if (hide[id] || focusIds.indexOf(id) >= 0 || focusKeep.indexOf(id) >= 0) return; var U = units[id];
             gMin.set(U.x - FO.r, U.y, U.z - FO.r); gMax.set(U.x + FO.r, U.y + FO.h, U.z + FO.r); gBox.set(gMin, gMax);
             if (gBox.containsPoint(camera.position) || (sRay.intersectBox(gBox, sh) && camera.position.distanceTo(sh) < d - .3)) hide[id] = true; }); });
         Object.keys(units).forEach(function(id){ var U = units[id]; if (!U.k3 || !U.k3.ghost) return;
