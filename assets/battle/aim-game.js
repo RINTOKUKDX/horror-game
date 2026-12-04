@@ -13,17 +13,19 @@
 //     look(x, y)                              景色の向き（px。右・下が＋）。ページがカメラへ（Board3D.aimLook など）
 //     shapes() → [{ id, x, y, w, h, foe }]   キャラの画面上の四角（x,y＝左上）。手前の順。撃つ人は入れない
 //     fire(i)                                 i 発目を撃った時（銃声・反動はページ側）
-//   }).then(function(list){ … })             list＝[{ id|null, x, y }…]（弾ごと）
+//   }).then(function(list){ … })             list＝[{ id|null, x, y, mod }…]（弾ごと。mod＝成功率に足す%。照準の真ん中が相手に乗っていれば＋、円の端ほど−）
+// 技能（rate）が低いほど円が大きく、ブレが強く・多く・速い。
 //   ag.stop()                                 途中でやめる（Promise は null で終わる）
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     time: 3000,          // 狙える長さ（ミリ秒）
-    radius: .065,        // 照準の円の半径（画面の高さに対する割合）
+    radius: [.10, .05],  // 照準の円の半径（画面の高さに対する割合。成功率0%→100%）
     minR: 20,            // 円の半径の最小(px)
     drag: .9,            // 指の動き → 景色の動き
     gap: 170,            // 連射の間（ミリ秒）
-    sway: { amp:[1.1, .35], move:[.75, .3], wait:[700, 1600], speed:2.2 },   // ゆらっと流れる：大きさ（円の半径の何倍。成功率0%→100%）・流れる確率・次に流れるまで（ミリ秒）・追う速さ
+    sway: { amp:[1.6, .55], move:[.9, .4], wait:[500, 1400], speed:[3.2, 1.8] },   // ゆらっと流れる：大きさ（円の半径の何倍）・流れる確率・次に流れるまで（ミリ秒）・追う速さ（どれも成功率0%→100%）
+    mod: [-30, 15],      // 撃った瞬間の狙いの良さ → 成功率に足す%：［相手が円の端だけ, 照準の真ん中が相手に乗っている］
     samples: 240,        // 円の中を数える点の数
     color: '#e8e2d0', hot: '#ff4a40', fade: 300,
     after: 450           // 撃ち終わってから閉じるまで（ミリ秒）
@@ -56,7 +58,7 @@
       stop(); if (!el) build();
       var W = o.parent.clientWidth || innerWidth, H = o.parent.clientHeight || innerHeight;
       cv.width = W*(devicePixelRatio||1); cv.height = H*(devicePixelRatio||1); g.setTransform(devicePixelRatio||1, 0, 0, devicePixelRatio||1, 0, 0);
-      var R = Math.max(D.minR, H*D.radius), k = Math.max(0, Math.min(1, (p.rate||0)/100)), S = D.sway;
+      var k = Math.max(0, Math.min(1, (p.rate||0)/100)), R = Math.max(D.minR, H*lerp(D.radius[0], D.radius[1], k)), S = D.sway, spd = lerp(S.speed[0], S.speed[1], k);
       var amp = R*lerp(S.amp[0], S.amp[1], k), mv = lerp(S.move[0], S.move[1], k);
       var c = { p:p, t0:performance.now(), dx:0, dy:0, sx:0, sy:0, gx:0, gy:0, next:0, fired:[], shot:0, done:false, last:performance.now(), sparks:[] };
       cur = c; bar.style.width = '0'; el.querySelector('.agm-tip').style.opacity = '1';
@@ -73,7 +75,7 @@
           // ゆらっと流れる：時々、新しい行き先を決める（動かない時もある）
           if (now >= c.next){ c.next = now + lerp(S.wait[0], S.wait[1], Math.random());
             if (Math.random() < mv){ var a = Math.random()*Math.PI*2, m = amp*(.4 + .6*Math.random()); c.gx = Math.cos(a)*m; c.gy = Math.sin(a)*m; } }
-          var e = 1 - Math.exp(-S.speed*dt); c.sx += (c.gx - c.sx)*e; c.sy += (c.gy - c.sy)*e;
+          var e = 1 - Math.exp(-spd*dt); c.sx += (c.gx - c.sx)*e; c.sy += (c.gy - c.sy)*e;
           if (p.look) p.look(c.dx + c.sx, c.dy + c.sy);
           var list = p.shapes ? p.shapes() || [] : [];
           var cx = W/2, cy = H/2, cvr = cover(cx, cy, R, list), onFoe = !!cvr.cnt[p.target];
@@ -83,7 +85,11 @@
             var pick = null, x = cx, y = cy;
             if (cvr.cnt[p.target] && cvr.hit.length){ var h = cvr.hit[Math.random()*cvr.hit.length|0]; pick = h[2]; x = h[0]; y = h[1]; }
             else { var q = pts[Math.random()*pts.length|0]; x = cx + q[0]*R; y = cy + q[1]*R; }
-            c.fired.push({ id:pick, x:x, y:y }); c.sparks.push({ x:x, y:y, t:now });
+            var md = 0, ts = null; list.forEach(function(s){ if (s.id === p.target) ts = s; });
+            if (pick === p.target && ts){   // 狙いの良さ：照準の真ん中から相手の四角までの距離（中なら0）÷半径
+              var ddx = Math.max(ts.x - cx, 0, cx - (ts.x + ts.w)), ddy = Math.max(ts.y - cy, 0, cy - (ts.y + ts.h)), q2 = Math.min(1, Math.hypot(ddx, ddy)/R);
+              md = Math.round(lerp(D.mod[1], D.mod[0], q2)); }
+            c.fired.push({ id:pick, x:x, y:y, mod:md }); c.sparks.push({ x:x, y:y, t:now, mod:pick === p.target ? md : null });
             if (p.fire) p.fire(c.shot); c.shot++; c.nextShot = now + D.gap;
             if (c.shot >= (p.n||1)){ c.done = true; c.end = now + D.after; el.querySelector('.agm-tip').style.opacity = '0'; }
           }
@@ -106,6 +112,9 @@
       g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 2, 0, Math.PI*2); g.fill(); g.restore();
       c.sparks.forEach(function(s){ var k = (now - s.t)/400; if (k > 1) return;   // 弾の着いた所に小さな光
         g.save(); g.globalAlpha = 1 - k; g.fillStyle = '#fff3c0'; g.shadowColor = '#ffb040'; g.shadowBlur = 14; g.beginPath(); g.arc(s.x, s.y, 3 + k*6, 0, Math.PI*2); g.fill(); g.restore(); });
+      c.sparks.forEach(function(s, i){ if (s.mod == null) return; var k = (now - s.t)/900; if (k > 1) return;   // 狙いの良さ（成功率の ±）を少し浮かべる
+        g.save(); g.globalAlpha = k < .2 ? k/.2 : 1 - (k - .2)/.8; g.font = 'bold 15px sans-serif'; g.textAlign = 'center'; g.fillStyle = s.mod >= 0 ? '#ffe9a0' : '#ff8a80'; g.shadowColor = '#000'; g.shadowBlur = 4;
+        g.fillText((s.mod >= 0 ? '+' : '−') + Math.abs(s.mod) + '%', s.x + 22, s.y - 10 - k*14 - i*16); g.restore(); });
     }
     function close(){
       cancelAnimationFrame(raf); var c = cur; cur = null; if (!el) return;

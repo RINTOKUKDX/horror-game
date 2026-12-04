@@ -51,10 +51,10 @@
 // 調べる技能（技能に study:true。目星・クトゥルフ神話）：敵を押して判定 → view.study(人, 技能, 敵, 成功) → [文…] を語る
 // 敵が攻撃する時 view.enemyWeapon(敵)（使った武器が分かる）
 // 照準のミニゲーム：view.aimGame(撃つ人, 相手, 回数, 技能) → Promise<[{ unit|null }…]> があると、遠距離（shoot）は狙いの演出のあとミニゲームで撃つ。
-//   弾ごとに当たったキャラ（null＝相手が照準から外れていた → ダイス無しで外れ）。キャラが決まった弾だけダイス。失敗なら外れ。
+//   弾ごとに { unit, mod }：mod＝狙いの良さで成功率に足す%。当たったキャラ（null＝相手が照準から外れていた → ダイス無しで外れ）。キャラが決まった弾だけダイス。失敗なら外れ。
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 (function(){
-  var VERSION = '1.22.0';
+  var VERSION = '1.23.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -237,7 +237,7 @@
       var md = target && (sk.shoot || sk.throw) && V.aimMod ? call('aimMod', u, target, sk) : null;
       if (md){ sk = Object.assign({}, sk, { rate:clampRate(sk.rate + md.rate) }); if (md.dmg && sk.dmg) sk.dmg = sk.dmg + '+' + md.dmg; }
       var idx = []; for (var i=0;i<n;i++) if (!ag || (ag[i] && ag[i].unit)) idx.push(i);   // ダイスを振る弾（照準から外れた弾は振らない）
-      var checks = idx.map(function(i){ return { target:sk.rate, hue:R.hues[i % R.hues.length] }; });
+      var checks = idx.map(function(i){ return { target:clampRate(sk.rate + (ag && ag[i].mod || 0)), hue:R.hues[i % R.hues.length] }; });   // 照準の真ん中で捉えた弾ほど成功率が上がる
       var r = checks.length ? await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true }) : { results:[], successes:0 };   // 攻撃は「命中判定」のカットイン
       if (!T) return;
       if (!r){ aimEnd(); backToRing(); return; }
