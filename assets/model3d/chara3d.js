@@ -16,6 +16,7 @@
 //   k.pose('wind'|'air'|'land'|'reach'|'pull'|null)  跳ぶ・よじ登る時の形（溜め・空中のバンザイ・忍者の着地・縁へ手を伸ばす・体を引き上げる）。なめらかに切り替わる
 //   k.flash(0xff2020, .45)  体が一瞬その色に光って、フェードで戻る（ダメージを受けた時）
 //   k.handPos() → {x,y,z}  右手の3Dの位置（銃口の光など）
+//   k.ghost(.12)            体をフェードで透かす（狙う時に手前の味方が敵を隠さないように）。k.ghost(1) で戻す
 //   k.dispose()          消す
 //
 // 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
@@ -27,7 +28,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.12.0';
+var VERSION = '1.13.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -284,11 +285,27 @@ Inst.prototype.handPos = function(){
   if (!this.model) return null; if (this._hand === undefined) this._hand = bone(this.model, 'RightHand') || null;
   if (!this._hand) return null; var v = new THREE.Vector3(); this._hand.getWorldPosition(v); return { x:v.x, y:v.y, z:v.z };
 };
+function ownMats(model){   // 体の材質をこのキャラ専用にする（同じ形の別のキャラまで変わらないように）
+  model.traverse(function(o){ if (!o.isMesh || !o.material || o.userData.ownMat) return;
+    o.material = Array.isArray(o.material) ? o.material.map(function(x){ var c = x.clone(); c.onBeforeCompile = x.onBeforeCompile; c.customProgramCacheKey = x.customProgramCacheKey; return c; }) : (function(x){ var c = x.clone(); c.onBeforeCompile = x.onBeforeCompile; c.customProgramCacheKey = x.customProgramCacheKey; return c; })(o.material); o.userData.ownMat = true; });
+}
+Inst.prototype.ghost = function(a){
+  var self = this; if (!this.model) return; a = Math.max(0, Math.min(1, a == null ? 1 : a));
+  if (!this.ghostMats){ ownMats(this.model); this.ghostMats = [];
+    this.model.traverse(function(o){ if (!o.isMesh || !o.material) return; [].concat(o.material).forEach(function(m){ self.ghostMats.push({ m:m, op:m.opacity, tr:m.transparent }); }); }); this.ghostCur = 1; }
+  this.ghostGoal = a; if (this.ghostRaf) return;
+  var last = performance.now();
+  (function step(){ var now = performance.now(), dt = Math.min(.05, (now - last)/1000); last = now;
+    var was = self.ghostCur < .99; self.ghostCur += (self.ghostGoal - self.ghostCur)*(1 - Math.exp(-8*dt)); if (Math.abs(self.ghostCur - self.ghostGoal) < .01) self.ghostCur = self.ghostGoal;
+    var see = self.ghostCur < .99, flip = see !== was;
+    self.ghostMats.forEach(function(g){ g.m.opacity = g.op*self.ghostCur; if (flip){ g.m.transparent = see || g.tr; g.m.depthWrite = !see; g.m.needsUpdate = true; } });
+    if (self.ghostCur !== self.ghostGoal) self.ghostRaf = requestAnimationFrame(step); else self.ghostRaf = 0; })();
+};
 Inst.prototype.flash = function(color, sec){
   var self = this; if (!this.model) return; sec = sec || .45;
   if (!this.flashMats){ this.flashMats = [];
     this.model.traverse(function(o){ if (!o.isMesh || !o.material) return;
-      if (!o.userData.ownMat){ o.material = Array.isArray(o.material) ? o.material.map(function(x){ var c = x.clone(); c.onBeforeCompile = x.onBeforeCompile; c.customProgramCacheKey = x.customProgramCacheKey; return c; }) : (function(x){ var c = x.clone(); c.onBeforeCompile = x.onBeforeCompile; c.customProgramCacheKey = x.customProgramCacheKey; return c; })(o.material); o.userData.ownMat = true; }
+      if (!o.userData.ownMat) ownMats(o);
       [].concat(o.material).forEach(function(m){ if (m.emissive) self.flashMats.push({ m:m, base:m.emissive.clone() }); }); }); }
   var col = new THREE.Color(color == null ? 0xff2020 : color), t0 = performance.now(); cancelAnimationFrame(this.flashRaf);
   (function step(){ var k = Math.min(1, (performance.now() - t0)/(sec*1000)), a = k < .15 ? k/.15 : 1 - (k - .15)/.85;
