@@ -54,7 +54,7 @@
 //   弾ごとに { unit, mod }：mod＝狙いの良さで成功率に足す%。当たったキャラ（null＝相手が照準から外れていた → ダイス無しで外れ）。キャラが決まった弾だけダイス。失敗なら外れ。
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 (function(){
-  var VERSION = '1.23.0';
+  var VERSION = '1.24.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -234,11 +234,17 @@
       var ag = shoot && V.aimGame ? await call('aimGame', u, target, n, sk) : null;   // 照準のミニゲーム：弾ごとに当たるキャラ
       if (!T) return;
       // 狙いの補正（view.aimMod）：距離・高さで成功率に ±、投擲は高い所からダメージに ＋
-      var md = target && (sk.shoot || sk.throw) && V.aimMod ? call('aimMod', u, target, sk) : null;
+      var md = target && (sk.shoot || sk.throw) && V.aimMod ? call('aimMod', u, target, sk) : null, baseRate = sk.rate;
       if (md){ sk = Object.assign({}, sk, { rate:clampRate(sk.rate + md.rate) }); if (md.dmg && sk.dmg) sk.dmg = sk.dmg + '+' + md.dmg; }
       var idx = []; for (var i=0;i<n;i++) if (!ag || (ag[i] && ag[i].unit)) idx.push(i);   // ダイスを振る弾（照準から外れた弾は振らない）
       var checks = idx.map(function(i){ return { target:clampRate(sk.rate + (ag && ag[i].mod || 0)), hue:R.hues[i % R.hues.length] }; });   // 照準の真ん中で捉えた弾ほど成功率が上がる
-      var r = checks.length ? await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true }) : { results:[], successes:0 };   // 攻撃は「命中判定」のカットイン
+      // ダイスの帯の下：「※補正 40%+10%」（技能の値＋射線の補正）。照準の補正は弾ごとに（照準 +15%／−20%）
+      var capNote = '', amods = ag ? idx.map(function(i){ return ag[i].mod || 0; }) : [];
+      if (md && md.rate || amods.some(function(m){ return m; })){
+        capNote = '※補正 ' + baseRate + '%' + (md && md.rate ? (md.rate > 0 ? '+' : '−') + Math.abs(md.rate) + '%' : '');
+        if (amods.some(function(m){ return m; })) capNote += '（照準 ' + amods.map(function(m){ return (m >= 0 ? '+' : '−') + Math.abs(m) + '%'; }).join('／') + '）';
+      }
+      var r = checks.length ? await call('roll', { skill:sk.name, checks:checks, cutin:target ? 'hit' : true, capNote:capNote }) : { results:[], successes:0 };   // 攻撃は「命中判定」のカットイン
       if (!T) return;
       if (!r){ aimEnd(); backToRing(); return; }
       checkpoint();   // ダイスを振った：ここより前には戻れない
