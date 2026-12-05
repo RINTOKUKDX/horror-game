@@ -19,7 +19,7 @@
 //   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.5.2';
+  var VERSION = '1.5.3';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -83,7 +83,7 @@
     + '.gn-ic{opacity:.45;transition:opacity .25s;}.gn-ic.no{opacity:.13;}'
     + '.gn-ic.sel{opacity:1;animation:gn-glow 1.6s ease-in-out infinite;}'
     + '@keyframes gn-glow{0%,100%{opacity:1;filter:drop-shadow(0 0 2px rgba(255,140,60,.8));}50%{opacity:.6;filter:drop-shadow(0 0 7px rgba(255,170,80,1));}}'
-    + '.gn-ic[data-m=safe].sel{animation-name:gn-glowW;}@keyframes gn-glowW{0%,100%{opacity:1;filter:drop-shadow(0 0 2px rgba(255,255,255,.7));}50%{opacity:.6;filter:drop-shadow(0 0 7px #fff);}}'
+    + '.gn-ic[data-m=safe]{opacity:.35;cursor:default;}.gn-ic[data-m=safe].sel{animation-name:gn-glowW;}@keyframes gn-glowW{0%,100%{opacity:1;filter:drop-shadow(0 0 2px rgba(255,255,255,.7));}50%{opacity:.6;filter:drop-shadow(0 0 7px #fff);}}'
     + '.gn-go.safe{filter:grayscale(1) brightness(.75);box-shadow:none;}.gn-go.safe b{font-size:16px;}'
     + '.gn-lv{transition:transform .2s cubic-bezier(.3,1.5,.5,1);}'
     + '.gn-drum{position:relative;width:70px;height:96px;flex:none;border-radius:10px;background:#24190f;box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,235,190,.5);overflow:hidden;}'
@@ -109,7 +109,7 @@
 
   var SVGNS = 'http://www.w3.org/2000/svg';
   // 撃ち方の切替（実銃のセレクターを見本に）：黒い樹脂の板にオレンジの線で弾の絵。しずく形のレバーが軸で回り、根元の白い線が選んだ絵を指す（細い先は指をかける所）
-  //   単発・3点バースト・フルオートが全部ある銃：安全装置（白）・単発・3点・フルオートの4つ　／　単発とフルオートの銃：その2つ　／　単発だけの銃：切替は出さない
+  //   単発・3点バースト・フルオートが全部ある銃：安全装置（白・見た目だけで選べない）・単発・3点・フルオートの4つ　／　単発とフルオートの銃：その2つ　／　単発だけの銃：切替は出さない
   var PIV = [124, 48], OR = '#e06a2c', SELW = 180, SELH = 108;
   var LAYOUT = {
     4: { safe:{ a:270, r:44, n:0 }, semi:{ a:222, r:56, n:1 }, burst:{ a:183, r:62, n:3 }, full:{ a:148, r:62, n:5 } },   // 絵の置き場所（軸からの向き°・距離）と弾の数
@@ -126,16 +126,17 @@
   }
   function selectorSvg(L){
     var sv = '<svg viewBox="0 0 '+SELW+' '+SELH+'" width="'+SELW+'" height="'+SELH+'"><defs>'
-      + '<radialGradient id="gnL" cx=".6" cy=".35" r=".9"><stop offset="0" stop-color="#4a4a4a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#050505"/></radialGradient>'
+      + '<linearGradient id="gnL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22262b"/><stop offset=".16" stop-color="#8d949d"/><stop offset=".3" stop-color="#eef2f6"/><stop offset=".42" stop-color="#9aa1a9"/><stop offset=".66" stop-color="#3b4047"/><stop offset="1" stop-color="#121417"/></linearGradient>'
+      + '<radialGradient id="gnK" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#f4f6f8"/><stop offset=".35" stop-color="#9aa1a9"/><stop offset=".8" stop-color="#3a3f46"/><stop offset="1" stop-color="#15181b"/></radialGradient>'
       + '<filter id="gnS" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="1.5" dy="2.5" stdDeviation="2" flood-color="#000" flood-opacity=".85"/></filter></defs>';
     Object.keys(L).forEach(function(m){ sv += modeIcon(m, L[m]); });
     // レバー：根元（軸）から右へ白い指し線、左へ細くなる指かけ。CSS で回して白い線を絵へ向ける
     sv += '<g transform="translate('+PIV[0]+' '+PIV[1]+')"><g class="gn-lv">'
-      + '<path filter="url(#gnS)" d="M0,-16 C-14,-16 -28,-9 -40,-6 Q-49,0 -40,6 C-28,9 -14,16 0,16 A16,16 0 0 0 0,-16Z" fill="url(#gnL)" stroke="#000" stroke-width="1"/>'
-      + '<path d="M4,-14 C-12,-15 -27,-8 -39,-5" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.3"/>'
-      + '<g stroke="rgba(0,0,0,.55)" stroke-width="1"><line x1="-24" y1="-8" x2="-24" y2="8"/><line x1="-29" y1="-7" x2="-29" y2="7"/><line x1="-34" y1="-6" x2="-34" y2="6"/></g>'
+      + '<path filter="url(#gnS)" d="M0,-16 C-14,-16 -28,-9 -40,-6 Q-49,0 -40,6 C-28,9 -14,16 0,16 A16,16 0 0 0 0,-16Z" fill="url(#gnL)" stroke="#0a0b0d" stroke-width="1"/>'
+      + '<path d="M3,-13 C-12,-14 -27,-8 -38,-5" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1"/>'
+      + '<g stroke="rgba(0,0,0,.45)" stroke-width="1"><line x1="-24" y1="-8" x2="-24" y2="8"/><line x1="-29" y1="-7" x2="-29" y2="7"/><line x1="-34" y1="-6" x2="-34" y2="6"/></g>'
       + '<line x1="6" y1="0" x2="36" y2="0" stroke="#f4f4f4" stroke-width="1.8"/>'
-      + '<circle r="4.5" fill="#111" stroke="#3a3a3a" stroke-width="1"/>'
+      + '<circle r="4.5" fill="url(#gnK)" stroke="#0b0c0e" stroke-width="1"/><line x1="-3" y1="0" x2="3" y2="0" stroke="#1a1c1f" stroke-width="1.2"/>'
       + '</g></g></svg>';
     return sv;
   }
@@ -182,7 +183,7 @@
     function gunPanel(s){
       var has = function(m){ return s.modes.indexOf(m) >= 0; };
       var L = (has('semi') && has('burst') && has('full')) ? LAYOUT[4] : (s.modes.length >= 2 ? LAYOUT[2] : null);   // 単発だけ（撃ち方が1つ）の銃は切替を出さない
-      var avail = L ? MODE_ALL.filter(function(m){ return !!L[m] && (m==='safe' || has(m)); }) : s.modes.slice(0, 1);
+      var avail = L ? MODE_ALL.filter(function(m){ return !!L[m] && m!=='safe' && has(m); }) : s.modes.slice(0, 1);   // 安全装置は見た目だけ（選べない）
       var want = s.mode || lastMode[s.id];
       var mode = (want && want!=='safe' && avail.indexOf(want) >= 0) ? want : avail.filter(function(m){ return m!=='safe'; })[0];   // 開いた時は安全装置にしない
       var maxP = Math.max(1, s.maxP || 1), P = Math.max(1, Math.min(maxP, s.defP || 1));
@@ -196,6 +197,7 @@
         sel.addEventListener('click', function(e){
           e.stopPropagation();
           var g = e.target.closest && e.target.closest('.gn-ic'), m = g && g.getAttribute('data-m');
+          if (m==='safe'){ H('warn'); return; }
           if (m && m!==mode){ choose(m); return; }
           choose(avail[(avail.indexOf(mode) + 1) % avail.length]);
         });
