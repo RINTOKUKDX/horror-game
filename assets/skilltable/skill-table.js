@@ -19,7 +19,7 @@
 //   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.5.1';
+  var VERSION = '1.5.2';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -77,12 +77,14 @@
 
     + '.st-item.gun.open .st-drawer{max-height:150px;}'
     + '.gn{display:flex;align-items:center;gap:10px;padding:6px 10px 8px 12px;border-top:1px dashed rgba(120,80,30,.5);}'
-    + '.gn-sel{position:relative;width:176px;height:100px;flex:none;border-radius:10px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;'
+    + '.gn-sel{position:relative;width:180px;height:108px;flex:none;border-radius:10px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;'
     + 'background:radial-gradient(ellipse at 30% 20%,#2e2e2e,#161616 70%);box-shadow:inset 0 2px 6px rgba(0,0,0,.9),inset 0 0 0 1px rgba(255,255,255,.05),0 1px 0 rgba(255,235,190,.5);}'
     + '.gn-sel{overflow:hidden;}.gn-sel svg{position:absolute;inset:0;}'
     + '.gn-ic{opacity:.45;transition:opacity .25s;}.gn-ic.no{opacity:.13;}'
     + '.gn-ic.sel{opacity:1;animation:gn-glow 1.6s ease-in-out infinite;}'
     + '@keyframes gn-glow{0%,100%{opacity:1;filter:drop-shadow(0 0 2px rgba(255,140,60,.8));}50%{opacity:.6;filter:drop-shadow(0 0 7px rgba(255,170,80,1));}}'
+    + '.gn-ic[data-m=safe].sel{animation-name:gn-glowW;}@keyframes gn-glowW{0%,100%{opacity:1;filter:drop-shadow(0 0 2px rgba(255,255,255,.7));}50%{opacity:.6;filter:drop-shadow(0 0 7px #fff);}}'
+    + '.gn-go.safe{filter:grayscale(1) brightness(.75);box-shadow:none;}.gn-go.safe b{font-size:16px;}'
     + '.gn-lv{transition:transform .2s cubic-bezier(.3,1.5,.5,1);}'
     + '.gn-drum{position:relative;width:70px;height:96px;flex:none;border-radius:10px;background:#24190f;box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,235,190,.5);overflow:hidden;}'
     + '.gn-scroll{position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;padding:34px 0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;'
@@ -106,32 +108,38 @@
     + '.st-shake{animation:st-shake .2s linear 2;}';
 
   var SVGNS = 'http://www.w3.org/2000/svg';
-  // 撃ち方の切替（実銃のセレクターを見本に）：黒い樹脂の板にオレンジの線で弾の絵、しずく形のレバーが軸で回って選んだ絵を指す
-  var PIV = [138, 76], OR = '#e06a2c';
-  var MODE_POS = { semi:{ a:180, r:86, n:1 }, burst:{ a:146, r:78, n:3 }, full:{ a:112, r:68, n:5 } };   // 絵の置き場所（軸からの向き°・距離）と弾の数
-  function modeIcon(m){
-    var P = MODE_POS[m], rad = P.a*Math.PI/180, cx = PIV[0] + Math.cos(rad)*P.r, cy = PIV[1] - Math.sin(rad)*P.r;
-    var bw = 12, gap = 3, w = P.n*bw + (P.n-1)*gap + 10, h = 14, x = cx - w/2, y = cy - h/2;
-    var out = '<g class="gn-ic" data-m="'+m+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="'+OR+'" stroke-width="1.6"/>';
-    for (var i=0;i<P.n;i++){ var bx = x + 5 + i*(bw+gap) + bw/2;
-      out += '<ellipse cx="'+bx+'" cy="'+cy+'" rx="'+(bw/2)+'" ry="3.4" fill="none" stroke="'+OR+'" stroke-width="1.4"/>'; }
-    return out + '<rect x="'+(x-6)+'" y="'+(y-8)+'" width="'+(w+12)+'" height="'+(h+16)+'" fill="transparent"/></g>';
+  // 撃ち方の切替（実銃のセレクターを見本に）：黒い樹脂の板にオレンジの線で弾の絵。しずく形のレバーが軸で回り、根元の白い線が選んだ絵を指す（細い先は指をかける所）
+  //   単発・3点バースト・フルオートが全部ある銃：安全装置（白）・単発・3点・フルオートの4つ　／　単発とフルオートの銃：その2つ　／　単発だけの銃：切替は出さない
+  var PIV = [124, 48], OR = '#e06a2c', SELW = 180, SELH = 108;
+  var LAYOUT = {
+    4: { safe:{ a:270, r:44, n:0 }, semi:{ a:222, r:56, n:1 }, burst:{ a:183, r:62, n:3 }, full:{ a:148, r:62, n:5 } },   // 絵の置き場所（軸からの向き°・距離）と弾の数
+    2: { semi:{ a:222, r:56, n:1 }, full:{ a:160, r:60, n:5 } }
+  };
+  function modeIcon(m, P){
+    var rad = P.a*Math.PI/180, cx = PIV[0] + Math.cos(rad)*P.r, cy = PIV[1] - Math.sin(rad)*P.r;
+    var bw = 12, gap = 3, n = Math.max(1, P.n), w = n*bw + (n-1)*gap + 10, h = 14, x = cx - w/2, y = cy - h/2, c = m==='safe' ? '#f2f2f2' : OR;
+    var out = '<g class="gn-ic" data-m="'+m+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="'+c+'" stroke-width="1.6"/>';
+    for (var i=0;i<n;i++){ var bx = x + 5 + i*(bw+gap) + bw/2;
+      out += '<ellipse cx="'+bx+'" cy="'+cy+'" rx="'+(bw/2)+'" ry="3.4" fill="none" stroke="'+c+'" stroke-width="1.4"/>'; }
+    if (m==='safe') out += '<path d="M'+(x+3)+' '+(y+2)+'L'+(x+w-3)+' '+(y+h-2)+'M'+(x+w-3)+' '+(y+2)+'L'+(x+3)+' '+(y+h-2)+'" stroke="'+c+'" stroke-width="1.4"/>';   // 弾に×＝撃てない
+    return out + '<rect x="'+(x-8)+'" y="'+(y-8)+'" width="'+(w+16)+'" height="'+(h+16)+'" fill="transparent"/></g>';
   }
-  function selectorSvg(){
-    var sv = '<svg viewBox="0 0 176 100" width="176" height="100"><defs>'
-      + '<radialGradient id="gnL" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#4a4a4a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#050505"/></radialGradient>'
+  function selectorSvg(L){
+    var sv = '<svg viewBox="0 0 '+SELW+' '+SELH+'" width="'+SELW+'" height="'+SELH+'"><defs>'
+      + '<radialGradient id="gnL" cx=".6" cy=".35" r=".9"><stop offset="0" stop-color="#4a4a4a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#050505"/></radialGradient>'
       + '<filter id="gnS" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="1.5" dy="2.5" stdDeviation="2" flood-color="#000" flood-opacity=".85"/></filter></defs>';
-    ['semi','burst','full'].forEach(function(m){ sv += modeIcon(m); });
-    // レバー（右向きに描いて CSS で回す）。根元が丸く、先が細いしずく形。根元から白い指し線
+    Object.keys(L).forEach(function(m){ sv += modeIcon(m, L[m]); });
+    // レバー：根元（軸）から右へ白い指し線、左へ細くなる指かけ。CSS で回して白い線を絵へ向ける
     sv += '<g transform="translate('+PIV[0]+' '+PIV[1]+')"><g class="gn-lv">'
-      + '<path filter="url(#gnS)" d="M0,-19 C17,-19 34,-11 50,-8 Q61,0 50,8 C34,11 17,19 0,19 A19,19 0 0 1 0,-19Z" fill="url(#gnL)" stroke="#000" stroke-width="1"/>'
-      + '<path d="M-6,-16 C10,-18 32,-10 49,-6" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.4"/>'
-      + '<line x1="-6" y1="0" x2="-28" y2="0" stroke="#f4f4f4" stroke-width="1.8"/>'
-      + '<circle r="5" fill="#111" stroke="#3a3a3a" stroke-width="1"/>'
+      + '<path filter="url(#gnS)" d="M0,-16 C-14,-16 -28,-9 -40,-6 Q-49,0 -40,6 C-28,9 -14,16 0,16 A16,16 0 0 0 0,-16Z" fill="url(#gnL)" stroke="#000" stroke-width="1"/>'
+      + '<path d="M4,-14 C-12,-15 -27,-8 -39,-5" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.3"/>'
+      + '<g stroke="rgba(0,0,0,.55)" stroke-width="1"><line x1="-24" y1="-8" x2="-24" y2="8"/><line x1="-29" y1="-7" x2="-29" y2="7"/><line x1="-34" y1="-6" x2="-34" y2="6"/></g>'
+      + '<line x1="6" y1="0" x2="36" y2="0" stroke="#f4f4f4" stroke-width="1.8"/>'
+      + '<circle r="4.5" fill="#111" stroke="#3a3a3a" stroke-width="1"/>'
       + '</g></g></svg>';
     return sv;
   }
-  var MODE_ALL = ['semi', 'burst', 'full'];
+  var MODE_ALL = ['safe', 'semi', 'burst', 'full'];
   function H(k){ try { if (window.Haptic) window.Haptic[k](); } catch(_){} }
 
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text!=null) e.textContent = text; return e; }
@@ -172,38 +180,44 @@
     var lastMode = {}; try { lastMode = JSON.parse(localStorage.getItem('skillTableMode') || '{}') || {}; } catch(_){}
     function snd(k){ if (o.sound) try { o.sound(k); } catch(_){} }
     function gunPanel(s){
-      var avail = MODE_ALL.filter(function(m){ return s.modes.indexOf(m) >= 0; });
-      var mode = avail.indexOf(s.mode || lastMode[s.id]) >= 0 ? (s.mode || lastMode[s.id]) : avail[0];
+      var has = function(m){ return s.modes.indexOf(m) >= 0; };
+      var L = (has('semi') && has('burst') && has('full')) ? LAYOUT[4] : (s.modes.length >= 2 ? LAYOUT[2] : null);   // 単発だけ（撃ち方が1つ）の銃は切替を出さない
+      var avail = L ? MODE_ALL.filter(function(m){ return !!L[m] && (m==='safe' || has(m)); }) : s.modes.slice(0, 1);
+      var want = s.mode || lastMode[s.id];
+      var mode = (want && want!=='safe' && avail.indexOf(want) >= 0) ? want : avail.filter(function(m){ return m!=='safe'; })[0];   // 開いた時は安全装置にしない
       var maxP = Math.max(1, s.maxP || 1), P = Math.max(1, Math.min(maxP, s.defP || 1));
-      var wrap = el('div', 'gn'), sel = el('div', 'gn-sel');
-      sel.innerHTML = selectorSvg();
-      var lv = sel.querySelector('.gn-lv'), ics = {};
-      Array.prototype.forEach.call(sel.querySelectorAll('.gn-ic'), function(g){ var m = g.getAttribute('data-m'); ics[m] = g; if (s.modes.indexOf(m) < 0) g.classList.add('no'); });
-      function choose(m){ if (m===mode) return; mode = m; lastMode[s.id] = m; try { localStorage.setItem('skillTableMode', JSON.stringify(lastMode)); } catch(_){} H('click'); snd('mode'); paint(); }
-      // 押した所が使える絵ならその撃ち方、それ以外（レバー・選んでいる絵・使えない絵・すき間）なら次の撃ち方へ
-      sel.addEventListener('click', function(e){
-        e.stopPropagation();
-        var g = e.target.closest && e.target.closest('.gn-ic'), m = g && g.getAttribute('data-m');
-        if (m && m!==mode && avail.indexOf(m) >= 0){ choose(m); return; }
-        if (avail.length < 2){ H('warn'); return; }
-        choose(avail[(avail.indexOf(mode) + 1) % avail.length]);
-      });
+      var wrap = el('div', 'gn'), sel = null, lv = null, ics = {};
+      function choose(m){ if (m===mode) return; mode = m; if (m!=='safe'){ lastMode[s.id] = m; try { localStorage.setItem('skillTableMode', JSON.stringify(lastMode)); } catch(_){} } H('click'); snd('mode'); paint(); }
+      if (L){
+        sel = el('div', 'gn-sel'); sel.innerHTML = selectorSvg(L);
+        lv = sel.querySelector('.gn-lv');
+        Array.prototype.forEach.call(sel.querySelectorAll('.gn-ic'), function(g){ ics[g.getAttribute('data-m')] = g; });
+        // 押した所が絵ならその撃ち方、それ以外（レバー・選んでいる絵・すき間）なら次の撃ち方へ
+        sel.addEventListener('click', function(e){
+          e.stopPropagation();
+          var g = e.target.closest && e.target.closest('.gn-ic'), m = g && g.getAttribute('data-m');
+          if (m && m!==mode){ choose(m); return; }
+          choose(avail[(avail.indexOf(mode) + 1) % avail.length]);
+        });
+      }
       var drum = el('div', 'gn-drum'), sc = el('div', 'gn-scroll'), its = [];
       for (var i=1;i<=maxP;i++){ (function(i){ var it = el('div', 'gn-it', i+'P'); it.appendChild(el('small', '', (i*D.msPerP/1000)+'秒'));
         it.addEventListener('click', function(e){ e.stopPropagation(); sc.scrollTo({ top:(i-1)*28, behavior:'smooth' }); }); its.push(it); sc.appendChild(it); })(i); }
       drum.appendChild(sc); drum.appendChild(el('div', 'gn-band'));
       var go = el('div', 'st-chip gn-go'), gb = el('b', '', '撃つ'), gs = el('span');
       go.appendChild(gb); go.appendChild(gs);
-      go.addEventListener('click', function(e){ e.stopPropagation(); H('thud'); finish(s, s.shotsOf(mode, P), { mode:mode, p:P }); });
+      go.addEventListener('click', function(e){ e.stopPropagation(); if (mode==='safe'){ H('warn'); go.classList.remove('st-shake'); void go.offsetWidth; go.classList.add('st-shake'); return; } H('thud'); finish(s, s.shotsOf(mode, P), { mode:mode, p:P }); });
       function paint(){
-        MODE_ALL.forEach(function(m){ ics[m].classList.toggle('sel', m===mode); });
-        lv.style.transform = 'rotate('+(-MODE_POS[mode].a)+'deg)';
-        var n = s.shotsOf(mode, P); gs.textContent = n+'発 ・'+(P*D.msPerP/1000)+'秒';
+        Object.keys(ics).forEach(function(m){ ics[m].classList.toggle('sel', m===mode); });
+        if (lv) lv.style.transform = 'rotate('+(-L[mode].a)+'deg)';
+        go.classList.toggle('safe', mode==='safe');
+        if (mode==='safe'){ gb.textContent = '安全装置'; gs.textContent = '撃てない'; return; }
+        gb.textContent = '撃つ'; var n = s.shotsOf(mode, P); gs.textContent = n+'発 ・'+(P*D.msPerP/1000)+'秒';
       }
       var cur = -1;
       sc.addEventListener('scroll', function(){ var i = Math.max(0, Math.min(maxP-1, Math.round(sc.scrollTop/28))); if (i===cur) return; if (cur>=0) H('tick'); cur = i; P = i+1;
         its.forEach(function(x, k){ x.classList.toggle('on', k===i); }); paint(); });
-      wrap.appendChild(sel); wrap.appendChild(drum); wrap.appendChild(go);
+      if (sel) wrap.appendChild(sel); wrap.appendChild(drum); wrap.appendChild(go);
       paint(); its[P-1].classList.add('on'); cur = P-1;
       var setScroll = function(){ sc.scrollTop = (P-1)*28; };
       setScroll(); requestAnimationFrame(setScroll); setTimeout(setScroll, 60);
@@ -277,10 +291,10 @@
     back.addEventListener('click', function(){ finish(null); });
     panel.addEventListener('click', function(e){ e.stopPropagation(); });
 
-    function finish(s, count){
+    function finish(s, count, ex){
       if (done) return; done = true;
       panel.classList.remove('on');
-      setTimeout(function(){ back.remove(); if (s){ if (o.pick) o.pick(s, count); } else if (o.close) o.close(); }, 300/sp);
+      setTimeout(function(){ back.remove(); if (s){ if (o.pick) o.pick(s, count, ex); } else if (o.close) o.close(); }, 300/sp);
     }
 
     drawTabs(); drawPts(); draw();
