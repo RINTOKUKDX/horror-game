@@ -32,7 +32,7 @@
 //   ItemList.obtain(品物) → '職業：警察官' などの文   ItemList.QUALITY → 完成度の並び
 // 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
 (function(){
-  var VERSION = '1.5.0';
+  var VERSION = '1.5.1';
   var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
   var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '弓', '爆発物', '近接武器', '護身具', '日用品', '製作'];
   // 手に入れ方：anyone＝だれでも（店・家にある）、job＝職業があれば（job に職業名）、steal＝奪う・裏ルート、rare＝海外の舞台や特別なルート、craft＝製作で作る
@@ -160,6 +160,8 @@
       shoot:gun({ range:N, best:'near', max:5, dmg:'1D8', shots:1, mag:1, reload:2, malf:88, sway:1.4 }), melee:{ dmg:'1D3', misuse:true }, throw:GUN_THROW },
     { id:'type89', name:'89式小銃', cat:'ライフル', icon:'︻', dur:4, note:'自衛隊の小銃。3点連射ができる', obtain:{ how:'job', job:'自衛官' },
       shoot:gun({ range:NMF, best:'mid', min:1, max:25, dmg:'2D6', shots:3, mag:30, reload:3, sway:.6, kick:3 }), melee:LONG_MELEE, throw:LONG_THROW },
+    { id:'mp5', name:'MP5', cat:'短機関銃', icon:'▬', dur:4, note:'現代の短機関銃。単発・3点連射・フルオートの切替ができる', obtain:{ how:'rare' },
+      shoot:gun({ range:NM, best:'mid', min:1, max:15, dmg:'1D10', shots:3, mag:30, reload:3, sway:.7, kick:2 }), melee:HEAVY_MELEE, throw:LONG_THROW },
     { id:'huntrifle', name:'猟銃（ライフル）', cat:'ライフル', icon:'︻', dur:3, note:'鹿や熊を撃つ猟銃', obtain:{ how:'job', job:'猟師（狩猟免許）' },
       shoot:gun({ range:MF, best:'far', min:2, max:30, dmg:'2D6+4', shots:1, mag:3, reload:3, sway:.5, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
     { id:'huntshot', name:'猟銃（散弾）', cat:'ショットガン', icon:'︻', dur:3, note:'鳥や猪を撃つ上下2連の散弾銃', obtain:{ how:'job', job:'猟師（狩猟免許）' },
@@ -251,7 +253,7 @@
     bar:{ modes:['semi', 'full'], ammoType:'.30-06', reloadSec:3, rof:{ full:180 } },
     lewis:{ modes:['full'], ammoType:'.303', reloadSec:4, rof:{ full:170 } },
     newnambu:{ ammoType:'.38Spl', reloadSec:4, rof:{ semi:450 } }, p220:{ ammoType:'9mm' }, tokarev:{ ammoType:'7.62x25' },
-    zipgun:{ ammoType:'.22LR', reloadSec:3 }, type89:{ modes:['semi', 'burst', 'full'], ammoType:'5.56mm', reloadSec:2.2, rof:{ burst:130, full:130 } },
+    zipgun:{ ammoType:'.22LR', reloadSec:3 }, mp5:{ modes:['semi', 'burst', 'full'], ammoType:'9mm', reloadSec:2.4, rof:{ burst:80, full:100 } }, type89:{ modes:['semi', 'burst', 'full'], ammoType:'5.56mm', reloadSec:2.2, rof:{ burst:130, full:130 } },
     huntrifle:{ ammoType:'.30-06', reloadSec:3.5, rof:{ semi:1400 } }, huntshot:{ ammoType:'12ga', reloadSec:3.5, rof:{ semi:500 } }
   };
   ITEMS.forEach(function(it){ if (!it.shoot) return; var f = GUNFIX[it.id] || {}, sh = it.shoot;

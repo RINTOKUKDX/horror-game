@@ -10,7 +10,7 @@
 //   fc.hide()
 // 数値は DEFAULTS に集約。
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = { fade: .22, width: 300, z: 31, left: 12, bottom: 54 };
   var css = '.fc-wrap{position:absolute;padding:8px 12px;font-family:"Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif;color:#efe2c2;'
     + 'background:linear-gradient(#1b1610f2,#0e0b08f2);border:1px solid #8a7140;border-radius:6px;box-shadow:0 3px 12px rgba(0,0,0,.75);opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity var(--f) ease,transform var(--f) ease;}'
@@ -41,10 +41,10 @@
     el.style.setProperty('--f', D.fade + 's'); parent.appendChild(el);
     function show(d){
       var v = calc(d), n = Math.max(1, d.n || 1), notes = (d.notes || []).map(function(t){ return '<span class="fc-n' + (/[+＋]/.test(t) ? ' good' : '') + '">' + esc(t) + '</span>'; }).join('　');
-      var dmgCol = d.study ? '' : '<div><div class="fc-l">ダメージ' + (n > 1 ? '（1発）' : '') + '</div><div class="fc-big">' + (v.min === v.max ? v.min : v.min + '〜' + v.max) + '</div>'
+      var dmgCol = d.study ? '' : '<div><div class="fc-l">ダメージ' + (n > 1 || d.each ? '（1発）' : '') + '</div><div class="fc-big">' + (v.min === v.max ? v.min : v.min + '〜' + v.max) + '</div>'
         + '<div class="fc-l">' + esc(d.dmg) + '　' + (d.armor ? '装甲 ' + (d.armor[0] === d.armor[1] ? d.armor[0] : d.armor[0] + '〜' + d.armor[1]) + ' を引いた' : '装甲 ？？？') + '</div></div>';
       el.innerHTML = '<div class="fc-head">' + esc(d.actor) + '<small>' + esc(d.skill) + (n > 1 ? ' ×' + n : '') + '</small><span class="fc-arrow">▶</span>' + esc(d.target) + '</div>'
-        + '<div class="fc-cols"><div><div class="fc-l">' + (d.study ? '成功する確率' : '当たる確率') + '</div><div class="fc-big">' + v.rate + '<small>%</small></div>' + (notes ? '<div>' + notes + '</div>' : '') + '</div>' + dmgCol + '</div>'
+        + '<div class="fc-cols"><div><div class="fc-l">' + '技能値' + (notes ? '（補正込み）' : '') + '</div><div class="fc-big">' + v.rate + '</div>' + (notes ? '<div>' + notes + '</div>' : '') + '</div>' + dmgCol + '</div>'
         + (!d.study && n > 1 ? '<div class="fc-foot">' + n + '発すべて当たれば ' + v.totMin + '〜' + v.totMax + '</div>' : '');
       void el.offsetWidth; el.classList.add('on');
     }

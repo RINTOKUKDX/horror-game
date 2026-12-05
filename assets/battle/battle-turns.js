@@ -66,7 +66,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.31.0';
+  var VERSION = '1.31.1';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -269,11 +269,11 @@
           if (T.fireT === t) return;
           T.fireT = t; call('face', u, t);
           if ((pd.s.shoot || pd.s.throw) && V.aim){ T.aimT = t; call('aim', u, t, pd.n, pd.s); }   // 投擲も狙いの演出（山なりの点線）
-          call('fireButton', u, pd.s, pd.n, pd.item, function(){
+          call('fireButton', u, pd.s, pd.s.chosenP ? 1 : pd.n, pd.item, function(){
             if (!T || T.mode!=='target' || T.fireT!==t) return;
             call('fireButton', null); T.fireT = null; call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item); });
           var md = (pd.s.shoot || pd.s.throw) && V.aimMod ? call('aimMod', u, t, pd.s) : null, mt = md && md.note.length ? '（'+md.note.join('・')+' → '+clampRate(pd.s.rate + md.rate)+'%）' : '';
-          if (pd.cost) mt = pd.s.chosenP ? '（'+pd.cost+'・'+pd.n+'発）' + mt : '（狙う'+pd.cost.split('/')[0]+'P＋撃つ'+pd.cost.split('/')[1]+'P）' + mt;
+          if (pd.cost) mt = pd.s.chosenP ? '（'+pd.cost+'）' + mt : '（狙う'+pd.cost.split('/')[0]+'P＋撃つ'+pd.cost.split('/')[1]+'P）' + mt;
           if (V.forecast) call('forecast', { actor:u, target:t, skill:pd.s, n:pd.n, rate:clampRate(pd.s.rate + (md ? md.rate : 0)), notes:md ? md.note : [], dmg:pd.s.dmg ? pd.s.dmg + (md && md.dmg ? '+' + md.dmg : '') : '' });
           var wn = pd.s.shoot ? lineWarn(onLine(u, t)) : '';
           call('say', t.name+(pd.s.study ? ' を調べる' : ' を狙っている')+mt+(wn ? '\n'+wn : '')+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : pd.s.shoot ? '\nボタンで撃つ（ほかの敵を押すと狙い直す）' : '\nボタンで決める（ほかの敵を押すと選び直す）')); if (wn && V.warnLine) call('warnLine', u, onLine(u, t)); return;

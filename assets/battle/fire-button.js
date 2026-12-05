@@ -9,7 +9,7 @@
 //     have＝今の残り、max＝並べる数の上限（撃つと右の弾から減る＝左が暗くなる）。tone＝'red'（射撃）'amber'（投擲）
 //   fb.hide()   fb.dispose()
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var DEFAULTS = { fade: .25, right: 22, iconH: 44, maxIcons: 12, pad: 34 };   // pad＝ボタンのまわりの「押しても何も起こらない」余白(px)。押し間違えを防ぐ   // 出入りの秒・右の余白(px)・絵の高さ(px)・並べる数の上限
   var TONE = { red:['#eb3c32', 'rgba(235,60,50,.5)'], amber:['#e0a030', 'rgba(224,160,48,.5)'] };
   var DEFS = '<svg width="0" height="0" style="position:absolute"><defs>'
@@ -32,6 +32,9 @@
     + '.fb-btn{font-family:"Noto Serif JP","Hiragino Mincho ProN","Yu Mincho",serif;font-size:22px;letter-spacing:5px;color:#fff;padding:10px 24px 10px 30px;background:rgba(20,14,12,.9);'
     + 'border:2px solid var(--c);border-radius:44px 6px 6px 44px;box-shadow:0 0 16px var(--g);cursor:pointer;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}'
     + '.fb-btn:active{background:rgba(70,40,30,.95);box-shadow:0 0 26px var(--c);}'
+    + '.fb-am{display:flex;gap:10px;justify-content:flex-end;font-family:"Noto Serif JP",serif;color:#f0e6d0;text-shadow:0 1px 4px #000;}'
+    + '.fb-am>div{background:rgba(20,14,12,.82);border:1px solid rgba(220,190,120,.6);border-radius:8px;padding:4px 12px;display:flex;align-items:baseline;gap:6px;}'
+    + '.fb-am small{font-size:12px;opacity:.85}.fb-am b{font-size:26px;line-height:1}.fb-am span{font-size:14px;opacity:.8}.fb-a2 b{color:#ffd98a}'
     + '.fb-ic{display:flex;gap:4px;justify-content:flex-end;}'
     + '.fb-ic svg{filter:drop-shadow(0 3px 3px rgba(0,0,0,.7));}'
     + '.fb-ic svg.u{opacity:.28;filter:grayscale(1);}';
@@ -47,10 +50,14 @@
       wrap.style.setProperty('--c', t[0]); wrap.style.setProperty('--g', t[1]);
       var html = DEFS + '<div class="fb-btn"></div>';
       if (p.kind && p.max > 0){
-        var max = Math.min(D.maxIcons, p.max), have = Math.max(0, Math.min(max, p.have == null ? max : p.have)), h = D.iconH, w = Math.round(h * (p.kind === 'stone' ? 1 : .36));
+        var max = Math.min(D.maxIcons, p.max), hv = p.have == null ? p.max : p.have, have = Math.max(0, Math.min(max, p.max > max ? (hv > 0 ? Math.max(1, Math.round(hv/p.max*max)) : 0) : hv)), h = D.iconH, w = Math.round(h * (p.kind === 'stone' ? 1 : .36));
         html += '<div class="fb-ic">';
         for (var i = 0; i < max; i++) html += '<svg class="' + (i < max - have ? 'u' : '') + '" width="' + w + '" height="' + h + '"><use href="#fb-' + p.kind + '"/></svg>';
         html += '</div>';
+      }
+      if (p.loaded != null){   // 銃の中の弾 と 残りの弾（予備）を、文字でもはっきり
+        html += '<div class="fb-am"><div class="fb-a1"><small>銃の中</small><b>' + p.loaded + '</b><span>/ ' + (p.mag || '') + '</span></div>'
+          + (p.reserve != null ? '<div class="fb-a2"><small>残弾</small><b>' + p.reserve + '</b></div>' : '') + '</div>';
       }
       wrap.innerHTML = html;
       wrap.querySelector('.fb-btn').textContent = p.label + (p.count > 1 ? '×' + p.count : '');
