@@ -49,7 +49,7 @@
         b.onclick = function(){ T.set(it.key, Math.min(it.max, T.get(it.key) + it.step)); render(); if (o.onChange) o.onChange(); };
         c.appendChild(a); c.appendChild(s); c.appendChild(b); r.appendChild(c); t.appendChild(r);
       });
-      body.appendChild(h('div', 'at-note', '黄色の数字は、初めの値から変えた項目です。「技能が低い時／高い時」は技能0%と100%の値で、その間は「技能の効き方」に合わせてつながります（1＝まっすぐ、大きいほど技能が高くないと楽にならない）。次に撃つ時から反映されます。「試し打ち」で、銃と技能の値を選んでその場で確かめられます。'));
+      body.appendChild(h('div', 'at-note', '黄色の数字は、初めの値から変えた項目です。「ど素人」は技能値がど素人の値以下の時、「達人」は達人の値以上の時。その間は「技能の効き方」でつながります（小さいほど前半で早く上手くなる）。次に撃つ時から反映されます。「試し打ち」で、銃と技能の値を選んでその場で確かめられます。'));
       body.scrollTop = keep;
     }
     function close(){ back.classList.remove('on'); setTimeout(function(){ back.remove(); }, 320); if (o.onClose) o.onClose(); }

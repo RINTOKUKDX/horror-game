@@ -23,16 +23,17 @@
 //   }).then(function(r){ r.shots＝[{ id|null }…]（撃った順。散弾は当たった相手ごと）, r.fired＝撃った数, r.have, r.reserve, r.reloads })
 //   ss.stop()
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var DEFAULTS = {
     msPerP: 1000,        // 1Pの時間（技能表と同じ）
     drag: .9,            // 指の動き → 景色の動き
     ret: 26,             // 照準の円の半径(px)
     sway: { critical:.12, success:1, fail:2.3 },   // ブレの大きさの倍率（命中判定の結果で）
-    swayAmp: [34, 16],   // ブレの大きさ(px)：技能0%→100%（倍率をかける）
+    skill: [20, 90],     // 技能の値の基準：これ以下＝ど素人（初期値20）、これ以上＝達人
+    swayAmp: [50, 0],    // ブレの大きさ(px)：ど素人→達人（倍率をかける）
     swayWait: [450, 1300], swaySpeed: 2.6,
-    kick: { up:[30, 14], side:.25, auto:.5, back:4, drift:[16, 6] },   // 反動(px)：1発で跳ねる量（技能0→100%）・横・自然に戻る割合・戻る速さ・撃ち始めてから空へ流れる速さ(px/秒)
-    curve: 1,            // 技能の効き方：1＝まっすぐ、2＝技能が高くならないと楽にならない、0.5＝少し上がるだけで楽になる
+    kick: { up:[36, 6], side:.25, auto:.5, back:4, drift:[22, 3] },   // 反動(px)：1発で跳ねる量（ど素人→達人）・横・自然に戻る割合・戻る速さ・撃ち始めてから空へ流れる速さ(px/秒)
+    curve: .45,          // 技能の効き方：1＝まっすぐ、2＝技能が高くならないと楽にならない、0.5以下＝前半ほど早く上手くなる（60%でプロらしく）
     after: 500,          // 時間切れから閉じるまで
     pellets: 9,          // 散弾の粒の数（当たりの判定と見た目）
     flash: { hand:{ r:38, ms:80, a:.45 }, auto:{ r:52, ms:70, a:.5 }, rifle:{ r:95, ms:140, a:.7 }, shot:{ r:80, ms:120, a:.6 } },   // 撃った時の光：半径・長さ(ms)・濃さ
@@ -54,20 +55,22 @@
     + '.ssc-am small{display:block;font-weight:normal;font-size:11px;opacity:.8}';
 
   // 調整できる数値（設定の「照準・反動の調整」から −／＋ で変える。端末に覚える）
-  var TKEY = 'shootTune', saved = {};
+  var TKEY = 'shootTune2', saved = {};
   try{ saved = JSON.parse(localStorage.getItem(TKEY) || '{}') || {}; }catch(_){ saved = {}; }
   var LIST = [
-    { key:'swayLo', group:'技能とブレ', name:'技能が低い時のブレ', ex:'技能0%の時に照準がゆれる幅', min:0, max:80, step:2, unit:'px', get:function(d){ return d.swayAmp[0]; }, put:function(d, v){ d.swayAmp = [v, d.swayAmp[1]]; } },
-    { key:'swayHi', group:'技能とブレ', name:'技能が高い時のブレ', ex:'技能100%の時のゆれ幅', min:0, max:60, step:2, unit:'px', get:function(d){ return d.swayAmp[1]; }, put:function(d, v){ d.swayAmp = [d.swayAmp[0], v]; } },
-    { key:'curve', group:'技能とブレ', name:'技能の効き方', ex:'大きいほど、技能が高くならないと楽にならない', min:.3, max:3, step:.1, unit:'', get:function(d){ return d.curve; }, put:function(d, v){ d.curve = v; } },
+    { key:'skillLo', group:'技能とブレ', name:'ど素人の技能値', ex:'これ以下は一番ブレる（初期値20）', min:0, max:60, step:5, unit:'%', get:function(d){ return d.skill[0]; }, put:function(d, v){ d.skill = [v, Math.max(v + 5, d.skill[1])]; } },
+    { key:'skillHi', group:'技能とブレ', name:'達人の技能値', ex:'これ以上はほぼブレない', min:40, max:100, step:5, unit:'%', get:function(d){ return d.skill[1]; }, put:function(d, v){ d.skill = [Math.min(d.skill[0], v - 5), v]; } },
+    { key:'swayLo', group:'技能とブレ', name:'ど素人のブレ', ex:'ど素人の時に照準がゆれる幅', min:0, max:80, step:2, unit:'px', get:function(d){ return d.swayAmp[0]; }, put:function(d, v){ d.swayAmp = [v, d.swayAmp[1]]; } },
+    { key:'swayHi', group:'技能とブレ', name:'達人のブレ', ex:'達人の時のゆれ幅', min:0, max:60, step:2, unit:'px', get:function(d){ return d.swayAmp[1]; }, put:function(d, v){ d.swayAmp = [d.swayAmp[0], v]; } },
+    { key:'curve', group:'技能とブレ', name:'技能の効き方', ex:'小さいほど前半で早く上手くなる・大きいほど達人近くまで難しい', min:.2, max:3, step:.1, unit:'', get:function(d){ return d.curve; }, put:function(d, v){ d.curve = v; } },
     { key:'swaySpeed', group:'技能とブレ', name:'ゆれる速さ', ex:'大きいほど、すばやくゆれる', min:.5, max:8, step:.2, unit:'', get:function(d){ return d.swaySpeed; }, put:function(d, v){ d.swaySpeed = v; } },
     { key:'swayWait', group:'技能とブレ', name:'ゆれ向きが変わる間', ex:'短いほど落ち着かない', min:150, max:2000, step:50, unit:'ms', get:function(d){ return d.swayWait[1]; }, put:function(d, v){ d.swayWait = [Math.round(v*.35), v]; } },
-    { key:'kickLo', group:'技能と反動', name:'技能が低い時の反動', ex:'技能0%で1発ごとに上へ跳ねる量', min:0, max:80, step:2, unit:'px', get:function(d){ return d.kick.up[0]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { up:[v, d.kick.up[1]] }); } },
-    { key:'kickHi', group:'技能と反動', name:'技能が高い時の反動', ex:'技能100%で跳ねる量', min:0, max:60, step:2, unit:'px', get:function(d){ return d.kick.up[1]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { up:[d.kick.up[0], v] }); } },
+    { key:'kickLo', group:'技能と反動', name:'ど素人の反動', ex:'ど素人が1発ごとに上へ跳ねる量', min:0, max:80, step:2, unit:'px', get:function(d){ return d.kick.up[0]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { up:[v, d.kick.up[1]] }); } },
+    { key:'kickHi', group:'技能と反動', name:'達人の反動', ex:'達人が跳ねる量', min:0, max:60, step:2, unit:'px', get:function(d){ return d.kick.up[1]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { up:[d.kick.up[0], v] }); } },
     { key:'kickSide', group:'技能と反動', name:'横へのぶれ', ex:'反動で左右に散る割合', min:0, max:1, step:.05, unit:'', get:function(d){ return d.kick.side; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { side:v }); } },
     { key:'kickBack', group:'技能と反動', name:'反動の戻る速さ', ex:'大きいほど、すぐ元の位置へ戻る', min:.5, max:12, step:.5, unit:'', get:function(d){ return d.kick.back; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { back:v }); } },
-    { key:'driftLo', group:'技能と反動', name:'撃ち続けると上へ流れる（技能が低い）', ex:'押さえないと空へ向かう速さ', min:0, max:60, step:2, unit:'px/秒', get:function(d){ return d.kick.drift[0]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { drift:[v, d.kick.drift[1]] }); } },
-    { key:'driftHi', group:'技能と反動', name:'撃ち続けると上へ流れる（技能が高い）', ex:'', min:0, max:40, step:2, unit:'px/秒', get:function(d){ return d.kick.drift[1]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { drift:[d.kick.drift[0], v] }); } },
+    { key:'driftLo', group:'技能と反動', name:'撃ち続けると上へ流れる（ど素人）', ex:'押さえないと空へ向かう速さ', min:0, max:60, step:2, unit:'px/秒', get:function(d){ return d.kick.drift[0]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { drift:[v, d.kick.drift[1]] }); } },
+    { key:'driftHi', group:'技能と反動', name:'撃ち続けると上へ流れる（達人）', ex:'', min:0, max:40, step:2, unit:'px/秒', get:function(d){ return d.kick.drift[1]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { drift:[d.kick.drift[0], v] }); } },
     { key:'ret', group:'見た目', name:'照準の円の大きさ', ex:'当たるのは真ん中の点だけ（見た目のみ）', min:10, max:60, step:2, unit:'px', get:function(d){ return d.ret; }, put:function(d, v){ d.ret = v; } }
   ];
   LIST.forEach(function(it){ it.scale = 1; });
@@ -100,7 +103,7 @@
       stop(); if (!el) build();
       var W = o.parent.clientWidth || innerWidth, H = o.parent.clientHeight || innerHeight, dpr = devicePixelRatio || 1;
       cv.width = W*dpr; cv.height = H*dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      var k = Math.pow(Math.max(0, Math.min(1, (p.rate||0)/100)), D.curve || 1), gm = D.sway[p.grade] != null ? D.sway[p.grade] : 1;
+      var sk = D.skill || [0, 100], k = Math.pow(Math.max(0, Math.min(1, ((p.rate||0) - sk[0])/Math.max(1, sk[1] - sk[0]))), D.curve || 1), gm = D.sway[p.grade] != null ? D.sway[p.grade] : 1;
       var amp = lerp(D.swayAmp[0], D.swayAmp[1], k)*gm, kup = lerp(D.kick.up[0], D.kick.up[1], k)*(p.grade==='critical' ? .6 : p.grade==='fail' ? 1.3 : 1);
       var rof = Object.assign({ semi:350, burst:130, full:150 }, p.rof || {}), mode = p.mode || 'semi', gap = Math.max(60, rof[mode] || 300);
       var now0 = performance.now();
