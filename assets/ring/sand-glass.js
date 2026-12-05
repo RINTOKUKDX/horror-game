@@ -4,10 +4,11 @@
 //   g.set(value, max)   残りを変える（上の砂の量・「あと N」）
 //   g.preview(n)    使う分 n を赤く光らせる（0 / null で消す）
 //   g.undo(on)      やり直せる時の光の矢印を出す／消す
+//   g.note(text)    下の字を少しの間だけ別の言葉に（例「これ以上戻れません」）。少し揺れる
 //   g.flip(done)    くるっと逆さに回る演出。終わったら done()
 //   見た目だけ。押した時に何をするかは呼ぶ側（行動の輪）が決める
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = { sand:'#e0b060', use:'#ff5a3a', glass:'#f3e3bd', text:'#f3e3bd', flipMs:650 };
   var NS = 'http://www.w3.org/2000/svg', n = 0;
   var css = ''
@@ -79,6 +80,11 @@
       set: function(v, m){ value = v; if (m) max = Math.max(1, m); use = 0; draw(); },
       preview: function(k){ k = +k || 0; if (k === use) return; use = k; draw(); },
       undo: function(on){ arrow.setAttribute('opacity', on ? 1 : 0); },
+      note: function(t){
+        clearTimeout(this._nt); var fs0 = txt.getAttribute('font-size'); if (!this._fs) this._fs = fs0; txt.setAttribute('font-size', Math.max(10, S*.19)); txt.textContent = t; txt.setAttribute('fill', '#ff9a72'); txt.style.transition = 'opacity .2s'; txt.style.opacity = 1;
+        var k = 0, iv = setInterval(function(){ body.setAttribute('transform', 'translate('+(k%2?2.5:-2.5)+' '+y0+')'); if (++k > 5){ clearInterval(iv); body.setAttribute('transform', 'translate(0 '+y0+')'); } }, 45);
+        var me = this; this._nt = setTimeout(function(){ txt.style.opacity = 0; setTimeout(function(){ txt.setAttribute('fill', D.text); txt.setAttribute('font-size', me._fs); draw(); txt.style.opacity = 1; }, 220); }, 1300);
+      },
       flip: function(done){
         if (busy) return; busy = true; arrow.setAttribute('opacity', 0); use = 0; draw();
         var t0 = performance.now(), ms = D.flipMs;
