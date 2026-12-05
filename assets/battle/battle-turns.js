@@ -64,7 +64,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.30.0';
+  var VERSION = '1.30.1';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -120,7 +120,9 @@
     function firePOf(s, n){ return Math.ceil(n / (s.per1P || 1)); }
     function aimRange(s){ var A = Object.assign({}, R.aimP, s.aimP), ls = (s.range && s.range.length ? s.range : ['near', 'mid', 'far']).map(function(k){ return A[k]; }); return [Math.min.apply(null, ls), Math.max.apply(null, ls)]; }
     function hitDist(a, t){ return G ? G.hitDist(a, t) : dist(a, t); }
+    function skillCost(){ var c = 99; skills.forEach(function(s){ var v = (s.shoot && s.modes && s.modes.length) ? 1 : (s.cost || 0); if (v < c) c = v; }); return c === 99 ? 3 : c; }   // 技能の中で一番安いP（撃ち方のある銃は1Pから）
     function actionsFor(u){ return actions.map(function(it){ if (it.id==='skill' && T && T.used) return Object.assign({}, it, { off:true });   // 技能は1手番に1回：使ったら押せない
+      if (it.id==='skill') it = Object.assign({}, it, { cost:skillCost() });
       return it.id==='stance' && G ? G.items(!!call('nextToCover', u)) : it; }); }
 
     function start(){

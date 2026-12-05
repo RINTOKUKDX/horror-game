@@ -19,7 +19,7 @@
 //   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.5.0';
+  var VERSION = '1.5.1';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -77,14 +77,13 @@
 
     + '.st-item.gun.open .st-drawer{max-height:150px;}'
     + '.gn{display:flex;align-items:center;gap:10px;padding:6px 10px 8px 12px;border-top:1px dashed rgba(120,80,30,.5);}'
-    + '.gn-sel{position:relative;width:156px;height:70px;flex:none;border-radius:10px;background:linear-gradient(#24190f,#3a2916);box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,235,190,.5);}'
-    + '.gn-slot{position:absolute;top:0;width:52px;height:46px;display:flex;align-items:center;justify-content:center;cursor:pointer;}'
-    + '.gn-slot svg{opacity:.38;transition:opacity .25s,filter .25s;}'
-    + '.gn-slot.no{cursor:default;}.gn-slot.no svg{opacity:.12;}'
-    + '.gn-slot.sel svg{opacity:1;filter:drop-shadow(0 0 5px rgba(255,200,90,.95));animation:gn-glow 1.5s ease-in-out infinite;}'
-    + '@keyframes gn-glow{0%,100%{opacity:1;filter:drop-shadow(0 0 3px rgba(255,200,90,.7));}50%{opacity:.55;filter:drop-shadow(0 0 9px rgba(255,220,120,1));}}'
-    + '.gn-rail{position:absolute;left:8px;right:8px;top:50px;height:4px;border-radius:2px;background:#0d0804;box-shadow:0 1px 0 rgba(255,235,190,.25);}'
-    + '.gn-knob{position:absolute;top:44px;width:40px;height:22px;margin-left:6px;transition:left .16s cubic-bezier(.3,1.6,.5,1);pointer-events:none;filter:drop-shadow(0 2px 2px rgba(0,0,0,.7));}'
+    + '.gn-sel{position:relative;width:176px;height:100px;flex:none;border-radius:10px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;'
+    + 'background:radial-gradient(ellipse at 30% 20%,#2e2e2e,#161616 70%);box-shadow:inset 0 2px 6px rgba(0,0,0,.9),inset 0 0 0 1px rgba(255,255,255,.05),0 1px 0 rgba(255,235,190,.5);}'
+    + '.gn-sel{overflow:hidden;}.gn-sel svg{position:absolute;inset:0;}'
+    + '.gn-ic{opacity:.45;transition:opacity .25s;}.gn-ic.no{opacity:.13;}'
+    + '.gn-ic.sel{opacity:1;animation:gn-glow 1.6s ease-in-out infinite;}'
+    + '@keyframes gn-glow{0%,100%{opacity:1;filter:drop-shadow(0 0 2px rgba(255,140,60,.8));}50%{opacity:.6;filter:drop-shadow(0 0 7px rgba(255,170,80,1));}}'
+    + '.gn-lv{transition:transform .2s cubic-bezier(.3,1.5,.5,1);}'
     + '.gn-drum{position:relative;width:70px;height:96px;flex:none;border-radius:10px;background:#24190f;box-shadow:inset 0 2px 6px rgba(0,0,0,.8),0 1px 0 rgba(255,235,190,.5);overflow:hidden;}'
     + '.gn-scroll{position:absolute;inset:0;overflow-y:scroll;scroll-snap-type:y mandatory;scrollbar-width:none;padding:34px 0;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y;'
     + '-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);}'
@@ -107,18 +106,32 @@
     + '.st-shake{animation:st-shake .2s linear 2;}';
 
   var SVGNS = 'http://www.w3.org/2000/svg';
-  function bulletSvg(n){   // 弾の絵：1発・3発・たくさん（フルオート）
-    var w = n===1 ? 14 : n===3 ? 32 : 44, g = n===1 ? 14 : n===3 ? 11 : 8, bw = n>3 ? 6 : 9, out = '<svg width="'+w+'" height="30" viewBox="0 0 '+w+' 30">';
-    for (var i=0;i<n;i++){ var x = n===1 ? 2.5 : (n===3 ? 1.5 : 1) + i*(w-2-bw)/(n-1);
-      out += '<rect x="'+x+'" y="12" width="'+bw+'" height="16" rx="1" fill="#c9a24a"/><rect x="'+x+'" y="25" width="'+bw+'" height="3" fill="#8a6a28"/>'
-           + '<path d="M'+x+' 12 Q'+(x+bw/2)+' 0 '+(x+bw)+' 12Z" fill="#e0b668"/><rect x="'+(x+1)+'" y="14" width="1.5" height="10" fill="rgba(255,255,255,.4)"/>'; }
-    return out + '</svg>';
+  // 撃ち方の切替（実銃のセレクターを見本に）：黒い樹脂の板にオレンジの線で弾の絵、しずく形のレバーが軸で回って選んだ絵を指す
+  var PIV = [138, 76], OR = '#e06a2c';
+  var MODE_POS = { semi:{ a:180, r:86, n:1 }, burst:{ a:146, r:78, n:3 }, full:{ a:112, r:68, n:5 } };   // 絵の置き場所（軸からの向き°・距離）と弾の数
+  function modeIcon(m){
+    var P = MODE_POS[m], rad = P.a*Math.PI/180, cx = PIV[0] + Math.cos(rad)*P.r, cy = PIV[1] - Math.sin(rad)*P.r;
+    var bw = 12, gap = 3, w = P.n*bw + (P.n-1)*gap + 10, h = 14, x = cx - w/2, y = cy - h/2;
+    var out = '<g class="gn-ic" data-m="'+m+'"><rect x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="none" stroke="'+OR+'" stroke-width="1.6"/>';
+    for (var i=0;i<P.n;i++){ var bx = x + 5 + i*(bw+gap) + bw/2;
+      out += '<ellipse cx="'+bx+'" cy="'+cy+'" rx="'+(bw/2)+'" ry="3.4" fill="none" stroke="'+OR+'" stroke-width="1.4"/>'; }
+    return out + '<rect x="'+(x-6)+'" y="'+(y-8)+'" width="'+(w+12)+'" height="'+(h+16)+'" fill="transparent"/></g>';
   }
-  var KNOB = '<svg width="40" height="22" viewBox="0 0 40 22"><defs><linearGradient id="gk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#d9dde2"/><stop offset=".5" stop-color="#8e949c"/><stop offset="1" stop-color="#4b5058"/></linearGradient></defs>'
-    + '<path d="M3 20 L8 3 Q9 1 12 1 L28 1 Q31 1 32 3 L37 20 Q37 21 36 21 L4 21 Q3 21 3 20Z" fill="url(#gk)" stroke="#262a30" stroke-width="1"/>'
-    + '<g stroke="#2d3138" stroke-width="1.2"><line x1="13" y1="6" x2="12" y2="17"/><line x1="17" y1="6" x2="16.5" y2="17"/><line x1="23" y1="6" x2="23.5" y2="17"/><line x1="27" y1="6" x2="28" y2="17"/></g>'
-    + '<circle cx="20" cy="11.5" r="3.4" fill="#5a5f67" stroke="#22262b"/><line x1="18" y1="11.5" x2="22" y2="11.5" stroke="#22262b" stroke-width="1.2"/></svg>';
-  var MODE_N = { semi:1, burst:3, full:5 }, MODE_ALL = ['semi', 'burst', 'full'];
+  function selectorSvg(){
+    var sv = '<svg viewBox="0 0 176 100" width="176" height="100"><defs>'
+      + '<radialGradient id="gnL" cx=".35" cy=".3" r=".9"><stop offset="0" stop-color="#4a4a4a"/><stop offset=".55" stop-color="#1c1c1c"/><stop offset="1" stop-color="#050505"/></radialGradient>'
+      + '<filter id="gnS" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="1.5" dy="2.5" stdDeviation="2" flood-color="#000" flood-opacity=".85"/></filter></defs>';
+    ['semi','burst','full'].forEach(function(m){ sv += modeIcon(m); });
+    // レバー（右向きに描いて CSS で回す）。根元が丸く、先が細いしずく形。根元から白い指し線
+    sv += '<g transform="translate('+PIV[0]+' '+PIV[1]+')"><g class="gn-lv">'
+      + '<path filter="url(#gnS)" d="M0,-19 C17,-19 34,-11 50,-8 Q61,0 50,8 C34,11 17,19 0,19 A19,19 0 0 1 0,-19Z" fill="url(#gnL)" stroke="#000" stroke-width="1"/>'
+      + '<path d="M-6,-16 C10,-18 32,-10 49,-6" fill="none" stroke="rgba(255,255,255,.22)" stroke-width="1.4"/>'
+      + '<line x1="-6" y1="0" x2="-28" y2="0" stroke="#f4f4f4" stroke-width="1.8"/>'
+      + '<circle r="5" fill="#111" stroke="#3a3a3a" stroke-width="1"/>'
+      + '</g></g></svg>';
+    return sv;
+  }
+  var MODE_ALL = ['semi', 'burst', 'full'];
   function H(k){ try { if (window.Haptic) window.Haptic[k](); } catch(_){} }
 
   function el(tag, cls, text){ var e = document.createElement(tag); if (cls) e.className = cls; if (text!=null) e.textContent = text; return e; }
@@ -162,14 +175,18 @@
       var avail = MODE_ALL.filter(function(m){ return s.modes.indexOf(m) >= 0; });
       var mode = avail.indexOf(s.mode || lastMode[s.id]) >= 0 ? (s.mode || lastMode[s.id]) : avail[0];
       var maxP = Math.max(1, s.maxP || 1), P = Math.max(1, Math.min(maxP, s.defP || 1));
-      var wrap = el('div', 'gn'), sel = el('div', 'gn-sel'), slots = {};
-      sel.appendChild(el('div', 'gn-rail'));
-      var knob = el('div', 'gn-knob'); knob.innerHTML = KNOB; sel.appendChild(knob);
-      MODE_ALL.forEach(function(m, i){
-        var ok = s.modes.indexOf(m) >= 0, sl = el('div', 'gn-slot'+(ok?'':' no')); sl.style.left = (i*52)+'px'; sl.innerHTML = bulletSvg(MODE_N[m]);
-        if (ok) sl.addEventListener('click', function(e){ e.stopPropagation(); if (mode===m) return; mode = m; lastMode[s.id] = m; try { localStorage.setItem('skillTableMode', JSON.stringify(lastMode)); } catch(_){}
-          H('click'); snd('mode'); paint(); });
-        slots[m] = sl; sel.appendChild(sl);
+      var wrap = el('div', 'gn'), sel = el('div', 'gn-sel');
+      sel.innerHTML = selectorSvg();
+      var lv = sel.querySelector('.gn-lv'), ics = {};
+      Array.prototype.forEach.call(sel.querySelectorAll('.gn-ic'), function(g){ var m = g.getAttribute('data-m'); ics[m] = g; if (s.modes.indexOf(m) < 0) g.classList.add('no'); });
+      function choose(m){ if (m===mode) return; mode = m; lastMode[s.id] = m; try { localStorage.setItem('skillTableMode', JSON.stringify(lastMode)); } catch(_){} H('click'); snd('mode'); paint(); }
+      // 押した所が使える絵ならその撃ち方、それ以外（レバー・選んでいる絵・使えない絵・すき間）なら次の撃ち方へ
+      sel.addEventListener('click', function(e){
+        e.stopPropagation();
+        var g = e.target.closest && e.target.closest('.gn-ic'), m = g && g.getAttribute('data-m');
+        if (m && m!==mode && avail.indexOf(m) >= 0){ choose(m); return; }
+        if (avail.length < 2){ H('warn'); return; }
+        choose(avail[(avail.indexOf(mode) + 1) % avail.length]);
       });
       var drum = el('div', 'gn-drum'), sc = el('div', 'gn-scroll'), its = [];
       for (var i=1;i<=maxP;i++){ (function(i){ var it = el('div', 'gn-it', i+'P'); it.appendChild(el('small', '', (i*D.msPerP/1000)+'秒'));
@@ -179,7 +196,8 @@
       go.appendChild(gb); go.appendChild(gs);
       go.addEventListener('click', function(e){ e.stopPropagation(); H('thud'); finish(s, s.shotsOf(mode, P), { mode:mode, p:P }); });
       function paint(){
-        MODE_ALL.forEach(function(m, i){ slots[m].classList.toggle('sel', m===mode); if (m===mode) knob.style.left = (i*52)+'px'; });
+        MODE_ALL.forEach(function(m){ ics[m].classList.toggle('sel', m===mode); });
+        lv.style.transform = 'rotate('+(-MODE_POS[mode].a)+'deg)';
         var n = s.shotsOf(mode, P); gs.textContent = n+'発 ・'+(P*D.msPerP/1000)+'秒';
       }
       var cur = -1;
@@ -215,7 +233,7 @@
         if (!s.reload && inn) inn.appendChild(el('div', 'st-lbl', '回数'));
         var cost = s.cost||0, n = s.costOf ? (s.max || D.maxCount) : (cost>0 ? Math.floor(points/cost) : 1);
         n = Math.max(0, Math.min(s.max || D.maxCount, n));
-        var single = !s.reload && (s.max || D.maxCount) === 1;   // 1回しか使えない技能は回数を選ばず、押したら確定
+        var single = !gun && !s.reload && (s.max || D.maxCount) === 1;   // 1回しか使えない技能は回数を選ばず、押したら確定
         if (s.reload){   // リロード：弾の数と「弾をこめる」ボタンだけ（Pは行に出ているので出さない）
           if (inn) inn.appendChild(el('div', 'st-ammo', '弾 '+(s.have||0)+'/'+(s.ammo||0)));
           var rb = el('div', 'st-chip rl'); rb.appendChild(el('b', '', '⟳ '+D.reloadLabel));
