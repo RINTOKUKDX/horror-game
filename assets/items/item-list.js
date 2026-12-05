@@ -32,7 +32,7 @@
 //   ItemList.obtain(品物) → '職業：警察官' などの文   ItemList.QUALITY → 完成度の並び
 // 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
 (function(){
-  var VERSION = '1.6.0';
+  var VERSION = '1.7.0';
   var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
   var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '弓', '爆発物', '近接武器', '護身具', '日用品', '製作'];
   // 手に入れ方：anyone＝だれでも（店・家にある）、job＝職業があれば（job に職業名）、steal＝奪う・裏ルート、rare＝海外の舞台や特別なルート、craft＝製作で作る
@@ -78,13 +78,13 @@
 
     // ===== ショットガン（射撃・近いほど強い）=====
     { id:'shotgun', name:'ウィンチェスターM21', cat:'ショットガン', icon:'︻', dur:3, note:'12ゲージ2連。散弾は離れると弱い',
-      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D6' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
+      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D3' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
     { id:'sawedoff', name:'ソードオフ', cat:'ショットガン', icon:'︻', dur:3, note:'銃身を切り詰めた散弾銃。近くだけ',
-      shoot:gun({ range:N, best:'near', max:3, dmgBand:{ near:'4D6', mid:'1D6', far:'1D6' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:1.1 }), melee:FIRE_MELEE, throw:GUN_THROW },
+      shoot:gun({ range:N, best:'near', max:3, dmgBand:{ near:'4D6', mid:'1D6', far:'1' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:1.1 }), melee:FIRE_MELEE, throw:GUN_THROW },
     { id:'gauge20', name:'ブローニングA5（20番）', cat:'ショットガン', icon:'︻', dur:3, note:'軽い散弾銃',
-      shoot:gun({ range:NM, best:'near', max:9, dmgBand:{ near:'2D6', mid:'1D6', far:'1D3' }, dmg:'2D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
+      shoot:gun({ range:NM, best:'near', max:9, dmgBand:{ near:'2D6', mid:'1D6', far:'1' }, dmg:'2D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
     { id:'pump', name:'イサカM37', cat:'ショットガン', icon:'︻', dur:3, note:'12ゲージ5発',
-      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D6' }, dmg:'4D6', shots:1, mag:5, reload:3, sway:.85 }), melee:LONG_MELEE, throw:LONG_THROW },
+      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D3' }, dmg:'4D6', shots:1, mag:5, reload:3, sway:.85 }), melee:LONG_MELEE, throw:LONG_THROW },
 
     // ===== 短機関銃（射撃・中距離。1マス以内は撃てない・3発目から大きく跳ねる）=====
     { id:'machinegun', name:'トンプソンM1928', cat:'短機関銃', icon:'▬', basic:true, dur:3, note:'トンプソン。連射で照準が暴れる',
@@ -165,7 +165,7 @@
     { id:'huntrifle', name:'猟銃（ライフル）', cat:'ライフル', icon:'︻', dur:3, note:'鹿や熊を撃つ猟銃', obtain:{ how:'job', job:'猟師（狩猟免許）' },
       shoot:gun({ range:MF, best:'far', min:2, max:30, dmg:'2D6+4', shots:1, mag:3, reload:3, sway:.5, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
     { id:'huntshot', name:'猟銃（散弾）', cat:'ショットガン', icon:'︻', dur:3, note:'鳥や猪を撃つ上下2連の散弾銃', obtain:{ how:'job', job:'猟師（狩猟免許）' },
-      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D6' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
+      shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D3' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
 
     // ===== 弓（射撃・音がしない）=====
     { id:'bow', name:'弓', cat:'弓', icon:'🏹', dur:3, note:'和弓。音がしない', obtain:{ how:'job', job:'弓道部・弓道家' },
@@ -257,9 +257,23 @@
     zipgun:{ ammoType:'.22LR', reloadSec:3 }, mp5:{ modes:['semi', 'burst', 'full'], ammoType:'9mm', reloadSec:2.4, rof:{ burst:75, full:75 } }, type89:{ modes:['semi', 'burst', 'full'], ammoType:'5.56mm', reloadSec:2.2, rof:{ burst:80, full:80 } },
     huntrifle:{ ammoType:'.30-06', reloadSec:3.5, rof:{ semi:1400 } }, huntshot:{ ammoType:'12ga', reloadSec:3.5, rof:{ semi:500 } }
   };
+  // リロードの実際の秒数（実銃の動画・射撃の記録からの目安）。load:'mag'＝弾倉・クリップをまとめて（カチャ）、'single'＝1発ずつ込める（perRound 秒×発数＋close 秒で閉じる）
+  var RELOAD = {
+    handgun:{ s:2.2 }, pistol25:{ s:2.2 }, auto45:{ s:2.3 }, p220:{ s:2 }, tokarev:{ s:2.2 }, mauser:{ s:3.5 },
+    derringer:{ load:'single', per:1.5, close:.4 }, zipgun:{ load:'single', per:2, close:.3 },
+    rev32:{ load:'single', per:.9, close:.5 }, rev38:{ load:'single', per:.9, close:.5 }, magnum:{ load:'single', per:.9, close:.5 }, newnambu:{ load:'single', per:.9, close:.5 },
+    rifle:{ s:4 }, enfield:{ s:4.5 }, rifle22:{ s:2.5 }, huntrifle:{ s:3 },
+    lever3030:{ load:'single', per:.9, close:.4 }, sniper:{ load:'single', per:1, close:.5 }, elephant:{ load:'single', per:1.2, close:.5 },
+    shotgun:{ load:'single', per:1.2, close:.5 }, sawedoff:{ load:'single', per:1.2, close:.5 }, huntshot:{ load:'single', per:1.2, close:.5 },
+    gauge20:{ load:'single', per:1, close:.4 }, pump:{ load:'single', per:1, close:.4 },
+    machinegun:{ s:4 }, mp40:{ s:3 }, sten:{ s:3 }, bar:{ s:3 }, lewis:{ s:5 }, mp5:{ s:2.4 }, type89:{ s:2.5 }
+  };
+  var KIND = { '拳銃':'hand', 'ライフル':'rifle', 'ショットガン':'shot', '短機関銃':'auto', '機関銃':'auto' };   // 撃った時の見た目の種類
   ITEMS.forEach(function(it){ if (!it.shoot) return; var f = GUNFIX[it.id] || {}, sh = it.shoot;
     Object.keys(f).forEach(function(k){ if (k !== 'rof') sh[k] = f[k]; });
-    sh.rof = Object.assign({}, ROF, sh.rof || {}, f.rof || {}); });
+    sh.rof = Object.assign({}, ROF, sh.rof || {}, f.rof || {});
+    var rl = RELOAD[it.id]; if (rl){ sh.load = rl.load || 'mag'; if (rl.s) sh.reloadSec = rl.s; if (rl.per){ sh.perRound = rl.per; sh.closeSec = rl.close || .4; sh.reloadSec = +(rl.per*sh.mag + sh.closeSec).toFixed(1); } }
+    if (!sh.kind) sh.kind = KIND[it.cat] || 'rifle'; });
   var MODES = { semi:{ name:'単発', n:1 }, burst:{ name:'3点バースト', n:3 }, full:{ name:'フルオート', n:0 } };
   function modesOf(it){ return it && it.shoot && it.shoot.modes && it.shoot.modes.length ? it.shoot.modes : ['semi']; }
   function add(list){ (list || []).forEach(function(it){ for (var i=0;i<ITEMS.length;i++) if (ITEMS[i].id === it.id){ ITEMS[i] = it; return; } ITEMS.push(it); }); }

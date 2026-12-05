@@ -8,12 +8,12 @@
 //   AimTrial.open({ parent:要素, onClose:function(){}, onFire:function(i, 連射の間ms){} })   onFire＝1発撃つたび（音を鳴らしたい時に）
 //   画面：銃・撃ち方・撃つ時間(P)・技能の値・距離を選ぶ →「構える」→ 射撃シーン → 結果（的に当たった／味方に当たった／外れ）
 (function(){
-  var VERSION = '2.0.0';
+  var VERSION = '2.1.0';
   var DEFAULTS = {
     weapons: null,      // null＝ItemList の銃すべて
     times: [1, 2, 3, 4, 5, 6],   // 撃つ時間（P。1P＝ShootScene.DEFAULTS.msPerP）
     rate: 40, rateStep: 5,
-    dists: [ { name:'近', s:.5 }, { name:'中', s:.3 }, { name:'遠', s:.16 } ],   // 的の大きさ（画面の高さに対する割合）
+    dists: [ { name:'近', s:.5, spread:70 }, { name:'中', s:.3, spread:38 }, { name:'遠', s:.16, spread:20 } ],   // spread＝散弾が散る広さ(px)   // 的の大きさ（画面の高さに対する割合）
     ally: true          // 的のそばに味方も立てる（流れ弾の確認）
   };
   var css = ''
@@ -111,11 +111,11 @@
       if (st.playing) return; st.playing = true; box.classList.add('off'); top.style.visibility = 'hidden';
       var g0 = gun(), sh = g0.shoot || {}, ms = modes(), m = ms[Math.min(st.mode, ms.length - 1)], gp = (sh.rof && sh.rof[m]) || 300, mag = sh.mag || 6;
       var msP = (ShootScene.DEFAULTS && ShootScene.DEFAULTS.msPerP) || 1000;
-      var p = ag.play({ time:st.t*msP, mode:m, rof:sh.rof, have:mag, mag:mag, reserve:mag*3, reloadSec:sh.reloadSec || 2.5, rate:st.rate, grade:'success', target:'t',
+      var p = ag.play({ time:st.t*msP, mode:m, rof:sh.rof, have:mag, mag:mag, reserve:mag*3, reloadSec:sh.reloadSec || 2.5, perRound:sh.perRound, closeSec:sh.closeSec, kind:sh.kind, spread:sh.kind === 'shot' ? D.dists[st.d].spread : 0, rate:st.rate, grade:'success', target:'t',
         look:function(x, y){ if (x == null){ st.lx = 0; st.ly = 0; return; } st.lx = x; st.ly = y; },
         shapes:function(){ return figs(); },
-        fire:function(i){ st.flash = performance.now(); if (o.onFire) o.onFire(i, m === 'semi' ? 0 : gp); },
-        reload:function(on){ if (o.onReload) o.onReload(on); } });
+        fire:function(i){ st.flash = performance.now(); if (o.onFire) o.onFire(i, m === 'semi' ? 0 : gp, sh.kind); },
+        reload:function(on, info){ if (o.onReload) o.onReload(on, info, sh); } });
       p.then(function(r){ st.playing = false; box.classList.remove('off'); top.style.visibility = ''; if (r) show(r); });
     }
     function show(r){
@@ -126,7 +126,7 @@
         if (x.id === 't'){ hit++; b.style.background = '#ff6a3a'; b.style.boxShadow = '0 0 5px #ff6a3a'; } else if (x.id === 'a'){ ally++; b.style.background = '#6ab0ff'; } else { miss++; b.style.background = '#5a554c'; }
         row.appendChild(b); });
       resBox.appendChild(row);
-      var t1 = h('div', ''); t1.innerHTML = '<span class="hit">的に命中 ' + hit + '</span>　<span class="ally">味方に ' + ally + '</span>　<span class="miss">外れ ' + miss + '</span>　（' + list.length + '発撃った）';
+      var t1 = h('div', ''); t1.innerHTML = '<span class="hit">的に命中 ' + hit + '</span>　<span class="ally">味方に ' + ally + '</span>　<span class="miss">外れ ' + miss + '</span>　（' + (r.fired != null ? r.fired : list.length) + '発撃った）';
       resBox.appendChild(t1);
       resBox.appendChild(h('div', 'atr-sum', '命中率 ' + (list.length ? Math.round(hit/list.length*100) : 0) + '%　リロード ' + (r.reloads || 0) + '回　' + gun().name + '・技能 ' + st.rate + '%・' + D.dists[st.d].name + '距離'));
     }

@@ -67,7 +67,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.35.0';
+  var VERSION = '1.36.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -445,14 +445,15 @@
       var sr = await call('shootScene', u, t, sk, grade); if (!T) return;
       if (!sr){ call('aimEnd', u, t); backToRing(); return; }
       checkpoint();   // 撃った：ここより前には戻れない
-      var shots = sr.shots || [], hitList = shots.filter(function(x){ return x.unit; });
+      var shots = sr.shots || [], hitList = shots.filter(function(x){ return x.unit; }), fired = sr.fired != null ? sr.fired : shots.length;
+      var bd = dist(u, t), fm = sk.dmgBand ? sk.dmgBand[bd <= 3 ? 'near' : bd <= 8 ? 'mid' : 'far'] || sk.dmg : sk.dmg;   // 散弾などは距離でダメージが変わる（遠いと大きく落ちる）
       var d = null;
-      if (hitList.length && sk.dmg) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hitList.map(function(x, i){ return { hue:R.hues[i % R.hues.length], crit:grade === 'critical' && x.unit === t }; }) }, cutin:'damage',
+      if (hitList.length && fm) d = await call('roll', { skill:sk.name, damage:{ formula:fm, hits:hitList.map(function(x, i){ return { hue:R.hues[i % R.hues.length], crit:grade === 'critical' && x.unit === t }; }) }, cutin:'damage',
         shots:shots.map(function(x){ return x.unit ? (x.unit === t ? 'h' : 's') : 'm'; }) });   // カットインに弾の列（当たり・流れ弾・外れ）
       if (!T) return;
       var got = {}, feel = '';
       hitList.forEach(function(x, i){
-        var f = x.unit, h = d && d.hits && d.hits[i], dmg = h ? h.total : rollF(sk.dmg);
+        var f = x.unit, h = d && d.hits && d.hits[i], dmg = h ? h.total : rollF(fm);
         if (f.side === 'enemy') dmg = Math.max(0, dmg - (f.armor || 0)); else if (G) dmg = G.reduce(f, dmg);
         f.hp = Math.max(0, f.hp - dmg); call('damage', f, dmg, { i:i }); call('anim', f, 'hit', { restart:true });
         got[f.id] = got[f.id] || { u:f, n:0, dmg:0 }; got[f.id].n++; got[f.id].dmg += dmg;
@@ -461,9 +462,9 @@
       if (got[t.id] && t.side === 'enemy'){ call('armorHit', u, sk, t); feel = V.armorFeel ? call('armorFeel', u, sk, t, null) || '' : ''; }
       await wait(W.hit); call('aimEnd', u, t); if (!T) return;
       var pages = [];
-      if (!shots.length) pages.push(u.name + ' は、引き金を引けなかった。');
+      if (!fired) pages.push(u.name + ' は、引き金を引けなかった。');
       else {
-        var line = u.name + ' は ' + gun + ' を ' + shots.length + ' 発撃った。' + (sr.reloads ? '（リロード ' + sr.reloads + ' 回）' : '');
+        var line = u.name + ' は ' + gun + ' を ' + fired + ' 発撃った。' + (sr.reloads ? '（リロード ' + sr.reloads + ' 回）' : '');
         line += '\n' + (got[t.id] ? t.name + ' に ' + got[t.id].n + ' 発命中、' + got[t.id].dmg + ' のダメージ。' + (!alive(t) ? '\n' + t.name + ' を倒した。' : '') : t.name + ' には当たらなかった。');
         pages.push(line);
         Object.keys(got).forEach(function(id){ var x = got[id]; if (x.u === t) return;

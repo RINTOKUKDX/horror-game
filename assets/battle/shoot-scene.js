@@ -4,7 +4,8 @@
 //   3点バースト：押している間だけ撃つが3発で止まる。離して押し直すとまた3発
 //   フルオート：押している間ずっと（弾が尽きるまで）
 // 当たるかどうかは照準の真ん中の点だけで決まる（真ん中に一番手前に映っているキャラ）。撃ち始めてから視点を動かせば、ほかの敵や味方にも当たる。
-// 弾が0になると、指を離した時に自動でリロード（動きと音はページ側）。リロード中も時間は進み、撃てない。始めたリロードは時間切れでも最後まで終わる。
+// 弾が0になると、指を離した時に自動でリロード（動きと音はページ側）。リロード中も時間は進み、撃てない。時間切れの時にリロード中なら、込め終わった扱いですぐ閉じる。
+// 散弾（kind:'shot'）は1発で spread(px) の円に粒が散り、円に入った全員に当たる（同じ相手は1回）。
 // 予備の弾が無ければ弾切れ（撃てない）。
 // ブレ：命中判定の結果で変わる（critical＝ほとんど無い・success＝ふつう・fail＝大きい）。技能（rate）が低いほど少し大きい。連射は反動で跳ね上がる（半分は手で下げる）。
 // 部品は計算と見せ方だけ。カメラ・キャラの画面上の形・音・動きはページ側。
@@ -12,16 +13,17 @@
 //   var ss = ShootScene.create({ parent:stage });
 //   ss.play({
 //     time: ミリ秒, mode:'semi'|'burst'|'full', rof:{ semi, burst, full }（撃つ間隔ms）,
-//     have: 銃の中の弾, mag: 装弾数, reserve: 予備の弾, reloadSec: リロードの秒,
+//     have: 銃の中の弾, mag: 装弾数, reserve: 予備の弾, reloadSec: リロードの秒（perRound があれば 1発の秒×込める数＋closeSec）,
+//     kind: 'hand'|'rifle'|'shot'|'auto'（撃った時の見た目）, spread: 散弾の広がり(px),
 //     rate: 技能の値, grade: 'critical'|'success'|'fail', target: 狙う相手の id,
 //     look(x, y)                     景色の向き（px。null で戻す）
 //     shapes() → [{ id, x, y, w, h }]  キャラの画面上の四角（手前の順。撃つ人は入れない）
 //     fire(i)                        i 発目（銃声・反動の動き）
-//     reload(on)                     リロードの始まり true・終わり false（音・動き）
-//   }).then(function(r){ r.shots＝[{ id|null }…]（撃った順）, r.have, r.reserve, r.reloads })
+//     reload(on, info)               リロードの始まり true（info { sec, n }）・終わり false（info { cut:true }＝時間切れで打ち切り）
+//   }).then(function(r){ r.shots＝[{ id|null }…]（撃った順。散弾は当たった相手ごと）, r.fired＝撃った数, r.have, r.reserve, r.reloads })
 //   ss.stop()
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var DEFAULTS = {
     msPerP: 1000,        // 1Pの時間（技能表と同じ）
     drag: .9,            // 指の動き → 景色の動き
@@ -32,6 +34,8 @@
     kick: { up:[30, 14], side:.25, auto:.5, back:4, drift:[16, 6] },   // 反動(px)：1発で跳ねる量（技能0→100%）・横・自然に戻る割合・戻る速さ・撃ち始めてから空へ流れる速さ(px/秒)
     curve: 1,            // 技能の効き方：1＝まっすぐ、2＝技能が高くならないと楽にならない、0.5＝少し上がるだけで楽になる
     after: 500,          // 時間切れから閉じるまで
+    pellets: 9,          // 散弾の粒の数（当たりの判定と見た目）
+    flash: { hand:{ r:38, ms:80, a:.45 }, auto:{ r:52, ms:70, a:.5 }, rifle:{ r:95, ms:140, a:.7 }, shot:{ r:80, ms:120, a:.6 } },   // 撃った時の光：半径・長さ(ms)・濃さ
     color: '#e8e2d0', hot: '#ff4a40'
   };
   var css = '.ssc{position:absolute;inset:0;z-index:31;touch-action:none;opacity:0;pointer-events:none;transition:opacity .3s ease;-webkit-user-select:none;user-select:none}.ssc.on{opacity:1;pointer-events:auto}'
@@ -102,7 +106,7 @@
       var now0 = performance.now();
       var c = { p:p, t0:now0, end:now0 + (p.time || D.msPerP), dx:0, dy:0, sx:0, sy:0, gx:0, gy:0, kx:0, ky:0, qx:0, qy:0, next:0, last:now0,
         have:Math.max(0, p.have|0), reserve:Math.max(0, p.reserve|0), mag:p.mag || p.have || 1, shots:[], reloads:0,
-        held:false, burstN:0, pressNew:false, nextShot:0, rl:0, rlEnd:0, over:false, closeAt:0, flash:0 };
+        fired:0, pel:null, held:false, burstN:0, pressNew:false, nextShot:0, rl:0, rlEnd:0, over:false, closeAt:0, flash:0 };
       cur = c; tip.style.opacity = '1';
       // 左：なぞって狙う（マルチタッチ：撃つボタンを押しながらでも動かせる）
       var down = null;
@@ -121,10 +125,11 @@
       }
       function startReload(now){
         if (c.rl || !c.reserve || c.have >= c.mag) return;
-        c.rl = now; c.rlEnd = now + (p.reloadSec || 2.5)*1000; c.reloads++; if (p.reload) p.reload(true); label();
+        var n = Math.min(c.mag - c.have, c.reserve), sec = p.perRound ? n*p.perRound + (p.closeSec || .4) : (p.reloadSec || 2.5);
+        c.rl = now; c.rlEnd = now + sec*1000; c.reloads++; if (p.reload) p.reload(true, { sec:sec, n:n }); label();
       }
-      function endReload(){
-        var n = Math.min(c.mag - c.have, c.reserve); c.have += n; c.reserve -= n; c.rl = 0; if (p.reload) p.reload(false); label();
+      function endReload(cut){
+        var n = Math.min(c.mag - c.have, c.reserve); c.have += n; c.reserve -= n; c.rl = 0; if (p.reload) p.reload(false, { cut:!!cut }); label();
       }
       label();
       requestAnimationFrame(function(){ el.classList.add('on'); });
@@ -142,8 +147,8 @@
           if (p.look) p.look(ox, oy);
           var left = Math.max(0, c.end - now);
           bar.style.transform = 'scaleX(' + (left/(p.time || 1)) + ')'; tm.textContent = c.over ? '' : '残り ' + (left/1000).toFixed(1) + '秒';
-          if (!left && !c.over){ c.over = true; c.held = false; btn.classList.remove('down'); tip.style.opacity = '0'; label(); }
-          // リロード：始めたら時間切れでも最後まで
+          if (!left && !c.over){ c.over = true; c.held = false; btn.classList.remove('down'); tip.style.opacity = '0'; if (c.rl) endReload(true); label(); }   // 時間切れ：リロード中なら込め終わった扱い
+          // リロード
           if (c.rl){ var rk = Math.min(1, (now - c.rl)/(c.rlEnd - c.rl)); ring.setAttribute('stroke-dashoffset', String(402*(1 - rk))); if (now >= c.rlEnd) endReload(); }
           else if (!c.have && !c.held && c.reserve && !c.over) startReload(now);   // 弾が0で指を離したら自動でリロード
           // 撃つ
@@ -152,21 +157,27 @@
             if (go){
               var list = p.shapes ? p.shapes() || [] : [];
               var id = hitAt(W/2, H/2, list);
-              c.shots.push({ id:id }); c.have--; c.burstN++; c.pressNew = false; c.flash = now;
+              if (p.kind === 'shot' && p.spread){   // 散弾：円の中に粒を散らし、入った全員に当たる（真ん中の相手を先に）
+                var got = id ? [id] : [], R2 = p.spread; c.pel = [];
+                for (var q=0;q<D.pellets;q++){ var pa = Math.random()*Math.PI*2, pr = R2*Math.sqrt(Math.random()), px = W/2 + Math.cos(pa)*pr, py = H/2 + Math.sin(pa)*pr, pid = hitAt(px, py, list);
+                  c.pel.push({ x:pa, r:pr }); if (pid && got.indexOf(pid) < 0) got.push(pid); }
+                if (!got.length) c.shots.push({ id:null }); else got.forEach(function(x){ c.shots.push({ id:x }); });
+              } else c.shots.push({ id:id });
+              c.fired++; c.have--; c.burstN++; c.pressNew = false; c.flash = now;
               c.ky -= kup*(1 - D.kick.auto); c.qy -= kup*D.kick.auto; c.kx += (Math.random()*2 - 1)*kup*D.kick.side;   // 反動
-              if (p.fire) p.fire(c.shots.length - 1);
+              if (p.fire) p.fire(c.fired - 1);
               c.nextShot = now + gap; label();
             }
           }
           var onFoe = false; if (!c.over){ var l2 = p.shapes ? p.shapes() || [] : []; onFoe = hitAt(W/2, H/2, l2) === p.target; }
-          draw(W, H, onFoe, now, c);
-          if (c.over && !c.rl){ if (!c.closeAt) c.closeAt = now + D.after; if (now >= c.closeAt){ var res = { shots:c.shots, have:c.have, reserve:c.reserve, reloads:c.reloads }; close(); ok(res); return; } }
+          draw(W, H, onFoe, now, c, p);
+          if (c.over && !c.rl){ if (!c.closeAt) c.closeAt = now + D.after; if (now >= c.closeAt){ var res = { shots:c.shots, fired:c.fired, have:c.have, reserve:c.reserve, reloads:c.reloads }; close(); ok(res); return; } }
           raf = requestAnimationFrame(frame);
         }
         raf = requestAnimationFrame(frame);
       });
     }
-    function draw(W, H, hot, now, c){
+    function draw(W, H, hot, now, c, p){
       g.clearRect(0, 0, W, H);
       var cx = W/2, cy = H/2, R = D.ret;
       var vg = g.createRadialGradient(cx, cy, H*.25, cx, cy, Math.max(W, H)*.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)');
@@ -176,7 +187,18 @@
       g.beginPath(); g.arc(cx, cy, R, 0, Math.PI*2); g.stroke();
       for (var i=0;i<4;i++){ var a = i*Math.PI/2; g.beginPath(); g.moveTo(cx + Math.cos(a)*(R*.45), cy + Math.sin(a)*(R*.45)); g.lineTo(cx + Math.cos(a)*(R+10), cy + Math.sin(a)*(R+10)); g.stroke(); }
       g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 2.2, 0, Math.PI*2); g.fill(); g.restore();   // 当たるのはこの真ん中の点だけ
-      var fk = (now - c.flash)/90; if (c.flash && fk < 1){ g.save(); g.globalAlpha = 1 - fk; var fg = g.createRadialGradient(cx, cy, 0, cx, cy, 60); fg.addColorStop(0, 'rgba(255,230,170,.55)'); fg.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = fg; g.fillRect(cx - 60, cy - 60, 120, 120); g.restore(); }
+      var kind = p.kind || 'hand', F = D.flash[kind] || D.flash.hand;
+      if (kind === 'shot' && p.spread && !c.over){ g.save(); g.strokeStyle = col; g.globalAlpha = .35; g.setLineDash([4, 6]); g.lineWidth = 1; g.beginPath(); g.arc(cx, cy, p.spread, 0, Math.PI*2); g.stroke(); g.restore(); }   // 散弾が散る広さ
+      var fk = (now - c.flash)/F.ms; if (c.flash && fk < 1){
+        g.save(); g.globalAlpha = 1 - fk; var fr = F.r*(kind === 'rifle' ? 1 + fk*.4 : 1);
+        var fg = g.createRadialGradient(cx, cy, 0, cx, cy, fr); fg.addColorStop(0, 'rgba(255,230,170,' + F.a + ')'); fg.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = fg; g.fillRect(cx - fr, cy - fr, fr*2, fr*2);
+        if (kind === 'rifle'){   // ライフル：右下（銃口）から真ん中へ一直線の筋
+          var lg = g.createLinearGradient(W*.78, H*.92, cx, cy); lg.addColorStop(0, 'rgba(255,220,150,0)'); lg.addColorStop(1, 'rgba(255,240,200,.9)');
+          g.strokeStyle = lg; g.lineWidth = 3*(1 - fk) + .5; g.beginPath(); g.moveTo(W*.78, H*.92); g.lineTo(cx, cy); g.stroke(); }
+        if (kind === 'shot' && c.pel){   // 散弾：粒がパッと広がる
+          g.fillStyle = 'rgba(255,225,160,.95)'; var ex = .55 + fk*.45;
+          c.pel.forEach(function(q){ var x = cx + Math.cos(q.x)*q.r*ex, y = cy + Math.sin(q.x)*q.r*ex; g.beginPath(); g.arc(x, y, 2.2*(1 - fk) + .6, 0, Math.PI*2); g.fill(); }); }
+        g.restore(); }
     }
     function close(){
       cancelAnimationFrame(raf); var c = cur; cur = null; if (!el) return;
