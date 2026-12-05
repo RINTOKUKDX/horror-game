@@ -19,7 +19,7 @@
 // 技能（rate）が低いほど円が大きく、ブレが強く・多く・速い。
 //   ag.stop()                                 途中でやめる（Promise は null で終わる）
 (function(){
-  var VERSION = '1.7.0';
+  var VERSION = '1.8.0';
   var DEFAULTS = {
     time: 3000,          // 狙える長さ（ミリ秒）
     radius: [.10, .05],  // 照準の円の半径（画面の高さに対する割合。成功率0%→100%）
@@ -28,8 +28,9 @@
     gap: 300,            // 連射の間（ミリ秒）
     kick: { up:[1.3, .55], side:.25, auto:.7, back:3.5, drift:[1.4, .6] },   // 反動（マズルライズ）：1発で跳ね上がる量（円の半径の何倍。成功率0%→100%）・横へずれる幅（上がる量に対して）・勝手に戻る割合（auto。.5＝半分は自然に戻り、残り半分は指でなぞって下げる）・戻る速さ・撃ち始めてから、ほったらかすとさらに上（空）へ流れる速さ（円の半径の何倍／秒。成功率0%→100%）
     sway: { amp:[1.6, .55], move:[.9, .4], wait:[500, 1400], speed:[3.2, 1.8] },   // ゆらっと流れる：大きさ（円の半径の何倍）・流れる確率・次に流れるまで（ミリ秒）・追う速さ（どれも成功率0%→100%）
-    mod: [-30, 0, 5],   // 撃った瞬間に円の中を相手が占める割合 → 成功率に足す%：［ほぼ0, cover.mid, cover.full 以上］
-    cover: { mid:.3, full:.6 },
+    mod: [0, 0, 5],     // 成功率に足す%：［（使わない）, （使わない）, 円いっぱいに相手が入った時の上乗せ］。入りきっていない時は下の pen で技能値から引く
+    pen: 1,             // 円の中を相手が占める割合が足りない分を、技能値から引く強さ。1＝技能値×占める割合（半分しか入っていなければ技能値が半分）
+    cover: { full:1 },  // この割合以上占めれば引かれない（1＝円いっぱい）
     samples: 240,        // 円の中を数える点の数
     color: '#e8e2d0', hot: '#ff4a40', fade: 300,
     after: 450           // 撃ち終わってから閉じるまで（ミリ秒）
@@ -97,7 +98,7 @@
               list.forEach(function(s2){ if (s2.id === pick && sn){ uu = (sx/sn - s2.x)/s2.w; vv = (sy/sn - s2.y)/s2.h; } }); }
             if (pick === p.target){   // 狙いの良さ：円の中を相手が占める割合
               var f = n0/pts.length, C = D.cover;
-              md = Math.round(f >= C.mid ? lerp(D.mod[1], D.mod[2], Math.min(1, (f - C.mid)/(C.full - C.mid))) : lerp(D.mod[0], D.mod[1], f/C.mid)); }
+              md = f >= C.full ? D.mod[2] : -Math.round((p.rate||0)*D.pen*(1 - f/C.full)); }
             c.fired.push({ id:pick, mod:md, u:uu, v:vv }); c.sparks.push({ t:now, mod:pick === p.target ? md : null, i:c.shot });
             c.ky -= kup*(1 - D.kick.auto); c.qy -= kup*D.kick.auto; c.kx += (Math.random()*2 - 1)*kup*D.kick.side;   // 反動：照準が上へ跳ねる
             if (p.fire) p.fire(c.shot); c.shot++; c.nextShot = now + (p.gap || D.gap);
@@ -144,10 +145,9 @@
     { group:'反動（マズルライズ）', key:'kick.side', name:'横へのずれ', ex:'跳ね上がりに対する割合', step:.05, min:0, max:1, scale:100, unit:'%' },
     { group:'反動（マズルライズ）', key:'kick.drift.0', name:'放っておくと空へ流れる速さ：技能が低い時', ex:'円の半径の何倍／秒。0で流れない', step:.1, min:0, max:4, scale:1, unit:'倍/秒' },
     { group:'反動（マズルライズ）', key:'kick.drift.1', name:'放っておくと空へ流れる速さ：技能が高い時', ex:'円の半径の何倍／秒', step:.1, min:0, max:4, scale:1, unit:'倍/秒' },
-    { group:'当たりの補正', key:'mod.0', name:'円から相手が外れかけた時の補正', ex:'成功率に足す%（マイナス）', step:5, min:-60, max:0, scale:1, unit:'%' },
-    { group:'当たりの補正', key:'mod.2', name:'円いっぱいに相手が入った時の補正', ex:'成功率に足す%', step:1, min:0, max:30, scale:1, unit:'%' },
-    { group:'当たりの補正', key:'cover.mid', name:'補正が±0になる占める割合', ex:'円の中を相手が占める割合', step:.05, min:.05, max:.9, scale:100, unit:'%' },
-    { group:'当たりの補正', key:'cover.full', name:'補正が最大になる占める割合', ex:'', step:.05, min:.1, max:1, scale:100, unit:'%' },
+    { group:'当たりの補正', key:'pen', name:'的が円に入りきっていない分の引き方', ex:'100%＝技能値×円の中を的が占める割合（半分しか入っていなければ技能値が半分）', step:.1, min:0, max:2, scale:100, unit:'%' },
+    { group:'当たりの補正', key:'cover.full', name:'引かれなくなる占める割合', ex:'これ以上占めれば引かれない（100%＝円いっぱい）', step:.05, min:.2, max:1, scale:100, unit:'%' },
+    { group:'当たりの補正', key:'mod.2', name:'引かれない時の上乗せ', ex:'成功率に足す%（円いっぱいに入った時）', step:1, min:0, max:30, scale:1, unit:'%' },
     { group:'円とブレ', key:'radius.0', name:'円の大きさ：技能が低い時', ex:'画面の高さに対する半径', step:.01, min:.02, max:.3, scale:100, unit:'%' },
     { group:'円とブレ', key:'radius.1', name:'円の大きさ：技能が高い時', ex:'', step:.01, min:.02, max:.3, scale:100, unit:'%' },
     { group:'円とブレ', key:'sway.amp.0', name:'ゆらっと流れる大きさ：技能が低い時', ex:'円の半径の何倍', step:.1, min:0, max:4, scale:1, unit:'倍' },
