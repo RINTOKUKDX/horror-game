@@ -67,7 +67,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.34.0';
+  var VERSION = '1.35.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -128,6 +128,7 @@
     // 技能を使ったあと：弾が満タンでない銃（予備の弾がある）があれば、行動の輪の「技能」は「リロード」に変わる。無ければ押せない
     function reloadRows(u){
       var rows = [];
+      if (T && T.reloaded) return rows;   // リロードは1手番に1回
       skills.forEach(function(s){
         if (!(s.ammo && s.reloadP)) return;
         var h = call('ammoOf', u, s); if (h == null || h >= s.ammo) return;
@@ -161,7 +162,7 @@
       }
       var u = T.order[T.i];
       if (!u || !alive(u) || units.indexOf(u) < 0){ T.i++; nextTurn(); return; }
-      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null; T.used = false; T.shots = {}; T.undo = []; refreshUndo();
+      T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null; T.used = false; T.reloaded = false; T.shots = {}; T.undo = []; refreshUndo();
       if (u.stance && G){ G.clear(u); call('stance', u, null); }   // 構えは次の自分の手番まで
       call('cam', 'turn'); call('turn', u, T.round);
       call('say', (T.round>1 && T.i===0 ? '第'+T.round+'巡\n' : '') + u.name + ' の手番');
@@ -188,6 +189,37 @@
       if (T.pts <= 0){ call('say', T.cur.name+' は行動Pを使い切った'); setTimeout(endTurn, W.end); return; }
       setTimeout(openRing, W.back);
     }
+    // 技能表に出す行（弾の数・Pで使えるかを付ける）
+    function skillList(u){
+      var list = [];
+      skills.forEach(function(s){
+        var h = s.ammo ? call('ammoOf', u, s) : null, o = Object.assign({}, s);
+        if (s.shoot && V.gunBroken && call('gunBroken', u, s)){ list.push(Object.assign(o, { name:s.name + '（壊れている）', usable:false })); return; }   // 暴発で壊れた銃
+        if (h != null && s.reloadP && h < s.ammo && !T.reloaded && T.pts >= s.reloadP){   // 弾が減っていたら「リロード」の行だけ（射撃の行は込めた後に出る）。リロードは1手番に1回
+          list.push(Object.assign({}, s, { name:s.name+' リロード', reload:true, cost:s.reloadP, max:1, have:h, usable:true, dmg:'' }));
+          return;
+        }
+        if (h != null && h < 1) return;   // 弾が無くて込められない
+        if (pointed(s)){   // 狙うP＋撃つP
+          var ar = aimRange(s), per = s.per1P || 1;
+          o.cost = ar[0] + 1; o.have = h; o.costOf = function(c){ return firePOf(s, c); };
+          o.costLabel = '狙' + (ar[0] === ar[1] ? ar[0] : ar[0]+'〜'+ar[1]) + 'P＋撃1P' + (per > 1 ? '('+per+'発)' : '');
+          o.max = Math.max(1, Math.min(s.max || h, h == null ? 99 : h, per * (T.pts - ar[0])));
+          if (s.modes && s.modes.length){   // 撃ち方とPのドラム：選んだP＝撃つ時間（狙うPは別にかけない）
+            o.cost = 1; o.maxP = Math.max(1, Math.min(R.maxShootP, T.pts)); o.defP = Math.min(o.maxP, 1);
+            o.shotsOf = function(mode, p){ return shotsIn(s, mode, p, h); };
+            o.usable = o.usable !== false && T.pts >= 1; o.costLabel = '';
+          }
+          if (s.perTurn && (T.shots[s.id] || 0) >= s.perTurn) o.usable = false;
+          list.push(o); return;
+        }
+        if (!s.multi) o.max = 1;
+        if (T.used) o.usable = false;   // 技能は種類を問わず1手番に1回
+        if (h != null){ o.max = Math.min(o.max || h, h); if (h < 1) o.usable = false; }
+        list.push(o);
+      });
+      return list;
+    }
     function doAction(it){
       var u = T.cur;
       if (it.id==='move'){ T.mode = 'move'; call('bar', 'cancel'); call('grid', true); call('say', 'どこへ動く？（残り'+T.pts+'P）'); refreshUndo(); return; }
@@ -199,31 +231,7 @@
           call('openSkills', u, list, T.pts, function(sk){ doReload(u, sk); }, function(){ backToRing(); });
           return;
         }
-        skills.forEach(function(s){
-          var h = s.ammo ? call('ammoOf', u, s) : null, o = Object.assign({}, s);
-          if (s.shoot && V.gunBroken && call('gunBroken', u, s)){ list.push(Object.assign(o, { name:s.name + '（壊れている）', usable:false })); return; }   // 暴発で壊れた銃
-          if (h != null && s.reloadP && h < s.ammo){   // 弾が減っていたら「リロード」の行（0なら射撃の行は出さずリロードに変わる）
-            list.push(Object.assign({}, s, { name:s.name+' リロード', reload:true, cost:s.reloadP, max:1, have:h, usable:true, dmg:'' }));
-            if (h < 1) return;
-          }
-          if (pointed(s)){   // 狙うP＋撃つP
-            var ar = aimRange(s), per = s.per1P || 1;
-            o.cost = ar[0] + 1; o.have = h; o.costOf = function(c){ return firePOf(s, c); };
-            o.costLabel = '狙' + (ar[0] === ar[1] ? ar[0] : ar[0]+'〜'+ar[1]) + 'P＋撃1P' + (per > 1 ? '('+per+'発)' : '');
-            o.max = Math.max(1, Math.min(s.max || h, h == null ? 99 : h, per * (T.pts - ar[0])));
-            if (s.modes && s.modes.length){   // 撃ち方とPのドラム：選んだP＝撃つ時間（狙うPは別にかけない）
-              o.cost = 1; o.maxP = Math.max(1, Math.min(R.maxShootP, T.pts)); o.defP = Math.min(o.maxP, 1);
-              o.shotsOf = function(mode, p){ return shotsIn(s, mode, p, h); };
-              o.usable = o.usable !== false && T.pts >= 1; o.costLabel = '';
-            }
-            if (s.perTurn && (T.shots[s.id] || 0) >= s.perTurn) o.usable = false;
-            list.push(o); return;
-          }
-          if (!s.multi) o.max = 1;
-          if (T.used) o.usable = false;   // 技能は種類を問わず1手番に1回
-          if (h != null){ o.max = Math.min(o.max || h, h); if (h < 1) o.usable = false; }
-          list.push(o);
-        });
+        list = skillList(u);
         call('openSkills', u, list, T.pts,
           function(sk, n, ex){
             if (ex && ex.p){ sk = Object.assign({}, sk, { chosenP:ex.p, mode:ex.mode }); }
@@ -231,7 +239,8 @@
             if (sk.throw && V.openItems){ T.mode = 'item'; call('openItems', u, n, function(item){ T.mode = 'target'; T.pend = { s:Object.assign({}, sk, { dmg:item.dmg || '', name:sk.name+'（'+item.name+'）' }), n:n, item:item }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', item.name+'を投げる：狙う敵を押す'); }, function(){ backToRing(); }); return; }
             if (sk.area && sk.study && V.searchArea){ T.mode = 'area'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'：調べるマスを押す'); return; }
             if (sk.dmg || sk.study){ T.mode = 'target'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.study ? sk.name+'：調べる敵を押す' : sk.name+(n > 1 ? '×'+n : '')+'：狙う敵を押す'); } else useSkill(u, sk, n, null); },
-          function(){ backToRing(); });
+          function(){ backToRing(); },
+          function(sk){ return reloadHere(u, sk); });   // 表を開いたまま弾を込める
         return;
       }
       if (it.id==='item'){ backToRing('アイテムはまだ使えない'); return; }
@@ -305,9 +314,17 @@
       }
     }
     // リロード：行動Pを使って、弾を装弾数まで込める（技能の1回は使わない）
+    // 技能表を開いたまま弾を込める（込めたらそのまま撃てる）。新しい行と残りPを返す
+    async function reloadHere(u, sk){
+      var n = (sk.ammo || 0) - (sk.have || 0);
+      T.pts -= (sk.cost || 0); T.reloaded = true; T.undo = []; refreshUndo(); call('update');
+      call('useAmmo', u, sk, -n);
+      await call('reload', u, sk, n, { quick:true }); if (!T) return null;
+      return { skills:skillList(u), points:T.pts };
+    }
     async function doReload(u, sk){
       var n = (sk.ammo || 0) - (sk.have || 0);
-      T.mode = 'busy'; T.pts -= (sk.cost || 0); T.undo = []; refreshUndo(); call('update');
+      T.mode = 'busy'; T.reloaded = true; T.pts -= (sk.cost || 0); T.undo = []; refreshUndo(); call('update');
       call('useAmmo', u, sk, -n);
       call('say', sk.name.replace(' リロード', '') + ' に弾を込める');
       await call('reload', u, sk, n); if (!T) return;

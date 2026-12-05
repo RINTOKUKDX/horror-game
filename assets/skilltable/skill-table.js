@@ -13,13 +13,14 @@
 //   });
 //   t.close()   t.setPoints(n)
 //   reload:true の技能（弾が0の銃。名前は「射撃 ハンドガン リロード」）：行には名前とPだけ、押すと「弾をこめる」ボタンが1つ開く（have・ammo＝いまの弾と装弾数）
+//   reload: function(行) → Promise({ skills, points })  あれば、リロードの行を押すと表を開いたままその場で込めて、新しい行で描き直す
 //   撃つ技能：costLabel（行に出す文字。例「狙1〜3P＋撃1P」）・costOf(回数) → 撃つP（回数ボタンの下に「撃◯P」）・have・ammo（行に「弾 5/8」）・cost＝最低限いるP（足りなければ押せない）・max＝回数の上限
 //   撃ち方のある銃（modes:['semi','burst','full']・shotsOf(mode,P)→発数・maxP・defP）：枠の中に「撃ち方の切替（弾の絵＋動くレバー。文字なし）」と「Pのドラム（回すとコリコリ振動）」と「撃つ」ボタンが出る。
 //     確定すると pick(skill, 発数, {mode, p}) 。切替はカチッ（o.sound('mode')）と振動。ドラム1目盛りごとに振動（Haptic）
 //   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.7.0';
+  var VERSION = '1.8.0';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -98,6 +99,8 @@
     + '.st-sep{text-align:center;font-size:12px;color:#6b4c28;margin:8px 0 2px;}'
     + '.st-item.dark{opacity:.45;background:rgba(40,25,10,.3);}.st-item.dark .st-row{cursor:default;}'
     + '.st-item.rl{background:rgba(255,225,205,.95);border:2px solid #b5361e;box-shadow:0 0 14px rgba(220,60,30,.55);}.st-item.rl .st-cost{color:#b5361e;font-weight:bold;font-size:17px;margin:0;}'
+    + '.st-item.rl{position:relative;overflow:hidden;}.st-fill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,rgba(255,200,120,.0),rgba(255,190,90,.55));pointer-events:none;}.st-item.loading .st-fill{transition:width var(--rl) linear;width:100%;}'
+    + '.st-item.flash{animation:st-flash 1.1s ease-out;}@keyframes st-flash{0%{box-shadow:0 0 0 3px #ffcf70,0 0 22px rgba(255,190,80,.95);background:rgba(255,240,200,.98)}100%{box-shadow:none}}'
     + '.st-item.rl .st-drawer-in{border-top-color:rgba(181,54,30,.6);gap:10px;}.st-ammo{font-size:13px;color:#6b4c28;white-space:nowrap;}'
     + '.st-chip.rl{flex:1;background:#7a2a14;color:#ffe6c0;flex-direction:row;gap:8px;}.st-chip.rl b{font-size:19px;}'
     + '.st-sub{font-size:12px;color:#6b4c28;line-height:1.1;margin-top:1px;}'
@@ -174,6 +177,7 @@
     back.appendChild(panel); o.parent.appendChild(back);
 
     var sub = false;   // 「ほかの武器」の一覧を見ているか
+    var busy = false, flashId = null;   // その場で込めている最中・込め終わって光らせる行
     // 「よく使う」＝最近使った順に上から（端末に覚える。o.who があれば人ごと）。まだ使っていない分は、初めから fav の物を下に
     var RKEY = 'skillRecent' + (o.who ? '_'+o.who : ''), recent = [];
     try{ recent = JSON.parse(localStorage.getItem(RKEY) || '[]') || []; }catch(_){ recent = []; }
@@ -248,6 +252,8 @@
       var low = !dark && s.cost!=null && s.cost > points;
       var gun = !dark && !s.reload && s.modes && s.shotsOf;
       var it = el('div', 'st-item'+(gun?' gun':'')+(dark?' dark':'')+(low?' off':'')+(s.reload?' rl':'')+(!dark && openId===s.id?' open':''));
+      if (!s.reload && flashId && s.id === flashId) it.classList.add('flash');
+      if (s.reload && o.reload) it.appendChild(el('div', 'st-fill'));
       var row = el('div', 'st-row');
       row.appendChild(el('div', 'st-ic', s.icon||'◆'));
       var two = !!s.costOf;   // 撃つ技能：名前の下に小さく「弾 8/8　狙1P＋撃1P」
@@ -283,6 +289,7 @@
         row.addEventListener('click', function(e){
           e.stopPropagation();
           if (low || (n<1 && !s.reload && !gun)){ H('warn'); it.classList.remove('st-shake'); void it.offsetWidth; it.classList.add('st-shake'); return; }
+          if (s.reload && o.reload){ reloadHere(s, it); return; }   // その場で込める（表は閉じない）
           if (single){ it.classList.add('open'); finish(s, 1); return; }
           H('tick'); openId = (openId===s.id) ? null : s.id;
           // 開いている行をつけかえる（他の行は閉じる）
@@ -308,8 +315,21 @@
       if (ng.length){ list.appendChild(el('div', 'st-sep', '― '+D.unusableLabel+' ―')); ng.forEach(function(s){ list.appendChild(item(s, true)); }); }
     }
 
+    function reloadHere(s, it){
+      if (busy) return; busy = true; H('click');
+      it.style.setProperty('--rl', '0.6s'); void it.offsetWidth; it.classList.add('loading');
+      var t0 = Date.now();
+      Promise.resolve(o.reload(s)).then(function(res){
+        setTimeout(function(){
+          busy = false; if (!res || done) return;
+          skills = res.skills || skills; if (res.points != null) points = res.points;
+          flashId = s.id; openId = null; drawPts(); draw(); flashId = null; H('thud');
+        }, Math.max(0, 600 - (Date.now() - t0)));
+      }, function(){ busy = false; it.classList.remove('loading'); });
+    }
+
     // 表の外をタップで閉じる
-    back.addEventListener('click', function(){ finish(null); });
+    back.addEventListener('click', function(){ if (!busy) finish(null); });
     panel.addEventListener('click', function(e){ e.stopPropagation(); });
 
     function finish(s, count, ex){
