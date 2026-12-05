@@ -410,7 +410,7 @@ function create(opt){
     var foot = new THREE.PointLight(DEFAULTS.self.color, u.side==='ally' ? DEFAULTS.self.power : 0, DEFAULTS.self.dist, 2); foot.position.y = DEFAULTS.self.height; g.add(foot);
     var k3 = null;
     if (u.model && window.Chara3D){ var hold = new THREE.Group(); g.add(hold);
-      k3 = window.Chara3D.create({ url:u.model, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height, rim:DEFAULTS.rim }); }
+      k3 = window.Chara3D.create({ url:u.model, clipsFrom:u.clips, parent:hold, height:u.height || window.Chara3D.DEFAULTS.height, rim:DEFAULTS.rim }); }
     var fl = new THREE.PointLight(DEFAULTS.face.color, DEFAULTS.face.power, DEFAULTS.face.dist, 2); scene.add(fl);
     var U = { id:u.id, k3:k3, fl:fl, foot:foot, blob:blob, body:body, nose:nose, side:u.side, g:g, c:u.c, r:u.r, x:cx(u.c), z:cz(u.r), dir:(u.dir!=null ? u.dir : 0), face:(u.dir!=null ? u.dir : 0),
       mv:null, light:null, lkind:'none', target:new THREE.Object3D(), t:Math.random()*10 };

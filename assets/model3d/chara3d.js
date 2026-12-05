@@ -22,6 +22,8 @@
 //
 // 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
 //   var k = Chara3D.create({ url:..., parent:入れ物 });  向き・位置は入れ物を動かす。影も落ちる。描くのは盤の側
+// 動きの入っていないモデル：clipsFrom に同じ骨のモデルを渡すと、その動きを借りる（グール←狂信者）
+//   var k = Chara3D.create({ url:'.../ghoul.glb', clipsFrom:'.../fanatic.glb', parent:入れ物 });
 //
 // 1マス＝長さ1。キャラの背の高さは DEFAULTS.height（マス）。
 
@@ -197,7 +199,8 @@ function Inst(opt){
   this.sun = new THREE.DirectionalLight(0xfff2dd, DEFAULTS.sun); this.sun.position.set(-1.5, 3, 2); this.scene.add(this.sun);
   this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
   this.holder = new THREE.Group(); (this.parent || this.scene).add(this.holder);
-  preload(opt.url).then(function(g){
+  Promise.all([preload(opt.url), opt.clipsFrom ? preload(opt.clipsFrom) : null]).then(function(gs){
+    var g = gs[0], lend = gs[1];
     if (self.dead) return;
     var m = SkeletonUtils.clone(g.scene);
     m.updateMatrixWorld(true);
@@ -212,6 +215,7 @@ function Inst(opt){
     self.holder.add(m); self.model = m;
     self.mixer = new THREE.AnimationMixer(m);
     self.clips = {}; g.animations.forEach(function(c){ self.clips[c.name] = c; });
+    if (lend) lend.animations.forEach(function(c){ if (!self.clips[c.name]) self.clips[c.name] = c; });   // 足りない動きは借りる
     self.spine = bone(m, 'Spine2'); self.head = bone(m, 'Head');
     self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftArm','LeftForeArm','RightArm','RightForeArm','LeftUpLeg','LeftLeg','RightUpLeg','RightLeg','LeftFoot','RightFoot'].forEach(function(n){ self.B[n] = boneExact(m, n); });
     self.idleT = findIdle(self, g);

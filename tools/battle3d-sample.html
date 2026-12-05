@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.77.1">
+<meta name="page-ver" content="1.78.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -91,8 +91,8 @@
 <script src="../assets/battle/aim-trial.js?v=1.74.0"></script>   <!-- 試し打ち：この行と部品を消しても本体は変わらない -->
 <script src="../assets/battle/aim-tune-panel.js?v=1.75.0"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
-<script type="module" src="../assets/model3d/chara3d.js?v=1.77.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.73.0"></script>
+<script type="module" src="../assets/model3d/chara3d.js?v=1.78.0"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.78.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
 <script src="../assets/items/item-bag.js?v=1.73.0"></script>
@@ -175,7 +175,7 @@
     put(6,5,1); put(6,6,1); put(3,7,5); put(9,8,1);   // 木箱（1段ぶん）と樽
     return { cols:12, rows:10, cells:cells, obs:OBS, levels:levels };
   }
-  var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb';
+  var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb', GHOUL = '../assets/model3d/ghoul.glb';   // グールは動きが無いので狂信者の動きを借りる（clips）
   var MAPS = {
     dock:{ name:'埠頭', make:dock, amb:'港', view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
       prop:{ id:'cthulhu', url:'../assets/model3d/cthulhu.glb', x:14, z:-130, y:-62, height:180, rotY:0 },
@@ -190,19 +190,22 @@
         { id:'a2', side:'ally', c:15, r:15, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:12, r:8, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:16, r:9, dir:90, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40, kind:'fanatic' },
-        { id:'e3', side:'enemy', c:14, r:6, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' } ] },
+        { id:'e3', side:'enemy', c:14, r:6, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
+        { id:'e4', side:'enemy', c:13, r:9, dir:90, name:'グール', model:GHOUL, clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     room:{ name:'見本の部屋', make:sampleRoom, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:11 },
       units:[ { id:'a1', side:'ally', c:2, r:6, dir:270, name:'探索者A', model:HERO, hp:12, dex:60 },
         { id:'a2', side:'ally', c:3, r:6, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:9, r:4, dir:180, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40, kind:'fanatic' },
-        { id:'e3', side:'enemy', c:9, r:2, dir:180, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' } ] },
+        { id:'e3', side:'enemy', c:9, r:2, dir:180, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
+        { id:'e4', side:'enemy', c:8, r:3, dir:180, name:'グール', model:GHOUL, clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     terrace:{ name:'高台（0〜5段）', make:terrace, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:12 },
       units:[ { id:'a1', side:'ally', c:3, r:8, dir:270, name:'探索者A', model:HERO, hp:12, dex:60 },
         { id:'a2', side:'ally', c:6, r:8, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:1, r:0, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:10, r:6, dir:90, name:'狂信者B', model:FAN, height:1.55, hp:8, dex:40, kind:'fanatic' },
-        { id:'e3', side:'enemy', c:6, r:1, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' } ] } };
+        { id:'e3', side:'enemy', c:6, r:1, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
+        { id:'e4', side:'enemy', c:9, r:2, dir:90, name:'グール', model:GHOUL, clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] } };
   var MAP_ORDER = ['dock', 'room', 'terrace'];
   // 仮の技能（本番は探索者シートの技能を渡す）。anim＝3Dキャラの動き、shoot＝見通しが要る
   var SKILLS = [
@@ -288,6 +291,9 @@
     fanatic:{ label:'人間・教団の信者', armor:1, use:'鉈',
       desc:'教団に心を売り渡した者たち。痛みを恐れず、儀式を邪魔する者には迷わず刃を向ける。厚手のローブの下に、薄い革の胸当てを着込んでいる。',
       weapons:[ { name:'鉈', range:'近く', seen:true }, { name:'隠しナイフ', range:'近く', seen:false } ] },
+    ghoul:{ label:'人ならざるもの・食屍鬼', armor:2, use:'かぎ爪',
+      desc:'墓地の地下に巣くい、屍肉を喰らう犬に似た顔の怪物。ゴムのような灰色の皮膚は刃も弾もはじきやすく、鋭いかぎ爪と牙で襲いかかる。',
+      weapons:[ { name:'かぎ爪', range:'近く', seen:true }, { name:'牙', range:'近く', seen:true } ] },
     gunner:{ label:'人間・教団の見張り', armor:3, use:'ハンドガン',
       desc:'教団の見張り役。銃の扱いに慣れ、物陰から冷静に狙ってくる。服の下に古い防弾ベストを着ており、弾が通りにくい。',
       weapons:[ { name:'ハンドガン', range:'遠く', seen:false } ] } };
