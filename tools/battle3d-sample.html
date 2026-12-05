@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.80.0">
+<meta name="page-ver" content="1.81.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -175,7 +175,7 @@
     put(6,5,1); put(6,6,1); put(3,7,5); put(9,8,1);   // 木箱（1段ぶん）と樽
     return { cols:12, rows:10, cells:cells, obs:OBS, levels:levels };
   }
-  var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb', GHOUL = '../assets/model3d/ghoul.glb', DEEP = '../assets/model3d/deep_one.glb', STUDENT = '../assets/model3d/student_m.glb';   // 大学生は骨の種類が違うので探索者の動きを移す（motion）   // グールは動きが無いので狂信者の動きを借りる（clips）
+  var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb', GHOUL = '../assets/model3d/ghoul.glb', DEEP = '../assets/model3d/deep_one.glb', STUDENT = '../assets/model3d/student_m.glb', STUDENT_F = '../assets/model3d/student_f.glb';   // 大学生は骨の種類が違うので探索者の動きを移す（motion）   // グールは動きが無いので狂信者の動きを借りる（clips）
   var MAPS = {
     dock:{ name:'埠頭', make:dock, amb:'港', view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
       prop:{ id:'cthulhu', url:'../assets/model3d/cthulhu.glb', x:14, z:-130, y:-62, height:180, rotY:0 },
@@ -187,21 +187,21 @@
         { type:'warehouse', c:52, r:44, rotY:180 },
         { type:'lamp', c:3, r:24.4, rotY:180 }, { type:'lamp', c:25, r:24.4, rotY:180, flicker:true }, { type:'lamp', c:8.5, r:17.6, rotY:90 }, { type:'lamp', c:19.5, r:17.6, rotY:-90 } ],
       units:[ { id:'a1', side:'ally', c:13, r:15, dir:270, name:'探索者A', model:STUDENT, motion:HERO, hp:12, dex:60 },
-        { id:'a2', side:'ally', c:15, r:15, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
+        { id:'a2', side:'ally', c:15, r:15, dir:270, name:'探索者B', model:STUDENT_F, motion:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:12, r:8, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:16, r:9, dir:90, name:'深きもの', model:DEEP, clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:14, r:6, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
         { id:'e4', side:'enemy', c:13, r:9, dir:90, name:'グール', model:GHOUL, clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     room:{ name:'見本の部屋', make:sampleRoom, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:11 },
       units:[ { id:'a1', side:'ally', c:2, r:6, dir:270, name:'探索者A', model:STUDENT, motion:HERO, hp:12, dex:60 },
-        { id:'a2', side:'ally', c:3, r:6, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
+        { id:'a2', side:'ally', c:3, r:6, dir:270, name:'探索者B', model:STUDENT_F, motion:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:9, r:4, dir:180, name:'深きもの', model:DEEP, clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:9, r:2, dir:180, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
         { id:'e4', side:'enemy', c:8, r:3, dir:180, name:'グール', model:GHOUL, clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     terrace:{ name:'高台（0〜5段）', make:terrace, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:12 },
       units:[ { id:'a1', side:'ally', c:3, r:8, dir:270, name:'探索者A', model:STUDENT, motion:HERO, hp:12, dex:60 },
-        { id:'a2', side:'ally', c:6, r:8, dir:270, name:'探索者B', model:HERO, hp:11, dex:50 },
+        { id:'a2', side:'ally', c:6, r:8, dir:270, name:'探索者B', model:STUDENT_F, motion:HERO, hp:11, dex:50 },
         { id:'e1', side:'enemy', c:1, r:0, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:10, r:6, dir:90, name:'深きもの', model:DEEP, clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:6, r:1, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
