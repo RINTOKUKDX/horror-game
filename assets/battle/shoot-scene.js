@@ -1,5 +1,5 @@
 // 射撃シーン（ShootScene）
-// 始まる前に「3・2・1」と数える（そのあいだは狙えるが、時間は減らず撃てない）。
+// 始まる前に「3・2・1」と数える（字は数字だけ）（そのあいだは狙えるが、時間は減らず撃てない）。
 // 技能表で選んだP＝撃てる時間。上のバーが減っていく間、画面の左をなぞって狙い（景色が動く）、右の撃つボタンで引き金を引く。
 //   単発：押すたびに1発（離してもう一度押すと次の1発）
 //   3点バースト：押している間だけ撃つが3発で止まる。離して押し直すとまた3発
@@ -25,7 +25,7 @@
 //   }).then(function(r){ r.shots＝[{ id|null }…]（撃った順。散弾は当たった相手ごと）, r.fired＝撃った数, r.have, r.reserve, r.reloads })
 //   ss.stop()
 (function(){
-  var VERSION = '1.5.0';
+  var VERSION = '1.5.1';
   var DEFAULTS = {
     msPerP: 1000,        // 1Pの時間（技能表と同じ）
     drag: .9,            // 指の動き → 景色の動き
@@ -161,7 +161,7 @@
           if (p.look) p.look(ox, oy);
           if (now < c.start){   // 3・2・1
             var n = Math.min(D.count, Math.ceil((c.start - now)/D.countMs)); if (n !== c.cdN){ c.cdN = n; cd.textContent = n; cd.className = 'ssc-cd on'; cd.style.transform = 'translate(-50%,-50%) scale(1.25)'; requestAnimationFrame(function(){ cd.style.transform = 'translate(-50%,-50%) scale(1)'; }); if (p.tick) p.tick(n); }
-          } else if (c.cdN > 0){ c.cdN = 0; cd.textContent = '撃て'; cd.className = 'ssc-cd on go'; if (p.tick) p.tick(0); setTimeout(function(){ if (cd) cd.classList.remove('on'); }, 450); }
+          } else if (c.cdN > 0){ c.cdN = 0; cd.classList.remove('on'); if (p.tick) p.tick(0); }   // 数え終わったら「1」をフェードで消して始める
           var left = Math.max(0, Math.min(p.time || D.msPerP, c.end - now));
           bar.style.transform = 'scaleX(' + (left/(p.time || 1)) + ')'; tm.textContent = c.over ? '' : '残り ' + (left/1000).toFixed(1) + '秒';
           if (!left && !c.over){ c.over = true; c.held = false; btn.classList.remove('down'); tip.style.opacity = '0'; if (c.rl) endReload(true); label(); }   // 時間切れ：リロード中なら込め終わった扱い
