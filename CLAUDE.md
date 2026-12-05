@@ -21,6 +21,8 @@
 - `assets/charmake/character-rules.js` 探索者づくりのルール（計算だけ。数値は DEFAULTS に集約）
 - `assets/model3d/chara3d.js` 3Dキャラ（骨入りGLBを小さな画面に映して動かす。crouch しゃがむ・prone 伏せる（骨を曲げて体ごと倒す）。parent を渡すと3D盤の中に直接立つ。clipsFrom で同じ骨のモデルから動きを借りる（グール←狂信者）。motionFrom で骨の種類が違うモデル（Tripo）へ Mixamo の動きを移す（大学生←探索者）。three.js は assets/lib/three に同梱）
 - `assets/model3d/retarget.js` 動きの移し替え（計算だけ。Mixamo の骨の動きを Tripo の骨へ。最初の姿勢からの回り方を写す。向きも自動でそろえる。骨の対応は DEFAULTS.map）
+- `assets/model3d/motion-shelf.js` 動きの棚（スマホから読み込んだ動き入りGLBを端末にしまい、モデルごとに動きの枠（待機・歩く…）への割り当てを覚えるだけ。当てるのは Chara3D）
+- `assets/model3d/motion-lab.js` モーション確認（キャラを選び動きを1つずつ再生・出どころ（入っている／移した／借りた／追加）を表示・「追加」で棚のGLBの動きを割り当て。見本 tools/motion-lab.html、戦闘の見本の⚙「キャラの動き」から開く）
 - `assets/board/view-control.js` 盤の画角操作（¤ボタン：移動・大きさ／角度・回転、画角ボタン：登録した画角の切り替え）
 - `assets/ring/action-ring.js` 行動の輪（ドーナツ型の行動メニュー。見本 tools/action-ring-sample.html）
 - `assets/ring/sand-glass.js` 砂時計（行動の輪の真ん中。上の砂＝残り行動P・「あと N」、区切りに指をのせると使う分が赤く光る、やり直せる時は光の矢印が回り押すと逆さに回る。見た目だけ）

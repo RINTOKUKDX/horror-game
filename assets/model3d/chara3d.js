@@ -19,6 +19,8 @@
 //   k.handPos() → {x,y,z}  右手の3Dの位置（銃口の光など）
 //   k.ghost(.12)            体をフェードで透かす（狙う時に手前の味方が敵を隠さないように）。k.ghost(1) で戻す
 //   k.dispose()          消す
+//   k.sourceOf('walk')   その動きの出どころ（'added'・'own'・'moved'・'lend'・'pose'・null）。部品 MotionLab が使う
+//   動きの棚（MotionShelf）が読み込まれていれば、割り当てた動きを優先して使う。変えた後は Chara3D.refreshMotions()
 //
 // 盤の中に直接立たせる（3D盤 Board3D 用）：canvas の代わりに parent（three.js の入れ物）を渡す
 //   var k = Chara3D.create({ url:..., parent:入れ物 });  向き・位置は入れ物を動かす。影も落ちる。描くのは盤の側
@@ -232,9 +234,10 @@ function Inst(opt){
     if (self.parent) m.traverse(function(o){ if (o.isMesh){ o.castShadow = true; o.receiveShadow = false; /* 自分の影は受けない（黒いギザギザ対策） */ } });
     self.holder.add(m); self.model = m;
     self.mixer = new THREE.AnimationMixer(m);
-    self.clips = {}; g.animations.forEach(function(c){ self.clips[c.name] = c; });
-    if (moved) moved.forEach(function(c){ if (!self.clips[c.name]) self.clips[c.name] = c; });   // 移し替えた動き
-    if (lend) lend.animations.forEach(function(c){ if (!self.clips[c.name]) self.clips[c.name] = c; });   // 足りない動きは借りる
+    self.clips = {}; self.from = {}; self.added = {}; self._g = g; self._url = opt.url;
+    g.animations.forEach(function(c){ self.clips[c.name] = c; self.from[c.name] = 'own'; });
+    if (moved) moved.forEach(function(c){ if (!self.clips[c.name]){ self.clips[c.name] = c; self.from[c.name] = 'moved'; } });   // 移し替えた動き
+    if (lend) lend.animations.forEach(function(c){ if (!self.clips[c.name]){ self.clips[c.name] = c; self.from[c.name] = 'lend'; } });   // 足りない動きは借りる
     self.spine = bone(m, 'Spine2'); self.head = bone(m, 'Head');
     self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftArm','LeftForeArm','RightArm','RightForeArm','LeftUpLeg','LeftLeg','RightUpLeg','RightLeg','LeftFoot','RightFoot'].forEach(function(n){ self.B[n] = boneExact(m, n); });
     self.idleT = findIdle(self, g);
@@ -246,6 +249,7 @@ function Inst(opt){
     });
     self.ready = true;
     self.play(self.want);
+    loadAdded(self);   // 動きの棚（MotionShelf）で足した動き
   });
   list.push(this);
 }
@@ -265,8 +269,48 @@ function findIdle(self, g){
   return best;
 }
 
+// 動きの棚（MotionShelf）で割り当てた動きを読み込む。骨の種類が違えば移し替える（retarget.js）
+var parsed = {};
+function parseFile(id){
+  if (!parsed[id]) parsed[id] = window.MotionShelf.load(id).then(function(buf){
+    if (!buf) return null;
+    return new Promise(function(ok){ loader.parse(buf, '', ok, function(){ ok(null); }); });
+  });
+  return parsed[id];
+}
+function loadAdded(self){
+  if (!window.MotionShelf || !self.model) return Promise.resolve();
+  var asg = window.MotionShelf.assigned(self._url), slots = Object.keys(asg), next = {};
+  return Promise.all(slots.map(function(slot){
+    var a = asg[slot];
+    return parseFile(a.file).then(function(sg){
+      if (!sg) return;
+      var c = sg.animations.filter(function(x){ return x.name === a.clip; })[0]; if (!c) return;
+      var t = c.tracks[0], bn = t ? t.name.split('.')[0] : '';
+      if (bn && !self.model.getObjectByName(bn)){   // 骨の名前が合わない → 移し替える
+        var mv = retargetClips(self._g, sg, self._url + '|' + a.file);
+        c = mv.filter(function(x){ return x.name === a.clip; })[0]; if (!c) return;
+      }
+      next[slot] = c;
+    });
+  })).then(function(){
+    var cur = self.curName, changed = self.added[cur] !== next[cur];
+    self.added = next;
+    if (changed && self.ready){ self.curName = ''; self.play(self.want, { stay:self.stay, holdAt:self.holdAt }); }
+  });
+}
+Inst.prototype.refreshMotions = function(){ return loadAdded(this); };
+// その動きがどこから来たか：'added'＝棚で足した・'own'＝モデルに入っている・'moved'＝移し替えた・'lend'＝借りた・'pose'＝骨を曲げて作る・null＝無い
+Inst.prototype.sourceOf = function(name){
+  if (name === 'crouch' || name === 'prone') return 'pose';
+  if (this.added && this.added[name]) return 'added';
+  var ns = ALIAS[name] || [name];
+  for (var i=0;i<ns.length;i++) if (this.clips && this.clips[ns[i]]) return this.from[ns[i]] || 'own';
+  return null;
+};
 Inst.prototype.has = function(name){ return !!this.clipOf(name) || name === 'idle'; };
 Inst.prototype.clipOf = function(name){
+  if (this.added && this.added[name]) return this.added[name];
   var ns = ALIAS[name] || [name];
   for (var i=0;i<ns.length;i++) if (this.clips && this.clips[ns[i]]) return this.clips[ns[i]];
   return null;
@@ -439,6 +483,8 @@ window.Chara3D = {
   DEFAULTS: DEFAULTS,
   preload: preload,
   create: function(opt){ return new Inst(opt); },
-  count: function(){ return list.length; }
+  count: function(){ return list.length; },
+  parseGLB: function(id){ return parseFile(id).then(function(g){ return g ? g.animations.map(function(c){ return c.name; }) : []; }); },   // 棚のファイルの中の動きの名前
+  refreshMotions: function(){ return Promise.all(list.map(function(k){ return loadAdded(k); })); },   // 動きの棚の割り当てが変わった時に全キャラへ
 };
 window.dispatchEvent(new Event('chara3d-ready'));
