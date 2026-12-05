@@ -19,7 +19,7 @@
 //   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.5.3';
+  var VERSION = '1.6.0';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -78,7 +78,7 @@
     + '.st-item.gun.open .st-drawer{max-height:150px;}'
     + '.gn{display:flex;align-items:center;gap:10px;padding:6px 10px 8px 12px;border-top:1px dashed rgba(120,80,30,.5);}'
     + '.gn-sel{position:relative;width:180px;height:108px;flex:none;border-radius:10px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;'
-    + 'background:radial-gradient(ellipse at 30% 20%,#2e2e2e,#161616 70%);box-shadow:inset 0 2px 6px rgba(0,0,0,.9),inset 0 0 0 1px rgba(255,255,255,.05),0 1px 0 rgba(255,235,190,.5);}'
+    + 'background:radial-gradient(ellipse at 30% 20%,#2c2a26,#151412 70%);box-shadow:inset 0 2px 6px rgba(0,0,0,.9),inset 0 0 0 1px rgba(255,255,255,.05),0 1px 0 rgba(255,235,190,.5);}'
     + '.gn-sel{overflow:hidden;}.gn-sel svg{position:absolute;inset:0;}'
     + '.gn-ic{opacity:.45;transition:opacity .25s;}.gn-ic.no{opacity:.13;}'
     + '.gn-ic.sel{opacity:1;animation:gn-glow 1.6s ease-in-out infinite;}'
@@ -110,7 +110,7 @@
   var SVGNS = 'http://www.w3.org/2000/svg';
   // 撃ち方の切替（実銃のセレクターを見本に）：黒い樹脂の板にオレンジの線で弾の絵。しずく形のレバーが軸で回り、根元の白い線が選んだ絵を指す（細い先は指をかける所）
   //   単発・3点バースト・フルオートが全部ある銃：安全装置（白・見た目だけで選べない）・単発・3点・フルオートの4つ　／　単発とフルオートの銃：その2つ　／　単発だけの銃：切替は出さない
-  var PIV = [124, 48], OR = '#e06a2c', SELW = 180, SELH = 108;
+  var PIV = [124, 48], OR = '#c8662f', SELW = 180, SELH = 108;
   var LAYOUT = {
     4: { safe:{ a:270, r:44, n:0 }, semi:{ a:222, r:56, n:1 }, burst:{ a:183, r:62, n:3 }, full:{ a:148, r:62, n:5 } },   // 絵の置き場所（軸からの向き°・距離）と弾の数
     2: { semi:{ a:222, r:56, n:1 }, full:{ a:160, r:60, n:5 } }
@@ -125,18 +125,29 @@
     return out + '<rect x="'+(x-8)+'" y="'+(y-8)+'" width="'+(w+16)+'" height="'+(h+16)+'" fill="transparent"/></g>';
   }
   function selectorSvg(L){
+    // 古い青焼きの鉄（トンプソン風）：まだらに擦れた青黒い鉄、角だけ銀色に剥げ、ところどころ赤茶の錆。板には細かい擦り傷
     var sv = '<svg viewBox="0 0 '+SELW+' '+SELH+'" width="'+SELW+'" height="'+SELH+'"><defs>'
-      + '<linearGradient id="gnL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#22262b"/><stop offset=".16" stop-color="#8d949d"/><stop offset=".3" stop-color="#eef2f6"/><stop offset=".42" stop-color="#9aa1a9"/><stop offset=".66" stop-color="#3b4047"/><stop offset="1" stop-color="#121417"/></linearGradient>'
-      + '<radialGradient id="gnK" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#f4f6f8"/><stop offset=".35" stop-color="#9aa1a9"/><stop offset=".8" stop-color="#3a3f46"/><stop offset="1" stop-color="#15181b"/></radialGradient>'
+      + '<linearGradient id="gnL" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#121417"/><stop offset=".2" stop-color="#3d4450"/><stop offset=".34" stop-color="#a7adb3"/><stop offset=".44" stop-color="#58606c"/><stop offset=".72" stop-color="#262a31"/><stop offset="1" stop-color="#08090b"/></linearGradient>'
+      + '<radialGradient id="gnK" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#b9bdc0"/><stop offset=".35" stop-color="#5a616b"/><stop offset=".8" stop-color="#22262c"/><stop offset="1" stop-color="#0a0b0d"/></radialGradient>'
+      + '<filter id="gnR" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7"/><feColorMatrix values="0 0 0 0 .45  0 0 0 0 .22  0 0 0 0 .08  0 0 0 -2.4 1.25"/><feComposite in2="SourceGraphic" operator="in"/></filter>'
+      + '<filter id="gnW"><feTurbulence type="fractalNoise" baseFrequency="1.6" numOctaves="1" seed="3"/><feDisplacementMap in="SourceGraphic" scale="1.6"/></filter>'
       + '<filter id="gnS" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="1.5" dy="2.5" stdDeviation="2" flood-color="#000" flood-opacity=".85"/></filter></defs>';
+    // 板の擦り傷
+    var sc = ''; for (var i=0;i<14;i++){ var x = (i*53)%SELW, y = (i*37)%SELH, l = 10 + (i*7)%22, an = -20 + (i*29)%40;
+      sc += '<line x1="'+x+'" y1="'+y+'" x2="'+(x + l*Math.cos(an*Math.PI/180))+'" y2="'+(y + l*Math.sin(an*Math.PI/180))+'" stroke="rgba(255,255,255,'+(0.04 + (i%3)*0.02)+')" stroke-width=".6"/>'; }
+    sv += '<g>'+sc+'</g><g filter="url(#gnW)">';
     Object.keys(L).forEach(function(m){ sv += modeIcon(m, L[m]); });
-    // レバー：根元（軸）から右へ白い指し線、左へ細くなる指かけ。CSS で回して白い線を絵へ向ける
+    sv += '</g>';
+    // レバー（トンプソン風の細い鉄の板）：先で絵を指す。根元はギザギザの丸い軸。CSS で回す
+    var kn = ''; for (var k=0;k<20;k++){ var t = k*18*Math.PI/180; kn += '<line x1="'+(Math.cos(t)*13)+'" y1="'+(Math.sin(t)*13)+'" x2="'+(Math.cos(t)*10)+'" y2="'+(Math.sin(t)*10)+'" stroke="#050607" stroke-width="1"/>'; }
     sv += '<g transform="translate('+PIV[0]+' '+PIV[1]+')"><g class="gn-lv">'
-      + '<path filter="url(#gnS)" d="M0,-16 C-14,-16 -28,-9 -40,-6 Q-49,0 -40,6 C-28,9 -14,16 0,16 A16,16 0 0 0 0,-16Z" fill="url(#gnL)" stroke="#0a0b0d" stroke-width="1"/>'
-      + '<path d="M3,-13 C-12,-14 -27,-8 -38,-5" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="1"/>'
-      + '<g stroke="rgba(0,0,0,.45)" stroke-width="1"><line x1="-24" y1="-8" x2="-24" y2="8"/><line x1="-29" y1="-7" x2="-29" y2="7"/><line x1="-34" y1="-6" x2="-34" y2="6"/></g>'
-      + '<line x1="6" y1="0" x2="36" y2="0" stroke="#f4f4f4" stroke-width="1.8"/>'
-      + '<circle r="4.5" fill="url(#gnK)" stroke="#0b0c0e" stroke-width="1"/><line x1="-3" y1="0" x2="3" y2="0" stroke="#1a1c1f" stroke-width="1.2"/>'
+      + '<path filter="url(#gnS)" d="M0,-9 L38,-5 Q45,0 38,5 L0,9Z" fill="url(#gnL)" stroke="#050607" stroke-width="1"/>'
+      + '<path d="M2,-9 L38,-5 Q45,0 38,5 L2,9Z" fill="#000" filter="url(#gnR)" opacity=".55"/>'
+      + '<path d="M3,-6 L38,-2.6" stroke="rgba(220,225,230,.55)" stroke-width=".9"/>'
+      + '<line x1="16" y1="0" x2="36" y2="0" stroke="rgba(235,230,215,.75)" stroke-width="1.4" stroke-dasharray="7 1.2 5 1.5 6"/>'
+      + '<circle r="13" fill="url(#gnK)" stroke="#050607" stroke-width="1"/>' + kn
+      + '<circle r="9.5" fill="url(#gnK)" stroke="rgba(0,0,0,.6)"/><circle r="10" fill="#000" filter="url(#gnR)" opacity=".7"/>'
+      + '<circle r="3.6" fill="#2a2e33" stroke="#050607"/><line x1="-2.6" y1="0" x2="2.6" y2="0" stroke="#0a0b0c" stroke-width="1.2"/>'
       + '</g></g></svg>';
     return sv;
   }
