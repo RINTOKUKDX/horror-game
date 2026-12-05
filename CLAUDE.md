@@ -25,7 +25,7 @@
 - `assets/ring/ring-back.js` 戻る輪（輪が消えている間ずっと出す：移動・狙う・技能表・持ち物・何もしていない時。行動の輪が縮んで小さな丸い「戻る」ボタンになる。押すとフェードで消える）
 - `assets/fx/screen-fx.js` 画面効果（ビネット・フィルムノイズ・ブロックノイズ。フェードで出入り）
 - `assets/fx/float-text.js` 浮かぶ文字（上の字幕をフェードで出し入れ・頭上のダメージ数字）
-- `assets/skilltable/skill-table.js` 技能表（行動の輪の「技能」で出す横の表。撃ち方のある銃は弾の絵＋レバーで切替・Pのドラムで選ぶ。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
+- `assets/skilltable/skill-table.js` 技能表（「よく使う」は最近使った順・人ごとに端末に覚える。行動の輪の「技能」で出す横の表。撃ち方のある銃は弾の絵＋レバーで切替・Pのドラムで選ぶ。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
 - `assets/board3d/board3d.js` 3D盤（床・壁・家具を three.js で描く。懐中電灯の本物の光と影、なめらかに追うカメラ。見本 tools/board3d-sample.html）
 - `assets/board3d/scenery.js` 背景の建物（クレーン・倉庫・街灯・陸地を形の組み合わせで作る。3D盤の addScenery から使う）
 - `assets/board3d/battle-camera.js` 戦闘のカメラ（場面ごと：全体・行動の輪・技能表・移動・攻撃。画角は CameraTuner で登録した値を使う）
