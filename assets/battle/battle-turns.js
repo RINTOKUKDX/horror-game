@@ -59,6 +59,7 @@
 //   「調べる」が押されると info（{ cells:[[c,r]…], mod, rate, label }）で判定（成功率＝info.rate）→ view.studyArea(人, 技能, 円の中の見える敵[], 成功, info) → [文…]
 //   view.fireButton(null) が呼ばれた時に、ページは円も消す。bt.back()＝狙い（撃つボタン・円）を出した状態から1つ戻って敵を選び直せる。state().armed＝その状態か
 // 敵が攻撃する時 view.enemyWeapon(敵)（使った武器が分かる）
+// 技能は1手番に1回（撃った後も）。使ったあとは、満タンでない銃（view.canReload(u, 技能) が false でない・壊れていない）があれば行動の輪の「技能」が「リロード」に変わり、押すとその銃だけの一覧 → P を使ってリロード
 // 射撃シーン：撃ち方のある銃（技能表で P を選ぶ）は view.shootScene(撃つ人, 相手, 技能, 'critical'|'success'|'fail') → Promise<{ shots:[{ unit|null }], reloads }>。
 //   出目 95〜98 は弾づまり（view.jam → 語り → 手番終わり）、99〜100 は暴発（view.misfire → 自傷 → view.breakGun）。view.gunBroken(u, 技能) が true の銃は使えない
 // 照準のミニゲーム：view.aimGame(撃つ人, 相手, 回数, 技能) → Promise<[{ unit|null }…]> があると、遠距離（shoot）は狙いの演出のあとミニゲームで撃つ。
@@ -66,7 +67,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.32.0';
+  var VERSION = '1.33.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -124,7 +125,22 @@
     function aimRange(s){ var A = Object.assign({}, R.aimP, s.aimP), ls = (s.range && s.range.length ? s.range : ['near', 'mid', 'far']).map(function(k){ return A[k]; }); return [Math.min.apply(null, ls), Math.max.apply(null, ls)]; }
     function hitDist(a, t){ return G ? G.hitDist(a, t) : dist(a, t); }
     function skillCost(){ var c = 99; skills.forEach(function(s){ var v = (s.shoot && s.modes && s.modes.length) ? 1 : (s.cost || 0); if (v < c) c = v; }); return c === 99 ? 3 : c; }   // 技能の中で一番安いP（撃ち方のある銃は1Pから）
-    function actionsFor(u){ return actions.map(function(it){ if (it.id==='skill' && T && T.used) return Object.assign({}, it, { off:true });   // 技能は1手番に1回：使ったら押せない
+    // 技能を使ったあと：弾が満タンでない銃（予備の弾がある）があれば、行動の輪の「技能」は「リロード」に変わる。無ければ押せない
+    function reloadRows(u){
+      var rows = [];
+      skills.forEach(function(s){
+        if (!(s.ammo && s.reloadP)) return;
+        var h = call('ammoOf', u, s); if (h == null || h >= s.ammo) return;
+        if (V.canReload && !call('canReload', u, s)) return;
+        if (V.gunBroken && call('gunBroken', u, s)) return;
+        rows.push(Object.assign({}, s, { name:s.name + ' リロード', fav:true, other:false, reload:true, cost:s.reloadP, max:1, have:h, usable:true, dmg:'' }));
+      });
+      return rows;
+    }
+    function actionsFor(u){ return actions.map(function(it){
+      if (it.id==='skill' && T && T.used){   // 技能は1手番に1回：使ったら押せない（リロードできる銃があれば「リロード」に変わる）
+        var rr = reloadRows(u);
+        return rr.length ? Object.assign({}, it, { label:'リロード', cost:Math.min.apply(null, rr.map(function(x){ return x.cost; })), off:false }) : Object.assign({}, it, { off:true }); }
       if (it.id==='skill') it = Object.assign({}, it, { cost:skillCost() });
       return it.id==='stance' && G ? G.items(!!call('nextToCover', u)) : it; }); }
 
@@ -178,6 +194,11 @@
       if (it.id==='skill'){
         T.mode = 'skill';
         var list = [];
+        if (T.used){   // 技能は使った：リロードだけ
+          list = reloadRows(u);
+          call('openSkills', u, list, T.pts, function(sk){ doReload(u, sk); }, function(){ backToRing(); });
+          return;
+        }
         skills.forEach(function(s){
           var h = s.ammo ? call('ammoOf', u, s) : null, o = Object.assign({}, s);
           if (s.shoot && V.gunBroken && call('gunBroken', u, s)){ list.push(Object.assign(o, { name:s.name + '（壊れている）', usable:false })); return; }   // 暴発で壊れた銃
@@ -304,7 +325,7 @@
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
     async function useSkill(u, sk, n, target, item, area){
       if (sk.chosenP != null && sk.shoot && target && V.shootScene){ T.pts -= sk.chosenP; T.shots[sk.id] = (T.shots[sk.id] || 0) + 1; return shootTurn(u, sk, target); }   // 新しい射撃シーン
-      if (pointed(sk) && target){ T.shots[sk.id] = (T.shots[sk.id] || 0) + n; T.pts -= sk.chosenP != null ? sk.chosenP : aimPOf(sk, u, target) + firePOf(sk, n); }   // 撃つ技能：狙うP＋撃つP。何度でも撃てる
+      if (pointed(sk) && target){ T.used = true; T.shots[sk.id] = (T.shots[sk.id] || 0) + n; T.pts -= sk.chosenP != null ? sk.chosenP : aimPOf(sk, u, target) + firePOf(sk, n); }   // 撃つ技能：狙うP＋撃つP。何度でも撃てる
       else { T.used = true; T.pts -= (sk.cost||0) * n; }   // 技能は種類を問わず1手番に1回（連射できる物は、その1回で発数を選ぶ）
       T.mode = 'busy';
       var shoot = !!(target && sk.shoot && V.aim), aimer = !!(target && (sk.shoot || sk.throw) && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
@@ -398,7 +419,7 @@
     }
     // 射撃シーン（選んだP＝撃てる時間）：狙いの演出 → 命中判定1回（結果でブレが変わる・95〜98弾づまり・99〜100暴発）→ 射撃シーン → 当たった弾ごとにダメージ
     async function shootTurn(u, sk, t){
-      T.mode = 'busy'; refreshUndo();
+      T.used = true; T.mode = 'busy'; refreshUndo();   // 技能は1回使った
       var aimed = T.aimT === t; T.aimT = null;
       call('face', u, t); call('anim', u, sk.anim || 'fire');
       await (aimed ? wait(W.next) : call('aim', u, t, 1, sk)); if (!T) return;
