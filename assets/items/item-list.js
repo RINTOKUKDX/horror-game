@@ -5,6 +5,7 @@
 //   ItemList.get('handgun')                 → 品物（無ければ null）
 //   ItemList.list({ cat:'拳銃' })            → 条件に合う品物の並び（cat・basic・shoot:true（撃てる物）など）
 //   ItemList.cats                            → 分類の並び（一覧の画面のタブの順）
+//   ItemList.modesOf(品物) → 撃ち方の並び（無ければ ['semi']）  ItemList.MODES → { semi:{ name:'単発', n:1 }, burst:{ name:'3点バースト', n:3 }, full:{ name:'フルオート', n:0 } }（n＝1回押して出る発数、0＝押している間）
 //   ItemList.band(マス)                      → 'near' | 'mid' | 'far'（距離の区分）
 //   ItemList.BANDS                           → 距離の区分のマス数と名前
 //
@@ -15,6 +16,9 @@
 //             reload:リロードの行動P（0＝使い捨てで弾込め無し）, malf:故障ナンバー（ダイスがこれ以上で弾詰まり）,
 //             per1P:1Pで撃てる弾の数（連射できる銃ほど多い。省略は kick があれば3、なければ1）, perTurn:1手番に撃てる数の上限（狙撃銃は1。省略は無し）,
 //             gap:連射の間（ミリ秒。見た目の撃つ速さ。省略は標準＝300）,
+//             modes:撃ち方（実銃にある物だけ。'semi'＝単発・'burst'＝3点バースト・'full'＝フルオート。省略は ['semi']）,
+//             rof:{ semi, burst, full }＝撃つ間隔（ミリ秒。semi は押し直しの最短、burst は3発のあいだ、full は連射）, reloadSec:リロードの動きの秒数,
+//             ammoType:弾の種類（口径。手持ちの弾を数える単位。省略は null）,
 //             sway:ブレの強さ（1が普通・小さいほど安定）, scope:スコープ付き, kick:何発目から照準が大きく跳ねるか（null＝跳ねない）,
 //             burst:{ r:炸裂の半径マス, fall:1マス外へ行くごとの威力の割合 }（null＝炸裂しない）, fire:燃える } | null,
 //     melee:{ dmg:'1D4', misuse:true（本来の使い方ではない＝殴ると耐久が減る） } | null,
@@ -28,7 +32,7 @@
 //   ItemList.obtain(品物) → '職業：警察官' などの文   ItemList.QUALITY → 完成度の並び
 // 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
 (function(){
-  var VERSION = '1.4.0';
+  var VERSION = '1.5.0';
   var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
   var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '弓', '爆発物', '近接武器', '護身具', '日用品', '製作'];
   // 手に入れ方：anyone＝だれでも（店・家にある）、job＝職業があれば（job に職業名）、steal＝奪う・裏ルート、rare＝海外の舞台や特別なルート、craft＝製作で作る
@@ -37,7 +41,7 @@
   var N = ['near'], NM = ['near', 'mid'], NMF = ['near', 'mid', 'far'], MF = ['mid', 'far'];
   var FIRE_MELEE = { dmg:'1D4', misuse:true }, LONG_MELEE = { dmg:'1D6', misuse:true }, HEAVY_MELEE = { dmg:'1D8', misuse:true };
   var GUN_THROW = { dmg:'1D3', max:4, misuse:true }, LONG_THROW = { dmg:'1D4', max:3, misuse:true };
-  function gun(o){ var g = Object.assign({ min:0, shots:1, reload:3, malf:100, sway:1, scope:false, kick:null, burst:null, fire:false, per1P:null, perTurn:null, gap:null }, o); if (g.per1P == null) g.per1P = g.kick ? 3 : 1; return g; }   // 1Pで撃てる数：連射する銃（kick あり）は3、ほかは1
+  function gun(o){ var g = Object.assign({ min:0, shots:1, reload:3, malf:100, sway:1, scope:false, kick:null, burst:null, fire:false, per1P:null, perTurn:null, gap:null, modes:['semi'], rof:null, reloadSec:2.5, ammoType:null }, o); if (g.per1P == null) g.per1P = g.kick ? 3 : 1; return g; }   // 1Pで撃てる数：連射する銃（kick あり）は3、ほかは1
 
   var ITEMS = [
     // ===== 拳銃（射撃・近〜中距離）=====
@@ -229,6 +233,32 @@
   ];
 
 
+  // ===== 実銃の撃ち方・撃つ間隔・リロードの秒数・弾の種類（1920年代〜現代の実銃に合わせた仮の値）=====
+  //   単発だけの銃が多い。切替つまみのある銃だけ modes が増える（マシンガン＝トンプソン：単発/フルオート、MP40：フルオートのみ、89式：単発/3点バースト/連発）
+  var ROF = { semi:350, burst:130, full:150 };
+  var GUNFIX = {
+    handgun:{ ammoType:'9mm' }, derringer:{ ammoType:'.41', reloadSec:3 }, pistol25:{ ammoType:'.25ACP' },
+    rev32:{ ammoType:'.32S&W', reloadSec:4, rof:{ semi:450 } }, rev38:{ ammoType:'.38Spl', reloadSec:4, rof:{ semi:450 } }, auto45:{ ammoType:'.45ACP' },
+    magnum:{ ammoType:'.357Mag', reloadSec:4, rof:{ semi:500 } }, mauser:{ ammoType:'7.63mm', reloadSec:3 },
+    rifle:{ ammoType:'.30-06', reloadSec:3.5, rof:{ semi:1500 } }, rifle22:{ ammoType:'.22LR', reloadSec:3, rof:{ semi:900 } },
+    lever3030:{ ammoType:'.30-30', reloadSec:3.5, rof:{ semi:900 } }, enfield:{ ammoType:'.303', reloadSec:3.5, rof:{ semi:1400 } },
+    sniper:{ ammoType:'.30-06', reloadSec:4, rof:{ semi:1800 } }, elephant:{ ammoType:'.577', reloadSec:4, rof:{ semi:600 } },
+    shotgun:{ ammoType:'12ga', reloadSec:3.5, rof:{ semi:500 } }, sawedoff:{ ammoType:'12ga', reloadSec:3, rof:{ semi:500 } },
+    gauge20:{ ammoType:'20ga', reloadSec:3.5, rof:{ semi:500 } }, pump:{ ammoType:'12ga', reloadSec:4, rof:{ semi:1000 } },
+    machinegun:{ modes:['semi', 'full'], ammoType:'.45ACP', reloadSec:2.5, rof:{ full:150 } },
+    mp40:{ modes:['full'], ammoType:'9mm', reloadSec:2.5, rof:{ full:170 } },
+    sten:{ modes:['semi', 'full'], ammoType:'9mm', reloadSec:2.5, rof:{ full:160 } },
+    bar:{ modes:['semi', 'full'], ammoType:'.30-06', reloadSec:3, rof:{ full:180 } },
+    lewis:{ modes:['full'], ammoType:'.303', reloadSec:4, rof:{ full:170 } },
+    newnambu:{ ammoType:'.38Spl', reloadSec:4, rof:{ semi:450 } }, p220:{ ammoType:'9mm' }, tokarev:{ ammoType:'7.62x25' },
+    zipgun:{ ammoType:'.22LR', reloadSec:3 }, type89:{ modes:['semi', 'burst', 'full'], ammoType:'5.56mm', reloadSec:2.2, rof:{ burst:130, full:130 } },
+    huntrifle:{ ammoType:'.30-06', reloadSec:3.5, rof:{ semi:1400 } }, huntshot:{ ammoType:'12ga', reloadSec:3.5, rof:{ semi:500 } }
+  };
+  ITEMS.forEach(function(it){ if (!it.shoot) return; var f = GUNFIX[it.id] || {}, sh = it.shoot;
+    Object.keys(f).forEach(function(k){ if (k !== 'rof') sh[k] = f[k]; });
+    sh.rof = Object.assign({}, ROF, sh.rof || {}, f.rof || {}); });
+  var MODES = { semi:{ name:'単発', n:1 }, burst:{ name:'3点バースト', n:3 }, full:{ name:'フルオート', n:0 } };
+  function modesOf(it){ return it && it.shoot && it.shoot.modes && it.shoot.modes.length ? it.shoot.modes : ['semi']; }
   function add(list){ (list || []).forEach(function(it){ for (var i=0;i<ITEMS.length;i++) if (ITEMS[i].id === it.id){ ITEMS[i] = it; return; } ITEMS.push(it); }); }
   function get(id){ for (var i=0;i<ITEMS.length;i++) if (ITEMS[i].id === id) return ITEMS[i]; return null; }
   function list(f){
@@ -243,5 +273,5 @@
   function obtainOf(it){ return it.obtain || { how:GUN_CATS.indexOf(it.cat) >= 0 ? 'rare' : 'anyone' }; }
   function obtain(it){ var o = obtainOf(it); return o.how === 'job' ? '職業：' + o.job : OBTAIN[o.how] || ''; }
   function band(d){ return d <= BANDS.near.to ? 'near' : d <= BANDS.mid.to ? 'mid' : 'far'; }
-  window.ItemList = { VERSION:VERSION, BANDS:BANDS, cats:CATS, items:ITEMS, add:add, get:get, list:list, band:band, obtain:obtain, obtainOf:obtainOf, OBTAIN:OBTAIN, QUALITY:QUALITY };
+  window.ItemList = { VERSION:VERSION, MODES:MODES, modesOf:modesOf, BANDS:BANDS, cats:CATS, items:ITEMS, add:add, get:get, list:list, band:band, obtain:obtain, obtainOf:obtainOf, OBTAIN:OBTAIN, QUALITY:QUALITY };
 })();
