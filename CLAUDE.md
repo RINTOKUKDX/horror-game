@@ -22,7 +22,7 @@
 - `assets/model3d/chara3d.js` 3Dキャラ（骨入りGLBを小さな画面に映して動かす。parent を渡すと3D盤の中に直接立つ。three.js は assets/lib/three に同梱）
 - `assets/board/view-control.js` 盤の画角操作（¤ボタン：移動・大きさ／角度・回転、画角ボタン：登録した画角の切り替え）
 - `assets/ring/action-ring.js` 行動の輪（ドーナツ型の行動メニュー。見本 tools/action-ring-sample.html）
-- `assets/ring/ring-back.js` 戻る輪（「やめる」の代わり。行動の輪が縮んで小さな丸い「戻る」ボタンになる。押すとフェードで消える）
+- `assets/ring/ring-back.js` 戻る輪（輪が消えている間ずっと出す：移動・狙う・技能表・持ち物・何もしていない時。行動の輪が縮んで小さな丸い「戻る」ボタンになる。押すとフェードで消える）
 - `assets/fx/screen-fx.js` 画面効果（ビネット・フィルムノイズ・ブロックノイズ。フェードで出入り）
 - `assets/fx/float-text.js` 浮かぶ文字（上の字幕をフェードで出し入れ・頭上のダメージ数字）
 - `assets/skilltable/skill-table.js` 技能表（行動の輪の「技能」で出す横の表。撃ち方のある銃は弾の絵＋レバーで切替・Pのドラムで選ぶ。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
