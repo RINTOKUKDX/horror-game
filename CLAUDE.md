@@ -24,7 +24,7 @@
 - `assets/ring/action-ring.js` 行動の輪（ドーナツ型の行動メニュー。見本 tools/action-ring-sample.html）
 - `assets/fx/screen-fx.js` 画面効果（ビネット・フィルムノイズ・ブロックノイズ。フェードで出入り）
 - `assets/fx/float-text.js` 浮かぶ文字（上の字幕をフェードで出し入れ・頭上のダメージ数字）
-- `assets/skilltable/skill-table.js` 技能表（行動の輪の「技能」で出す横の表。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
+- `assets/skilltable/skill-table.js` 技能表（行動の輪の「技能」で出す横の表。撃ち方のある銃は弾の絵＋レバーで切替・Pのドラムで選ぶ。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
 - `assets/board3d/board3d.js` 3D盤（床・壁・家具を three.js で描く。懐中電灯の本物の光と影、なめらかに追うカメラ。見本 tools/board3d-sample.html）
 - `assets/board3d/scenery.js` 背景の建物（クレーン・倉庫・街灯・陸地を形の組み合わせで作る。3D盤の addScenery から使う）
 - `assets/board3d/battle-camera.js` 戦闘のカメラ（場面ごと：全体・行動の輪・技能表・移動・攻撃。画角は CameraTuner で登録した値を使う）
@@ -62,4 +62,5 @@
 - `assets/battle/aim-trial.js` 照準の試し打ち（撃つ場面を本体と別に何度でも再現。自前の背景と的で、武器・技能の値・距離を選んで撃ち、弾ごとの結果を出す。調整画面の「試し打ち」から開く。消しても本体は変わらない）
 - `assets/items/item-list.js` 持ち物の一覧（武器も日用品も情報だけ。撃つ・殴る・投げるの3つの使い方を持ち、できない物は null。距離の区分・装弾数・リロード・故障・ブレ・スコープ・炸裂・耐久・手に入れ方（だれでも／職業／奪う／海外／製作）・製作の作り方と完成度ごとの威力。見る画面 tools/item-list.html）
 - `assets/items/craft-items.js` 製作の品（製作で作れる品物の情報だけ。ItemList.add で一覧に足す。小分け：爆発・射撃・近接・防具・罠・オカルト・探索。完成度ごとの威力は自動）
+- `assets/haptic/haptic.js` 振動（スマホをブルッと震わせるだけ。tick＝刻み・click＝カチッ・thud＝ドンッ・warn＝ブブッ。切り替えは Haptic.set。非対応端末では何も起きない）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）

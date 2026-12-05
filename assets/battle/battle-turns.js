@@ -64,7 +64,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.29.0';
+  var VERSION = '1.30.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -78,6 +78,7 @@
     enemyHit: 45,       // 敵の命中（%）
     enemyDmg: 4,        // 敵のダメージ（1〜この数）
     rangeShow: 1000,    // 敵が動く前に、動ける範囲を見せる時間（ミリ秒）
+    msPerP: 2000, maxShootP: 6,   // 撃つ技能：選んだ1Pで撃てる時間(ms)・1度に選べるPの上限
     aimBands: [3, 8],   // 狙う距離の区分：このマス以内が近距離・中距離、それより先が長距離
     aimP: { near:1, mid:2, far:3 },   // 狙いを定める行動P（距離の区分ごと。技能の aimP で上書き）
     reach: 1,           // 殴る・蹴るの届く距離（マス。技能に reach があればそちら）
@@ -108,6 +109,14 @@
     function aimBand(u, t){ var d = dist(u, t); return d <= R.aimBands[0] ? 'near' : d <= R.aimBands[1] ? 'mid' : 'far'; }
     function pointed(s){ return !!(s && s.shoot && s.per1P != null); }   // 狙うP＋撃つP で数える撃つ技能か
     function aimPOf(s, u, t){ return Object.assign({}, R.aimP, s.aimP)[aimBand(u, t)]; }
+    // 撃ち方（modes がある銃）：選んだP＝撃つ時間。モードごとの発数（仮：新しい射撃シーンができるまでの見積り）
+    function shotsIn(s, mode, p, have){
+      var rof = s.rof || {}, ms = p * R.msPerP, n;
+      if (mode==='burst') n = 3 * Math.max(1, Math.floor(ms / (3 * (rof.burst || 130) + 500)));
+      else if (mode==='full') n = Math.max(1, Math.floor(ms / (rof.full || 150)));
+      else n = Math.max(1, Math.floor(ms / Math.max(600, rof.semi || 350)));
+      return Math.max(1, Math.min(n, have == null ? n : have));
+    }
     function firePOf(s, n){ return Math.ceil(n / (s.per1P || 1)); }
     function aimRange(s){ var A = Object.assign({}, R.aimP, s.aimP), ls = (s.range && s.range.length ? s.range : ['near', 'mid', 'far']).map(function(k){ return A[k]; }); return [Math.min.apply(null, ls), Math.max.apply(null, ls)]; }
     function hitDist(a, t){ return G ? G.hitDist(a, t) : dist(a, t); }
@@ -175,6 +184,11 @@
             o.cost = ar[0] + 1; o.have = h; o.costOf = function(c){ return firePOf(s, c); };
             o.costLabel = '狙' + (ar[0] === ar[1] ? ar[0] : ar[0]+'〜'+ar[1]) + 'P＋撃1P' + (per > 1 ? '('+per+'発)' : '');
             o.max = Math.max(1, Math.min(s.max || h, h == null ? 99 : h, per * (T.pts - ar[0])));
+            if (s.modes && s.modes.length){   // 撃ち方とPのドラム：選んだP＝撃つ時間（狙うPは別にかけない）
+              o.cost = 1; o.maxP = Math.max(1, Math.min(R.maxShootP, T.pts)); o.defP = Math.min(o.maxP, 1);
+              o.shotsOf = function(mode, p){ return shotsIn(s, mode, p, h); };
+              o.usable = o.usable !== false && T.pts >= 1; o.costLabel = 'Pを選んで撃つ';
+            }
             if (s.perTurn && (T.shots[s.id] || 0) >= s.perTurn) o.usable = false;
             list.push(o); return;
           }
@@ -184,7 +198,8 @@
           list.push(o);
         });
         call('openSkills', u, list, T.pts,
-          function(sk, n){
+          function(sk, n, ex){
+            if (ex && ex.p){ sk = Object.assign({}, sk, { chosenP:ex.p, mode:ex.mode }); }
             if (sk.reload){ doReload(u, sk); return; }
             if (sk.throw && V.openItems){ T.mode = 'item'; call('openItems', u, n, function(item){ T.mode = 'target'; T.pend = { s:Object.assign({}, sk, { dmg:item.dmg || '', name:sk.name+'（'+item.name+'）' }), n:n, item:item }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', item.name+'を投げる：狙う敵を押す'); }, function(){ backToRing(); }); return; }
             if (sk.area && sk.study && V.searchArea){ T.mode = 'area'; T.pend = { s:sk, n:n }; call('bar', 'cancel'); call('grid', true); call('cam', 'target'); call('say', sk.name+'：調べるマスを押す'); return; }
@@ -237,7 +252,8 @@
         var pd = T.pend;
         if ((pd.s.shoot || pd.s.throw || pd.s.study) && V.canSee && !V.canSee(u, t, pd.s)){ call('say', 'あいだに物があって'+(pd.s.study ? 'よく見えない' : '狙えない')); return; }
         if (!pd.s.shoot && !pd.s.throw && !pd.s.study && dist(u, t) > (pd.s.reach || R.reach)){ call('say', '届かない（となりまで近づく）'); return; }
-        if (pointed(pd.s)){   // 狙うP＋撃つP が足りるか
+        if (pd.s.chosenP){ pd.cost = pd.s.chosenP + 'P'; }
+        else if (pointed(pd.s)){   // 狙うP＋撃つP が足りるか
           var ap = aimPOf(pd.s, u, t), fp = firePOf(pd.s, pd.n);
           if (ap + fp > T.pts){ call('say', '行動Pが足りない（狙う'+ap+'P＋撃つ'+fp+'P いる・残り'+T.pts+'P）'); return; }
           pd.cost = ap + '/' + fp;
@@ -251,7 +267,7 @@
             if (!T || T.mode!=='target' || T.fireT!==t) return;
             call('fireButton', null); T.fireT = null; call('bar', null); call('grid', false); useSkill(u, pd.s, pd.n, t, pd.item); });
           var md = (pd.s.shoot || pd.s.throw) && V.aimMod ? call('aimMod', u, t, pd.s) : null, mt = md && md.note.length ? '（'+md.note.join('・')+' → '+clampRate(pd.s.rate + md.rate)+'%）' : '';
-          if (pd.cost) mt = '（狙う'+pd.cost.split('/')[0]+'P＋撃つ'+pd.cost.split('/')[1]+'P）' + mt;
+          if (pd.cost) mt = pd.s.chosenP ? '（'+pd.cost+'・'+pd.n+'発）' + mt : '（狙う'+pd.cost.split('/')[0]+'P＋撃つ'+pd.cost.split('/')[1]+'P）' + mt;
           if (V.forecast) call('forecast', { actor:u, target:t, skill:pd.s, n:pd.n, rate:clampRate(pd.s.rate + (md ? md.rate : 0)), notes:md ? md.note : [], dmg:pd.s.dmg ? pd.s.dmg + (md && md.dmg ? '+' + md.dmg : '') : '' });
           var wn = pd.s.shoot ? lineWarn(onLine(u, t)) : '';
           call('say', t.name+(pd.s.study ? ' を調べる' : ' を狙っている')+mt+(wn ? '\n'+wn : '')+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : pd.s.shoot ? '\nボタンで撃つ（ほかの敵を押すと狙い直す）' : '\nボタンで決める（ほかの敵を押すと選び直す）')); if (wn && V.warnLine) call('warnLine', u, onLine(u, t)); return;
@@ -281,7 +297,7 @@
     }
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
     async function useSkill(u, sk, n, target, item, area){
-      if (pointed(sk) && target){ T.shots[sk.id] = (T.shots[sk.id] || 0) + n; T.pts -= aimPOf(sk, u, target) + firePOf(sk, n); }   // 撃つ技能：狙うP＋撃つP。何度でも撃てる
+      if (pointed(sk) && target){ T.shots[sk.id] = (T.shots[sk.id] || 0) + n; T.pts -= sk.chosenP != null ? sk.chosenP : aimPOf(sk, u, target) + firePOf(sk, n); }   // 撃つ技能：狙うP＋撃つP。何度でも撃てる
       else { T.used = true; T.pts -= (sk.cost||0) * n; }   // 技能は種類を問わず1手番に1回（連射できる物は、その1回で発数を選ぶ）
       T.mode = 'busy';
       var shoot = !!(target && sk.shoot && V.aim), aimer = !!(target && (sk.shoot || sk.throw) && V.aim);   // 遠距離：狙いの演出 → ダイス → 撃った数だけ銃声、当たった分だけ被弾
