@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.77.0">
+<meta name="page-ver" content="1.77.1">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -78,7 +78,7 @@
 <script src="../assets/dice/dice-engine.js?v=1.17.0"></script>
 <script src="../assets/fx/float-text.js?v=1.73.0"></script>
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
-<script src="../assets/battle/battle-turns.js?v=1.77.0"></script>
+<script src="../assets/battle/battle-turns.js?v=1.77.1"></script>
 <script src="../assets/board3d/battle-camera.js?v=1.76.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.76.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.73.0"></script>
@@ -105,7 +105,7 @@
 <script src="../assets/fx/story-box.js?v=1.73.0"></script>
 <script src="../assets/fx/aim-focus.js?v=1.73.0"></script>
 <script src="../assets/battle/aim-game.js?v=1.73.0"></script>
-<script src="../assets/battle/shoot-scene.js?v=1.77.0"></script>
+<script src="../assets/battle/shoot-scene.js?v=1.77.1"></script>
 <script src="../assets/items/ammo-box.js?v=1.73.0"></script>
 <script src="../assets/battle/search-area.js?v=1.73.0"></script>
 <script src="../assets/ring/sand-glass.js?v=1.73.0"></script>
@@ -741,7 +741,7 @@
       if (!sk.throw && !sk.shoot){ FB.show({ label:sk.name, count:n, tone:sk.study ? 'amber' : 'red', press:press }); return; }   // 殴る・蹴る・調べる：見通しを見てから決める
       if (sk.throw) FB.show({ label:'投擲', count:n, tone:'amber', kind:item.id, have:BAG.qty(u.id, item.id), max:INIT[item.id] || 3, press:press });
       else { var gh = window.AmmoBox ? AmmoBox.inGun(u.id, sk.id, sk.ammo) : AMMO[u.id+sk.id], gr = window.AmmoBox ? AmmoBox.reserve(u.id, sk.ammoType, sk.ammo*AmmoBox.DEFAULTS.reserveMags) : null;
-        FB.show({ label:'射撃', count:sk.chosenP ? 1 : n, tone:'red', kind:'bullet', have:gh, max:sk.ammo || 6, loaded:gh, mag:sk.ammo, reserve:gr, press:press }); }
+        FB.show({ label:sk.chosenP ? '構える' : '射撃', count:sk.chosenP ? 1 : n, tone:'red', kind:'bullet', have:gh, max:sk.ammo || 6, loaded:gh, mag:sk.ammo, reserve:gr, press:press }); }
     },
     // 調べる広さ（部品 SearchArea）：マスを押すと円が出て、なぞると大きさが変わる。「調べる」で判定へ
     searchArea: function(u, sk, c, r, press){
@@ -817,7 +817,7 @@
       shotGap = (sk.rof && sk.rof[sk.mode]) || 0; shotKind = sk.kind || 'hand';
       var dd = Math.max(Math.abs(u.c - t.c), Math.abs(u.r - t.r)), spread = sk.kind === 'shot' ? SPREAD[dd <= 3 ? 'near' : dd <= 8 ? 'mid' : 'far'] : 0;
       var have = AmmoBox.inGun(u.id, sk.id, sk.ammo), res = AmmoBox.reserve(u.id, sk.ammoType, sk.ammo*AmmoBox.DEFAULTS.reserveMags);
-      return SSC.play({ time:sk.chosenP*BattleTurns.DEFAULTS.msPerP, mode:sk.mode || 'semi', rof:sk.rof, have:have, mag:sk.ammo, reserve:res, reloadSec:sk.reloadSec || 2.5, perRound:sk.perRound, closeSec:sk.closeSec, kind:sk.kind, spread:spread, pose:u.stance || null,
+      return SSC.play({ time:sk.chosenP*BattleTurns.DEFAULTS.msPerP, mode:sk.mode || 'semi', rof:sk.rof, have:have, mag:sk.ammo, reserve:res, reloadSec:sk.reloadSec || 2.5, perRound:sk.perRound, closeSec:sk.closeSec, kind:sk.kind, spread:spread, pose:u.stance || null, tick:function(n){ SND.ui('knock', n === 0); if (window.Haptic) Haptic[n === 0 ? 'click' : 'tick'](); },
         rate:sk.rate, grade:grade, target:t.id,
         look: function(x, y){ if (x == null){ B.aimLook(null); return; } var kk = B.camera.fov / (cv.clientHeight || 1); B.aimLook(x*kk, -y*kk); },
         shapes: function(){ return UNITS.filter(function(e){ return e !== u && e.hp > 0; }).map(function(e){

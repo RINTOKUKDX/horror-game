@@ -1,4 +1,5 @@
 // 射撃シーン（ShootScene）
+// 始まる前に「3・2・1」と数える（そのあいだは狙えるが、時間は減らず撃てない）。
 // 技能表で選んだP＝撃てる時間。上のバーが減っていく間、画面の左をなぞって狙い（景色が動く）、右の撃つボタンで引き金を引く。
 //   単発：押すたびに1発（離してもう一度押すと次の1発）
 //   3点バースト：押している間だけ撃つが3発で止まる。離して押し直すとまた3発
@@ -19,11 +20,12 @@
 //     look(x, y)                     景色の向き（px。null で戻す）
 //     shapes() → [{ id, x, y, w, h }]  キャラの画面上の四角（手前の順。撃つ人は入れない）
 //     fire(i)                        i 発目（銃声・反動の動き）
+//     tick(n)                        数え（3・2・1）の時に n、始まった時に 0（音・振動）
 //     reload(on, info)               リロードの始まり true（info { sec, n }）・終わり false（info { cut:true }＝時間切れで打ち切り）
 //   }).then(function(r){ r.shots＝[{ id|null }…]（撃った順。散弾は当たった相手ごと）, r.fired＝撃った数, r.have, r.reserve, r.reloads })
 //   ss.stop()
 (function(){
-  var VERSION = '1.4.0';
+  var VERSION = '1.5.0';
   var DEFAULTS = {
     msPerP: 1000,        // 1Pの時間（技能表と同じ）
     drag: .9,            // 指の動き → 景色の動き
@@ -36,6 +38,7 @@
     pose: { hide:{ sway:.7, kick:.8 }, prone:{ sway:.4, kick:.5 } },   // 体勢で撃つ時のブレ・反動の倍率（隠密＝しゃがむ、伏せる）
     curve: .45,          // 技能の効き方：1＝まっすぐ、2＝技能が高くならないと楽にならない、0.5以下＝前半ほど早く上手くなる（60%でプロらしく）
     after: 500,          // 時間切れから閉じるまで
+    count: 3, countMs: 550,   // 始まる前の数え（3・2・1）と1つの長さ(ms)。0で数えない
     pellets: 9,          // 散弾の粒の数（当たりの判定と見た目）
     flash: { hand:{ r:38, ms:80, a:.45 }, auto:{ r:52, ms:70, a:.5 }, rifle:{ r:95, ms:140, a:.7 }, shot:{ r:80, ms:120, a:.6 } },   // 撃った時の光：半径・長さ(ms)・濃さ
     color: '#e8e2d0', hot: '#ff4a40'
@@ -53,6 +56,8 @@
     + '.ssc-fire.down{transform:scale(.93);filter:brightness(1.25)}.ssc-fire.off{filter:grayscale(.85) brightness(.6)}'
     + '.ssc-ring{position:absolute;inset:-8px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .2s}.ssc-fire.rl .ssc-ring{opacity:1}'
     + '.ssc-am{position:absolute;right:5%;top:calc(50% + 72px);width:120px;text-align:center;color:#e8e2d0;font:bold 14px/1.4 sans-serif;text-shadow:0 1px 3px #000;pointer-events:none}'
+    + '.ssc-cd{position:absolute;left:50%;top:32%;transform:translate(-50%,-50%) scale(1);color:#ffe2a0;font:bold 64px/1 "Noto Serif JP",serif;text-shadow:0 0 18px rgba(255,170,60,.8),0 2px 6px #000;pointer-events:none;opacity:0;transition:opacity .15s,transform .45s ease-out}'
+    + '.ssc-cd.on{opacity:1}.ssc-cd.go{font-size:44px;letter-spacing:6px}'
     + '.ssc-am small{display:block;font-weight:normal;font-size:11px;opacity:.8}';
 
   // 調整できる数値（設定の「照準・反動の調整」から −／＋ で変える。端末に覚える）
@@ -92,14 +97,14 @@
   function create(o){
     if (!document.getElementById('sscCss')){ var st = document.createElement('style'); st.id = 'sscCss'; st.textContent = css; document.head.appendChild(st); }
     var D = Object.assign(applied(), o.opt || {});
-    var el = null, cv, g, pad, bar, tm, tip, btn, btnB, btnS, ring, am, raf = 0, cur = null;
+    var el = null, cd = null, cv, g, pad, bar, tm, tip, btn, btnB, btnS, ring, am, raf = 0, cur = null;
     function build(){
       el = document.createElement('div'); el.className = 'ssc';
-      el.innerHTML = '<canvas></canvas><div class="ssc-pad"></div><div class="ssc-bar"><i></i></div><div class="ssc-tm"></div><div class="ssc-tip">左をなぞって狙う・右のボタンで撃つ</div>'
+      el.innerHTML = '<canvas></canvas><div class="ssc-pad"></div><div class="ssc-bar"><i></i></div><div class="ssc-tm"></div><div class="ssc-tip">左をなぞって狙う・右のボタンで撃つ</div><div class="ssc-cd"></div>'
         + '<div class="ssc-fire"><svg class="ssc-ring" viewBox="0 0 136 136"><circle cx="68" cy="68" r="64" fill="none" stroke="rgba(0,0,0,.4)" stroke-width="6"/><circle class="ssc-rp" cx="68" cy="68" r="64" fill="none" stroke="#f0c060" stroke-width="6" stroke-dasharray="402" stroke-dashoffset="402" transform="rotate(-90 68 68)"/></svg><b>撃つ</b><span></span></div><div class="ssc-am"></div>';
       o.parent.appendChild(el); cv = el.querySelector('canvas'); g = cv.getContext('2d');
       pad = el.querySelector('.ssc-pad'); bar = el.querySelector('.ssc-bar i'); tm = el.querySelector('.ssc-tm'); tip = el.querySelector('.ssc-tip');
-      btn = el.querySelector('.ssc-fire'); btnB = btn.querySelector('b'); btnS = btn.querySelector('span'); ring = btn.querySelector('.ssc-rp'); am = el.querySelector('.ssc-am');
+      btn = el.querySelector('.ssc-fire'); btnB = btn.querySelector('b'); btnS = btn.querySelector('span'); ring = btn.querySelector('.ssc-rp'); am = el.querySelector('.ssc-am'); cd = el.querySelector('.ssc-cd');
     }
     function hitAt(x, y, list){ for (var j=0;j<list.length;j++){ var s = list[j]; if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return s.id; } return null; }   // 手前から順に、真ん中の点を含むキャラ
     function play(p){
@@ -112,7 +117,8 @@
       var amp = lerp(D.swayAmp[0], D.swayAmp[1], k)*gm*po.sway, kup = lerp(D.kick.up[0], D.kick.up[1], k)*(p.grade==='critical' ? .6 : p.grade==='fail' ? 1.3 : 1)*po.kick;
       var rof = Object.assign({ semi:350, burst:130, full:150 }, p.rof || {}), mode = p.mode || 'semi', gap = Math.max(60, rof[mode] || 300);
       var now0 = performance.now();
-      var c = { p:p, t0:now0, end:now0 + (p.time || D.msPerP), dx:0, dy:0, sx:0, sy:0, gx:0, gy:0, kx:0, ky:0, qx:0, qy:0, next:0, last:now0,
+      var wait = (D.count || 0)*(D.countMs || 0), st0 = now0 + wait;   // 数え終わってから時間が減り始める
+      var c = { p:p, t0:now0, start:st0, cdN:-1, end:st0 + (p.time || D.msPerP), dx:0, dy:0, sx:0, sy:0, gx:0, gy:0, kx:0, ky:0, qx:0, qy:0, next:0, last:now0,
         have:Math.max(0, p.have|0), reserve:Math.max(0, p.reserve|0), mag:p.mag || p.have || 1, shots:[], reloads:0,
         fired:0, pel:null, held:false, burstN:0, pressNew:false, nextShot:0, rl:0, rlEnd:0, over:false, closeAt:0, flash:0 };
       cur = c; tip.style.opacity = '1';
@@ -153,14 +159,17 @@
           if (c.shots.length && !c.over) c.ky -= lerp(D.kick.drift[0], D.kick.drift[1], k)*dt;   // 撃ち始めたら放っておくと空へ
           var ox = c.dx + c.sx + c.kx + c.qx, oy = c.dy + c.sy + c.ky + c.qy;
           if (p.look) p.look(ox, oy);
-          var left = Math.max(0, c.end - now);
+          if (now < c.start){   // 3・2・1
+            var n = Math.min(D.count, Math.ceil((c.start - now)/D.countMs)); if (n !== c.cdN){ c.cdN = n; cd.textContent = n; cd.className = 'ssc-cd on'; cd.style.transform = 'translate(-50%,-50%) scale(1.25)'; requestAnimationFrame(function(){ cd.style.transform = 'translate(-50%,-50%) scale(1)'; }); if (p.tick) p.tick(n); }
+          } else if (c.cdN > 0){ c.cdN = 0; cd.textContent = '撃て'; cd.className = 'ssc-cd on go'; if (p.tick) p.tick(0); setTimeout(function(){ if (cd) cd.classList.remove('on'); }, 450); }
+          var left = Math.max(0, Math.min(p.time || D.msPerP, c.end - now));
           bar.style.transform = 'scaleX(' + (left/(p.time || 1)) + ')'; tm.textContent = c.over ? '' : '残り ' + (left/1000).toFixed(1) + '秒';
           if (!left && !c.over){ c.over = true; c.held = false; btn.classList.remove('down'); tip.style.opacity = '0'; if (c.rl) endReload(true); label(); }   // 時間切れ：リロード中なら込め終わった扱い
           // リロード
           if (c.rl){ var rk = Math.min(1, (now - c.rl)/(c.rlEnd - c.rl)); ring.setAttribute('stroke-dashoffset', String(402*(1 - rk))); if (now >= c.rlEnd) endReload(); }
           else if (!c.have && !c.held && c.reserve && !c.over) startReload(now);   // 弾が0で指を離したら自動でリロード
           // 撃つ
-          if (c.held && !c.rl && c.have > 0 && !c.over && now >= c.nextShot){
+          if (c.held && !c.rl && c.have > 0 && !c.over && now >= c.start && now >= c.nextShot){
             var go = mode === 'full' ? true : mode === 'burst' ? c.burstN < 3 : c.pressNew;
             if (go){
               var list = p.shapes ? p.shapes() || [] : [];

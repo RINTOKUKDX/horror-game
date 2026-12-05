@@ -67,7 +67,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.37.0';
+  var VERSION = '1.37.1';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -314,7 +314,7 @@
           if (pd.cost) mt = pd.s.chosenP ? '（'+pd.cost+'）' + mt : '（狙う'+pd.cost.split('/')[0]+'P＋撃つ'+pd.cost.split('/')[1]+'P）' + mt;
           if (V.forecast) call('forecast', { actor:u, target:t, skill:pd.s, n:pd.n, rate:clampRate(pd.s.rate + (md ? md.rate : 0)), notes:md ? md.note : [], dmg:pd.s.dmg ? pd.s.dmg + (md && md.dmg ? '+' + md.dmg : '') : '' });
           var wn = pd.s.shoot ? lineWarn(onLine(u, t)) : '';
-          call('say', t.name+(pd.s.study ? ' を調べる' : ' を狙っている')+mt+(wn ? '\n'+wn : '')+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : pd.s.shoot ? '\nボタンで撃つ（ほかの敵を押すと狙い直す）' : '\nボタンで決める（ほかの敵を押すと選び直す）')); if (wn && V.warnLine) call('warnLine', u, onLine(u, t)); return;
+          call('say', t.name+(pd.s.study ? ' を調べる' : ' を狙っている')+mt+(wn ? '\n'+wn : '')+(pd.s.throw ? '\nボタンで投げる（ほかの敵を押すと狙い直す）' : pd.s.shoot ? '\n「構える」で射撃へ（ほかの敵を押すと狙い直す）' : '\nボタンで決める（ほかの敵を押すと選び直す）')); if (wn && V.warnLine) call('warnLine', u, onLine(u, t)); return;
         }
         // 狙いで一旦止まる演出（view.aimHold() が true）：1回目は狙うだけ（ほかの敵を押せば狙い直し）、同じ敵をもう一度押すと撃つ
         if (pd.s.shoot && V.aim && V.aimHold && V.aimHold() && T.aimT !== t){ T.aimT = t; call('face', u, t); call('aim', u, t, pd.n); var wn2 = lineWarn(onLine(u, t)); call('say', t.name+' を狙っている'+(wn2 ? '\n'+wn2 : '')+'\nもう一度押すと撃つ（ほかの敵を押すと狙い直す）'); return; }
