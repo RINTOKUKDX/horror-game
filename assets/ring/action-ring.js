@@ -16,7 +16,7 @@
 //   r.close()   r.setPoints(n)   r.setUndo(fn|null)  やり直せる時は真ん中の砂時計が光り、押すと逆さに回って fn()
 //   真ん中は部品 SandGlass があれば砂時計（区切りに指をのせると使う分が赤く光る）、無ければロウソク
 (function(){
-  var VERSION = '1.4.0';
+  var VERSION = '1.4.1';
 
   // 見た目の決まり（見本ページで決めた値をここに入れる）
   var DEFAULTS = {
@@ -205,7 +205,7 @@
     // 指の操作：触れた区切りが外へ押し出される。指を離した区切りに決まる（なぞって選べる）
     function segAt(e){
       var b = svg.getBoundingClientRect(), x = e.clientX-b.left-M, y = e.clientY-b.top-M, d = Math.hypot(x,y);
-      if (d < r*(undoFn && glass ? .95 : .55) || d > R+44) return -1;
+      if (d < r*(glass ? .95 : .55) || d > R+44) return -1;
       var a = Math.atan2(y,x)*180/Math.PI;
       for (var i=0;i<segs.length;i++){ var s = segs[i], aa = a; while (aa < s.a0-180) aa += 360; while (aa > s.a0+180) aa -= 360; if (aa>=s.a0-D.gap/2 && aa<=s.a1+D.gap/2) return i; }
       return -1;
@@ -223,8 +223,9 @@
     wrap.addEventListener('pointerup', function(e){
       if (!down) return; down = false; var i = segAt(e); setHot(i);
       function snd(k){ if (o.sound) try{ o.sound(k); }catch(_){} }
-      if (i<0){ if (Math.hypot(e.clientX-(svg.getBoundingClientRect().left+M), e.clientY-(svg.getBoundingClientRect().top+M)) < r*(undoFn && glass ? .95 : .55)){
+      if (i<0){ if (Math.hypot(e.clientX-(svg.getBoundingClientRect().left+M), e.clientY-(svg.getBoundingClientRect().top+M)) < r*(glass ? .95 : .55)){
           if (undoFn && glass){ var f = undoFn; undoFn = null; snd('open'); glass.flip(function(){ snd('pick'); f(); }); return; }   // 砂時計を逆さに → 1手前へ
+          if (glass){ snd('off'); glass.note('これ以上戻れません'); return; }   // 砂時計の時は真ん中で閉じない（閉じても意味がない）
           snd('cancel'); finish(null); } return; }
       var s = segs[i]; if (s.off){ snd('off'); shake(s); return; }
       snd(s.it.id==='__back' || s.it.children ? 'open' : 'pick');
