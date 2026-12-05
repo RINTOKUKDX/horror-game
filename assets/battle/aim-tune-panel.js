@@ -2,9 +2,10 @@
 // 照準のミニゲーム（AimGame）の数値を、表で見て −／＋ で変える画面。変えた値は AimGame が端末に覚える。
 // 項目の並びは AimGame.tune.list（名前・説明・刻み・範囲）から作る。
 //
-//   AimTunePanel.open({ parent:要素, onClose:function(){} })
+//   AimTunePanel.open({ parent:要素, onClose:function(){}, onChange:function(){}, trial:{ …AimTrial.open へ渡す … } })
+//   部品 AimTrial（照準の試し打ち）が読み込まれていれば「試し打ち」ボタンを出す（無ければ出さない。消しても本体は変わらない）
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var css = ''
     + '.at-back{position:absolute;inset:0;z-index:85;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .3s ease;}'
     + '.at-back.on{opacity:1;}'
@@ -31,7 +32,9 @@
     var T = AimGame.tune;
     var back = h('div', 'at-back'), panel = h('div', 'at-panel'), top = h('div', 'at-top'), body = h('div', 'at-body');
     var rs = h('button', 'at-btn', '初めに戻す'), cl = h('button', 'at-btn', '閉じる');
-    top.appendChild(h('b', '', '照準・反動の調整')); top.appendChild(rs); top.appendChild(cl);
+    top.appendChild(h('b', '', '照準・反動の調整'));
+    if (window.AimTrial){ var tr = h('button', 'at-btn', '試し打ち'); tr.onclick = function(){ AimTrial.open(Object.assign({ parent:o.parent || document.body, onClose:render }, o.trial || {})); }; top.appendChild(tr); }
+    top.appendChild(rs); top.appendChild(cl);
     panel.appendChild(top); panel.appendChild(body); back.appendChild(panel); (o.parent || document.body).appendChild(back);
     requestAnimationFrame(function(){ back.classList.add('on'); });
 
