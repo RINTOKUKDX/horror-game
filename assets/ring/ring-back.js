@@ -3,18 +3,18 @@
 //   RingBack.hide()   フェードで消す
 //   見た目は行動の輪（brass）に合わせる。5つの区切りが真ん中へ吸い込まれ → 丸いボタンがふわっと出る
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = { size:.46, shrink:.32, appear:.28, label:'戻る' };   // size＝輪の半径に対するボタンの大きさ、時間は秒
   var T = { a:'#3a2a14', b:'#120c06', line:'#c7a35a', text:'#f3e3bd', glow:'rgba(255,190,90,.75)', rune:'#b08a45' };
   var NS = 'http://www.w3.org/2000/svg';
   var css = ''
     + '.rb-wrap{position:absolute;z-index:22;pointer-events:none;}'
-    + '.rb-ghost{position:absolute;inset:0;transition:transform var(--sh) cubic-bezier(.5,0,.8,.4),opacity var(--sh) ease-in;}'
+    + '.rb-ghost{position:absolute;inset:0;opacity:.55;transform:scale(.85) rotate(15deg);transition:transform var(--sh) cubic-bezier(.5,0,.8,.4),opacity var(--sh) ease-in;}'
     + '.rb-btn{position:absolute;inset:0;opacity:0;transform:scale(.55);transition:transform var(--ap) cubic-bezier(.2,1.4,.4,1),opacity var(--ap) ease-out;pointer-events:none;cursor:pointer;}'
     + '.rb-btn.on{opacity:1;transform:scale(1);}.rb-hit{pointer-events:none;}.rb-btn.on .rb-hit{pointer-events:auto;}'
     + '.rb-btn.press{transform:scale(.92);}'
     + '.rb-btn svg{overflow:visible;filter:drop-shadow(0 0 7px var(--gl));}'
-    + '.rb-dots{transform-origin:center;animation:rb-spin 14s linear infinite;}'
+    + '.rb-dots{transform-box:fill-box;transform-origin:50% 50%;animation:rb-spin 14s linear infinite;}'
     + '@keyframes rb-spin{to{transform:rotate(360deg)}}';
   var cur = null;
 
@@ -50,10 +50,13 @@
     bs.appendChild(E('circle', { r:B, fill:'url(#'+uid+')', stroke:T.line, 'stroke-width':2 }));
     bs.appendChild(E('circle', { r:B+8, fill:'rgba(0,0,0,0)', 'class':'rb-hit' }));
     bs.appendChild(E('circle', { r:B*.7, fill:'none', stroke:T.line, 'stroke-width':.8, opacity:.7 }));
-    var s = B/40;   // 矢印（ぐるっと回って戻る）
-    bs.appendChild(E('path', { d:'M'+(-9*s)+' '+(-17*s)+'A'+(11*s)+' '+(11*s)+' 0 1 1 '+(-12*s)+' '+(-2*s), fill:'none', stroke:T.text, 'stroke-width':2.4*s, 'stroke-linecap':'round' }));
-    bs.appendChild(E('path', { d:'M'+(-15*s)+' '+(-22*s)+'L'+(-9*s)+' '+(-17*s)+'L'+(-14*s)+' '+(-11*s), fill:'none', stroke:T.text, 'stroke-width':2.4*s, 'stroke-linecap':'round', 'stroke-linejoin':'round' }));
-    var tx = E('text', { x:0, y:B*.6, fill:T.text, 'font-size':B*.36, 'text-anchor':'middle', 'font-family':'serif', 'font-weight':'bold' }); tx.textContent = D.label || o.label || '戻る'; bs.appendChild(tx);
+    // ↺（左回りの矢印）：上で少し切れた輪＋上の端に左向きの矢じり
+    var cy = -B*.16, rr = B*.3, P = function(a){ a = a*Math.PI/180; return [(Math.cos(a)*rr).toFixed(2), (cy+Math.sin(a)*rr).toFixed(2)]; };
+    var a0 = -100, a1 = 205, p0 = P(a0), p1 = P(a1), w = B*.06;
+    bs.appendChild(E('path', { d:'M'+p0+'A'+rr+' '+rr+' 0 1 1 '+p1, fill:'none', stroke:T.text, 'stroke-width':w, 'stroke-linecap':'round' }));
+    var tA = a0*Math.PI/180, dx = Math.sin(tA), dy = -Math.cos(tA), nx = -dy, ny = dx, h = B*.17, hx = +p0[0], hy = +p0[1];   // 進む向き（左回り）と横向き
+    bs.appendChild(E('path', { d:'M'+(hx+dx*h*.75)+' '+(hy+dy*h*.75)+'L'+(hx-dx*h*.35+nx*h*.55)+' '+(hy-dy*h*.35+ny*h*.55)+'L'+(hx-dx*h*.35-nx*h*.55)+' '+(hy-dy*h*.35-ny*h*.55)+'Z', fill:T.text, stroke:T.text, 'stroke-width':w*.4, 'stroke-linejoin':'round' }));
+    var tx = E('text', { x:0, y:B*.6, fill:T.text, 'font-size':B*.36, 'text-anchor':'middle', 'font-family':'serif', 'font-weight':'bold' }); tx.textContent = o.label || D.label; bs.appendChild(tx);
     wrap.appendChild(btn);
 
     // 押す所は丸の中だけ（rb-hit の丸だけが指を受ける）
