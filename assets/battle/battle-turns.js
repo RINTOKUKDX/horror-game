@@ -67,7 +67,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.33.0';
+  var VERSION = '1.33.1';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -214,7 +214,7 @@
             if (s.modes && s.modes.length){   // 撃ち方とPのドラム：選んだP＝撃つ時間（狙うPは別にかけない）
               o.cost = 1; o.maxP = Math.max(1, Math.min(R.maxShootP, T.pts)); o.defP = Math.min(o.maxP, 1);
               o.shotsOf = function(mode, p){ return shotsIn(s, mode, p, h); };
-              o.usable = o.usable !== false && T.pts >= 1; o.costLabel = 'Pを選んで撃つ';
+              o.usable = o.usable !== false && T.pts >= 1; o.costLabel = '';
             }
             if (s.perTurn && (T.shots[s.id] || 0) >= s.perTurn) o.usable = false;
             list.push(o); return;
