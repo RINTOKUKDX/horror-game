@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.81.2">
+<meta name="page-ver" content="1.82.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -91,7 +91,9 @@
 <script src="../assets/battle/aim-trial.js?v=1.74.0"></script>   <!-- 試し打ち：この行と部品を消しても本体は変わらない -->
 <script src="../assets/battle/aim-tune-panel.js?v=1.75.0"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
-<script type="module" src="../assets/model3d/chara3d.js?v=1.80.0"></script>
+<script src="../assets/model3d/motion-shelf.js?v=1.82.0"></script>
+<script src="../assets/model3d/motion-lab.js?v=1.82.0"></script>
+<script type="module" src="../assets/model3d/chara3d.js?v=1.82.0"></script>
 <script type="module" src="../assets/board3d/board3d.js?v=1.80.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
@@ -1019,6 +1021,7 @@
         { id:'mark', title:'手番の目印', items:Object.keys(MARKS).map(function(k){ return { type:'button', key:'mark_'+k, label:markLabel(k) }; }) },
         { id:'rules', title:'移動', items:[ { key:'moveZoom', label:'移動の時のズーム（大きいほど寄る）', min:1, max:3, step:.05, value:BattleCamera.DEFAULTS.presets.move.zoom },
           { type:'button', key:'moveRules', label:'移動時のダメージ計算' } ] },
+        { id:'chara', title:'キャラの動き', items:[ { type:'button', key:'motionLab', label:'モーション確認（動きを見る・追加する）' } ] },
         { id:'aim', title:'照準', items:[ { key:'shootSens', label:'狙う感度（左手でなぞる速さ）', min:.3, max:2.5, step:.05, value:.9 }, { type:'button', key:'aimTune', label:'照準・反動の調整' } ] },
         { id:'skillMap', title:'技能表', items:[ { key:'skillMap', label:'技能表の時のマップの大きさ', min:.2, max:1.4, step:.01, value:SKILL_MAP },
           { key:'skillMapX', label:'左右の位置（－左・＋右）', min:-.5, max:.5, step:.01, value:0 },
@@ -1032,6 +1035,9 @@
       onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='moveZoom'){ moveZoom = v; return; } if (k==='ringZoom'){ camApply(); return; } if (k==='skillMap' || k==='skillMapX' || k==='skillMapY'){ previewMiniMap(); return; } B.tune(k, v); },
       onAction:function(k){
         if (k==='map'){ loadMap(MAP_ORDER[(MAP_ORDER.indexOf(mapId) + 1) % MAP_ORDER.length]); return; }
+        if (k==='motionLab'){ var seen = {}, ms = [];   // 今のマップのキャラ（同じモデルは1つ）
+          MAPS[mapId].units.forEach(function(u){ if (!u.model || seen[u.model]) return; seen[u.model] = 1; ms.push({ name:u.side==='ally' ? u.name : u.name.replace(/[A-Z]$|[A-Z]（.*$/, ''), url:u.model, motionFrom:u.motion, clipsFrom:u.clips, height:u.height }); });
+          MotionLab.open({ parent:stage, models:ms }); return true; }
         if (k==='aimTune'){ AimTunePanel.open({ parent:stage, trial:{ opt:SHOOTOPT, onFire:function(i, gap, kind){ shotGap = gap || 0; shotKind = kind || 'hand'; shotSE(); }, onReload:function(on, info, sh){ trT.forEach(clearTimeout); trT = []; if (on) reloadSound({ kind:sh.kind, load:sh.load, perRound:sh.perRound, closeSec:sh.closeSec, reloadSec:sh.reloadSec, ammo:sh.mag }, info, trT); } } }); return true; }
         if (k==='moveRules'){ MoveRulesPanel.open({ parent:stage, onChange:refreshMove }); return true; }
         if (k==='again'){ loadMap(mapId); return true; }

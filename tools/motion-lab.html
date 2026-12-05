@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>モーション確認</title>
+<meta name="page-ver" content="1.82.0">
+<script src="../assets/update/auto-update.js"></script>
+<style>
+  :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:"Noto Serif JP","Yu Mincho",serif; overflow:hidden; }
+  #stage { position:fixed; inset:0; }
+  #start { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:#0b0908; text-align:center; transition:opacity .6s ease; }
+  #start b { font-size:20px; font-weight:normal; } #start span { color:var(--dim); font-size:13px; }
+</style>
+</head><body>
+<div id="stage"></div>
+<div id="start"><b>タップして始める</b><span>全画面・横向きになります</span><span id="sv"></span></div>
+<script src="../assets/model3d/motion-shelf.js?v=1.82.0"></script>
+<script src="../assets/model3d/motion-lab.js?v=1.82.0"></script>
+<script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
+<script type="module" src="../assets/model3d/chara3d.js?v=1.82.0"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  $('sv').textContent = 'モーション確認 v' + document.querySelector('meta[name="page-ver"]').content;
+  var M = '../assets/model3d/', HERO = M + 'investigator_purple.glb', FAN = M + 'fanatic.glb';
+  var MODELS = [
+    { name:'大学生（女）', url:M + 'student_f.glb', motionFrom:HERO },
+    { name:'大学生（男）', url:M + 'student_m.glb', motionFrom:HERO },
+    { name:'紫髪の探索者', url:HERO },
+    { name:'狂信者', url:FAN, height:1.55 },
+    { name:'グール', url:M + 'ghoul.glb', clipsFrom:FAN, height:1.6 },
+    { name:'深きもの', url:M + 'deep_one.glb', clipsFrom:FAN, height:1.7 } ];
+  var started = false;
+  function boot(){ if (started || !window.Chara3D) return; started = true; MotionLab.open({ parent:$('stage'), models:MODELS, onClose:function(){ started = false; setTimeout(boot, 400); } }); }
+  window.addEventListener('chara3d-ready', boot); boot();
+  function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  async function goFull(){
+    var el = document.documentElement;
+    try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
+  }
+  $('start').onclick = function(){ goFull(); var s = $('start'); s.style.opacity = '0'; setTimeout(function(){ s.style.display = 'none'; }, 600); };
+})();
+</script>
+</body></html>
