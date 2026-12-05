@@ -1,0 +1,161 @@
+// 射撃シーン（ShootScene）
+// 技能表で選んだP＝撃てる時間。上のバーが減っていく間、画面の左をなぞって狙い（景色が動く）、右の撃つボタンで引き金を引く。
+//   単発：押すたびに1発（離してもう一度押すと次の1発）
+//   3点バースト：押している間だけ撃つが3発で止まる。離して押し直すとまた3発
+//   フルオート：押している間ずっと（弾が尽きるまで）
+// 当たるかどうかは照準の真ん中の点だけで決まる（真ん中に一番手前に映っているキャラ）。撃ち始めてから視点を動かせば、ほかの敵や味方にも当たる。
+// 弾が0になると、指を離した時に自動でリロード（動きと音はページ側）。リロード中も時間は進み、撃てない。始めたリロードは時間切れでも最後まで終わる。
+// 予備の弾が無ければ弾切れ（撃てない）。
+// ブレ：命中判定の結果で変わる（critical＝ほとんど無い・success＝ふつう・fail＝大きい）。技能（rate）が低いほど少し大きい。連射は反動で跳ね上がる（半分は手で下げる）。
+// 部品は計算と見せ方だけ。カメラ・キャラの画面上の形・音・動きはページ側。
+//
+//   var ss = ShootScene.create({ parent:stage });
+//   ss.play({
+//     time: ミリ秒, mode:'semi'|'burst'|'full', rof:{ semi, burst, full }（撃つ間隔ms）,
+//     have: 銃の中の弾, mag: 装弾数, reserve: 予備の弾, reloadSec: リロードの秒,
+//     rate: 技能の値, grade: 'critical'|'success'|'fail', target: 狙う相手の id,
+//     look(x, y)                     景色の向き（px。null で戻す）
+//     shapes() → [{ id, x, y, w, h }]  キャラの画面上の四角（手前の順。撃つ人は入れない）
+//     fire(i)                        i 発目（銃声・反動の動き）
+//     reload(on)                     リロードの始まり true・終わり false（音・動き）
+//   }).then(function(r){ r.shots＝[{ id|null }…]（撃った順）, r.have, r.reserve, r.reloads })
+//   ss.stop()
+(function(){
+  var VERSION = '1.0.0';
+  var DEFAULTS = {
+    msPerP: 2000,        // 1Pの時間（技能表と同じ）
+    drag: .9,            // 指の動き → 景色の動き
+    ret: 26,             // 照準の円の半径(px)
+    sway: { critical:.12, success:1, fail:2.3 },   // ブレの大きさの倍率（命中判定の結果で）
+    swayAmp: [34, 16],   // ブレの大きさ(px)：技能0%→100%（倍率をかける）
+    swayWait: [450, 1300], swaySpeed: 2.6,
+    kick: { up:[30, 14], side:.25, auto:.5, back:4, drift:[16, 6] },   // 反動(px)：1発で跳ねる量（技能0→100%）・横・自然に戻る割合・戻る速さ・撃ち始めてから空へ流れる速さ(px/秒)
+    after: 500,          // 時間切れから閉じるまで
+    color: '#e8e2d0', hot: '#ff4a40'
+  };
+  var css = '.ssc{position:absolute;inset:0;z-index:31;touch-action:none;opacity:0;pointer-events:none;transition:opacity .3s ease;-webkit-user-select:none;user-select:none}.ssc.on{opacity:1;pointer-events:auto}'
+    + '.ssc canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}'
+    + '.ssc-pad{position:absolute;left:0;top:0;bottom:0;width:62%;touch-action:none}'
+    + '.ssc-bar{position:absolute;left:50%;top:6%;width:40%;height:10px;transform:translateX(-50%);border:1px solid rgba(232,226,208,.7);border-radius:6px;background:rgba(0,0,0,.45);overflow:hidden;pointer-events:none}'
+    + '.ssc-bar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#ff5a40,#c9a34a);transform-origin:left;}'
+    + '.ssc-tm{position:absolute;left:50%;top:calc(6% + 14px);transform:translateX(-50%);color:#e8e2d0;font:bold 14px/1.4 sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;white-space:nowrap}'
+    + '.ssc-tip{position:absolute;left:4%;bottom:7%;color:rgba(232,226,208,.8);font:13px/1.4 sans-serif;text-shadow:0 1px 3px #000;pointer-events:none;transition:opacity .4s}'
+    + '.ssc-fire{position:absolute;right:5%;top:50%;width:120px;height:120px;margin-top:-60px;border-radius:50%;touch-action:none;cursor:pointer;'
+    + 'background:radial-gradient(circle at 40% 35%,#9a2a1e,#5a120c 70%,#2a0705);box-shadow:0 0 0 3px #2a0705,0 0 0 5px #b8964f,0 6px 18px rgba(0,0,0,.7);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#ffe6c0;transition:transform .06s,filter .2s}'
+    + '.ssc-fire b{font:bold 22px/1 "Noto Serif JP",serif;letter-spacing:2px}.ssc-fire span{font:12px/1.2 sans-serif;margin-top:6px;opacity:.9}'
+    + '.ssc-fire.down{transform:scale(.93);filter:brightness(1.25)}.ssc-fire.off{filter:grayscale(.85) brightness(.6)}'
+    + '.ssc-ring{position:absolute;inset:-8px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .2s}.ssc-fire.rl .ssc-ring{opacity:1}'
+    + '.ssc-am{position:absolute;right:5%;top:calc(50% + 72px);width:120px;text-align:center;color:#e8e2d0;font:bold 14px/1.4 sans-serif;text-shadow:0 1px 3px #000;pointer-events:none}'
+    + '.ssc-am small{display:block;font-weight:normal;font-size:11px;opacity:.8}';
+  function lerp(a, b, k){ return a + (b - a)*k; }
+  function create(o){
+    if (!document.getElementById('sscCss')){ var st = document.createElement('style'); st.id = 'sscCss'; st.textContent = css; document.head.appendChild(st); }
+    var D = Object.assign({}, DEFAULTS, o.opt || {});
+    var el = null, cv, g, pad, bar, tm, tip, btn, btnB, btnS, ring, am, raf = 0, cur = null;
+    function build(){
+      el = document.createElement('div'); el.className = 'ssc';
+      el.innerHTML = '<canvas></canvas><div class="ssc-pad"></div><div class="ssc-bar"><i></i></div><div class="ssc-tm"></div><div class="ssc-tip">左をなぞって狙う・右のボタンで撃つ</div>'
+        + '<div class="ssc-fire"><svg class="ssc-ring" viewBox="0 0 136 136"><circle cx="68" cy="68" r="64" fill="none" stroke="rgba(0,0,0,.4)" stroke-width="6"/><circle class="ssc-rp" cx="68" cy="68" r="64" fill="none" stroke="#f0c060" stroke-width="6" stroke-dasharray="402" stroke-dashoffset="402" transform="rotate(-90 68 68)"/></svg><b>撃つ</b><span></span></div><div class="ssc-am"></div>';
+      o.parent.appendChild(el); cv = el.querySelector('canvas'); g = cv.getContext('2d');
+      pad = el.querySelector('.ssc-pad'); bar = el.querySelector('.ssc-bar i'); tm = el.querySelector('.ssc-tm'); tip = el.querySelector('.ssc-tip');
+      btn = el.querySelector('.ssc-fire'); btnB = btn.querySelector('b'); btnS = btn.querySelector('span'); ring = btn.querySelector('.ssc-rp'); am = el.querySelector('.ssc-am');
+    }
+    function hitAt(x, y, list){ for (var j=0;j<list.length;j++){ var s = list[j]; if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return s.id; } return null; }   // 手前から順に、真ん中の点を含むキャラ
+    function play(p){
+      D = Object.assign({}, DEFAULTS, o.opt || {});
+      stop(); if (!el) build();
+      var W = o.parent.clientWidth || innerWidth, H = o.parent.clientHeight || innerHeight, dpr = devicePixelRatio || 1;
+      cv.width = W*dpr; cv.height = H*dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var k = Math.max(0, Math.min(1, (p.rate||0)/100)), gm = D.sway[p.grade] != null ? D.sway[p.grade] : 1;
+      var amp = lerp(D.swayAmp[0], D.swayAmp[1], k)*gm, kup = lerp(D.kick.up[0], D.kick.up[1], k)*(p.grade==='critical' ? .6 : p.grade==='fail' ? 1.3 : 1);
+      var rof = Object.assign({ semi:350, burst:130, full:150 }, p.rof || {}), mode = p.mode || 'semi', gap = Math.max(60, rof[mode] || 300);
+      var now0 = performance.now();
+      var c = { p:p, t0:now0, end:now0 + (p.time || D.msPerP), dx:0, dy:0, sx:0, sy:0, gx:0, gy:0, kx:0, ky:0, qx:0, qy:0, next:0, last:now0,
+        have:Math.max(0, p.have|0), reserve:Math.max(0, p.reserve|0), mag:p.mag || p.have || 1, shots:[], reloads:0,
+        held:false, burstN:0, pressNew:false, nextShot:0, rl:0, rlEnd:0, over:false, closeAt:0, flash:0 };
+      cur = c; tip.style.opacity = '1';
+      // 左：なぞって狙う（マルチタッチ：撃つボタンを押しながらでも動かせる）
+      var down = null;
+      pad.onpointerdown = function(e){ down = { x:e.clientX, y:e.clientY, id:e.pointerId }; try{ pad.setPointerCapture(e.pointerId); }catch(_){} };
+      pad.onpointermove = function(e){ if (!down || e.pointerId !== down.id || c.over) return; c.dx += (e.clientX - down.x)*D.drag; c.dy += (e.clientY - down.y)*D.drag; down.x = e.clientX; down.y = e.clientY; };
+      pad.onpointerup = pad.onpointercancel = function(e){ if (down && e.pointerId === down.id) down = null; };
+      // 右：撃つボタン（押している間 held）
+      btn.onpointerdown = function(e){ e.preventDefault(); if (c.over) return; c.held = true; c.pressNew = true; c.burstN = 0; btn.classList.add('down'); try{ btn.setPointerCapture(e.pointerId); }catch(_){} };
+      btn.onpointerup = btn.onpointercancel = function(){ c.held = false; btn.classList.remove('down'); };
+      function label(){
+        if (c.rl){ btnB.textContent = 'リロード'; btnS.textContent = ''; }
+        else if (!c.have && !c.reserve){ btnB.textContent = '弾切れ'; btnS.textContent = ''; }
+        else { btnB.textContent = '撃つ'; btnS.textContent = ({ semi:'単発', burst:'3点', full:'連射' })[mode]; }
+        btn.classList.toggle('off', !!c.rl || !c.have || c.over); btn.classList.toggle('rl', !!c.rl);
+        am.innerHTML = '弾 ' + c.have + ' / ' + c.mag + '<small>予備 ' + c.reserve + '</small>';
+      }
+      function startReload(now){
+        if (c.rl || !c.reserve || c.have >= c.mag) return;
+        c.rl = now; c.rlEnd = now + (p.reloadSec || 2.5)*1000; c.reloads++; if (p.reload) p.reload(true); label();
+      }
+      function endReload(){
+        var n = Math.min(c.mag - c.have, c.reserve); c.have += n; c.reserve -= n; c.rl = 0; if (p.reload) p.reload(false); label();
+      }
+      label();
+      requestAnimationFrame(function(){ el.classList.add('on'); });
+      return new Promise(function(ok){
+        c.ok = ok;
+        function frame(now){
+          if (cur !== c) return;
+          var dt = Math.min(.05, (now - c.last)/1000); c.last = now;
+          // ゆらっと流れる（命中判定の結果と技能で大きさが変わる）
+          if (now >= c.next){ c.next = now + lerp(D.swayWait[0], D.swayWait[1], Math.random()); var a = Math.random()*Math.PI*2, m = amp*(.4 + .6*Math.random()); c.gx = Math.cos(a)*m; c.gy = Math.sin(a)*m; }
+          var e = 1 - Math.exp(-D.swaySpeed*dt); c.sx += (c.gx - c.sx)*e; c.sy += (c.gy - c.sy)*e;
+          var eb = 1 - Math.exp(-D.kick.back*dt); c.qx -= c.qx*eb; c.qy -= c.qy*eb;
+          if (c.shots.length && !c.over) c.ky -= lerp(D.kick.drift[0], D.kick.drift[1], k)*dt;   // 撃ち始めたら放っておくと空へ
+          var ox = c.dx + c.sx + c.kx + c.qx, oy = c.dy + c.sy + c.ky + c.qy;
+          if (p.look) p.look(ox, oy);
+          var left = Math.max(0, c.end - now);
+          bar.style.transform = 'scaleX(' + (left/(p.time || 1)) + ')'; tm.textContent = c.over ? '' : '残り ' + (left/1000).toFixed(1) + '秒';
+          if (!left && !c.over){ c.over = true; c.held = false; btn.classList.remove('down'); tip.style.opacity = '0'; label(); }
+          // リロード：始めたら時間切れでも最後まで
+          if (c.rl){ var rk = Math.min(1, (now - c.rl)/(c.rlEnd - c.rl)); ring.setAttribute('stroke-dashoffset', String(402*(1 - rk))); if (now >= c.rlEnd) endReload(); }
+          else if (!c.have && !c.held && c.reserve && !c.over) startReload(now);   // 弾が0で指を離したら自動でリロード
+          // 撃つ
+          if (c.held && !c.rl && c.have > 0 && !c.over && now >= c.nextShot){
+            var go = mode === 'full' ? true : mode === 'burst' ? c.burstN < 3 : c.pressNew;
+            if (go){
+              var list = p.shapes ? p.shapes() || [] : [];
+              var id = hitAt(W/2, H/2, list);
+              c.shots.push({ id:id }); c.have--; c.burstN++; c.pressNew = false; c.flash = now;
+              c.ky -= kup*(1 - D.kick.auto); c.qy -= kup*D.kick.auto; c.kx += (Math.random()*2 - 1)*kup*D.kick.side;   // 反動
+              if (p.fire) p.fire(c.shots.length - 1);
+              c.nextShot = now + gap; label();
+            }
+          }
+          var onFoe = false; if (!c.over){ var l2 = p.shapes ? p.shapes() || [] : []; onFoe = hitAt(W/2, H/2, l2) === p.target; }
+          draw(W, H, onFoe, now, c);
+          if (c.over && !c.rl){ if (!c.closeAt) c.closeAt = now + D.after; if (now >= c.closeAt){ var res = { shots:c.shots, have:c.have, reserve:c.reserve, reloads:c.reloads }; close(); ok(res); return; } }
+          raf = requestAnimationFrame(frame);
+        }
+        raf = requestAnimationFrame(frame);
+      });
+    }
+    function draw(W, H, hot, now, c){
+      g.clearRect(0, 0, W, H);
+      var cx = W/2, cy = H/2, R = D.ret;
+      var vg = g.createRadialGradient(cx, cy, H*.25, cx, cy, Math.max(W, H)*.7); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.5)');
+      g.fillStyle = vg; g.fillRect(0, 0, W, H);
+      var col = hot ? D.hot : D.color;
+      g.save(); g.strokeStyle = col; g.lineWidth = 1.6; g.shadowColor = col; g.shadowBlur = hot ? 10 : 5;
+      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI*2); g.stroke();
+      for (var i=0;i<4;i++){ var a = i*Math.PI/2; g.beginPath(); g.moveTo(cx + Math.cos(a)*(R*.45), cy + Math.sin(a)*(R*.45)); g.lineTo(cx + Math.cos(a)*(R+10), cy + Math.sin(a)*(R+10)); g.stroke(); }
+      g.fillStyle = col; g.beginPath(); g.arc(cx, cy, 2.2, 0, Math.PI*2); g.fill(); g.restore();   // 当たるのはこの真ん中の点だけ
+      var fk = (now - c.flash)/90; if (c.flash && fk < 1){ g.save(); g.globalAlpha = 1 - fk; var fg = g.createRadialGradient(cx, cy, 0, cx, cy, 60); fg.addColorStop(0, 'rgba(255,230,170,.55)'); fg.addColorStop(1, 'rgba(255,200,120,0)'); g.fillStyle = fg; g.fillRect(cx - 60, cy - 60, 120, 120); g.restore(); }
+    }
+    function close(){
+      cancelAnimationFrame(raf); var c = cur; cur = null; if (!el) return;
+      el.classList.remove('on'); pad.onpointerdown = pad.onpointermove = pad.onpointerup = pad.onpointercancel = null; btn.onpointerdown = btn.onpointerup = btn.onpointercancel = null;
+      if (c && c.p.look) c.p.look(null);
+      var e2 = el; setTimeout(function(){ if (!cur && e2 === el) g.clearRect(0, 0, cv.width, cv.height); }, 320);
+    }
+    function stop(){ if (!cur) return; var c = cur; close(); if (c.ok) c.ok(null); }
+    return { play:play, stop:stop };
+  }
+  window.ShootScene = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
+})();

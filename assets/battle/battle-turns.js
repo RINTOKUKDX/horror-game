@@ -59,12 +59,14 @@
 //   「調べる」が押されると info（{ cells:[[c,r]…], mod, rate, label }）で判定（成功率＝info.rate）→ view.studyArea(人, 技能, 円の中の見える敵[], 成功, info) → [文…]
 //   view.fireButton(null) が呼ばれた時に、ページは円も消す。bt.back()＝狙い（撃つボタン・円）を出した状態から1つ戻って敵を選び直せる。state().armed＝その状態か
 // 敵が攻撃する時 view.enemyWeapon(敵)（使った武器が分かる）
+// 射撃シーン：撃ち方のある銃（技能表で P を選ぶ）は view.shootScene(撃つ人, 相手, 技能, 'critical'|'success'|'fail') → Promise<{ shots:[{ unit|null }], reloads }>。
+//   出目 95〜98 は弾づまり（view.jam → 語り → 手番終わり）、99〜100 は暴発（view.misfire → 自傷 → view.breakGun）。view.gunBroken(u, 技能) が true の銃は使えない
 // 照準のミニゲーム：view.aimGame(撃つ人, 相手, 回数, 技能) → Promise<[{ unit|null }…]> があると、遠距離（shoot）は狙いの演出のあとミニゲームで撃つ。
 //   弾ごとに { unit, mod }：mod＝狙いの良さで成功率に足す%。当たったキャラ（null＝相手が照準から外れていた → ダイス無しで外れ）。キャラが決まった弾だけダイス。失敗なら外れ。
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.30.2';
+  var VERSION = '1.31.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -78,7 +80,8 @@
     enemyHit: 45,       // 敵の命中（%）
     enemyDmg: 4,        // 敵のダメージ（1〜この数）
     rangeShow: 1000,    // 敵が動く前に、動ける範囲を見せる時間（ミリ秒）
-    msPerP: 2000, maxShootP: 6,   // 撃つ技能：選んだ1Pで撃てる時間(ms)・1度に選べるPの上限
+    msPerP: 2000, maxShootP: 6,
+    jamFrom: 95, misfireFrom: 99, misfireDmg: '1D6',   // 射撃シーンの銃：出目がこれ以上なら弾づまり（95〜98）・暴発（99〜100）。技能に関係なく。暴発の自傷ダメージ   // 撃つ技能：選んだ1Pで撃てる時間(ms)・1度に選べるPの上限
     aimBands: [3, 8],   // 狙う距離の区分：このマス以内が近距離・中距離、それより先が長距離
     aimP: { near:1, mid:2, far:3 },   // 狙いを定める行動P（距離の区分ごと。技能の aimP で上書き）
     reach: 1,           // 殴る・蹴るの届く距離（マス。技能に reach があればそちら）
@@ -177,6 +180,7 @@
         var list = [];
         skills.forEach(function(s){
           var h = s.ammo ? call('ammoOf', u, s) : null, o = Object.assign({}, s);
+          if (s.shoot && V.gunBroken && call('gunBroken', u, s)){ list.push(Object.assign(o, { name:s.name + '（壊れている）', usable:false })); return; }   // 暴発で壊れた銃
           if (h != null && s.reloadP && h < s.ammo){   // 弾が減っていたら「リロード」の行（0なら射撃の行は出さずリロードに変わる）
             list.push(Object.assign({}, s, { name:s.name+' リロード', reload:true, cost:s.reloadP, max:1, have:h, usable:true, dmg:'' }));
             if (h < 1) return;
@@ -299,6 +303,7 @@
     }
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
     async function useSkill(u, sk, n, target, item, area){
+      if (sk.chosenP != null && sk.shoot && target && V.shootScene){ T.pts -= sk.chosenP; T.shots[sk.id] = (T.shots[sk.id] || 0) + 1; return shootTurn(u, sk, target); }   // 新しい射撃シーン
       if (pointed(sk) && target){ T.shots[sk.id] = (T.shots[sk.id] || 0) + n; T.pts -= sk.chosenP != null ? sk.chosenP : aimPOf(sk, u, target) + firePOf(sk, n); }   // 撃つ技能：狙うP＋撃つP。何度でも撃てる
       else { T.used = true; T.pts -= (sk.cost||0) * n; }   // 技能は種類を問わず1手番に1回（連射できる物は、その1回で発数を選ぶ）
       T.mode = 'busy';
@@ -390,6 +395,68 @@
       var msg = '';
       if (!text){ if (item && !item.dmg && r.successes) msg = item.msg || (item.name+'を投げた'); else if (!d) msg = u.name+' の'+sk.name+'は当たらなかった'; }
       backToRing(msg);
+    }
+    // 射撃シーン（選んだP＝撃てる時間）：狙いの演出 → 命中判定1回（結果でブレが変わる・95〜98弾づまり・99〜100暴発）→ 射撃シーン → 当たった弾ごとにダメージ
+    async function shootTurn(u, sk, t){
+      T.mode = 'busy'; refreshUndo();
+      var aimed = T.aimT === t; T.aimT = null;
+      call('face', u, t); call('anim', u, sk.anim || 'fire');
+      await (aimed ? wait(W.next) : call('aim', u, t, 1, sk)); if (!T) return;
+      var md = V.aimMod ? call('aimMod', u, t, sk) : null, rate = clampRate(sk.rate + (md ? md.rate : 0));
+      var capNote = md && md.rate ? '※補正 ' + sk.rate + '%' + (md.rate > 0 ? '+' : '−') + Math.abs(md.rate) + '%' : '';
+      var r = await call('roll', { skill:sk.name, checks:[{ target:rate, hue:R.hues[0] }], cutin:'hit', capNote:capNote }); if (!T) return;
+      if (!r){ call('aimEnd', u, t); backToRing(); return; }
+      checkpoint();
+      var res = r.results[0] || {}, v = res.rolled || res.total || 0, gun = sk.name.replace(/^射撃\s*/, '');
+      if (v >= R.jamFrom){
+        call('aimEnd', u, t);
+        if (v >= R.misfireFrom){   // 暴発：手元で小さな爆発 → 自分にダメージ・武器が壊れる
+          if (V.misfire) await call('misfire', u, sk); if (!T) return;
+          var fr = V.roll ? await call('roll', { formula:R.misfireDmg, title:'暴発のダメージ', skill:sk.name, cutin:'damage' }) : null; if (!T) return;
+          var self = fr && fr.total ? fr.total : rollF(R.misfireDmg);
+          u.hp = Math.max(0, u.hp - self); call('damage', u, self, { i:0 }); call('anim', u, u.hp > 0 ? 'hit' : 'defeat', { restart:true }); call('update');
+          call('breakGun', u, sk);
+          await tellPages(['暴発した！', u.name + ' は ' + self + ' のダメージを受けた。\n' + gun + ' は壊れて、もう使えない。']); if (!T) return;
+          if (!alive(u)){ fell(u); return; }
+          backToRing(); return;
+        }
+        if (V.jam) await call('jam', u, sk); if (!T) return;   // 弾づまり：ガチャガチャ……？ → ターン終わり（次の手番には直っている）
+        await tellPages(['ガチャ、ガチャガチャ……？', '弾が詰まってしまった。']); if (!T) return;
+        endTurn(); return;
+      }
+      var grade = res.outcome === 'critical' ? 'critical' : res.success ? 'success' : 'fail';
+      var sr = await call('shootScene', u, t, sk, grade); if (!T) return;
+      if (!sr){ call('aimEnd', u, t); backToRing(); return; }
+      var shots = sr.shots || [], hitList = shots.filter(function(x){ return x.unit; });
+      var d = null;
+      if (hitList.length && sk.dmg) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hitList.map(function(x, i){ return { hue:R.hues[i % R.hues.length], crit:grade === 'critical' && x.unit === t }; }) }, cutin:'damage' });
+      if (!T) return;
+      var got = {}, feel = '';
+      hitList.forEach(function(x, i){
+        var f = x.unit, h = d && d.hits && d.hits[i], dmg = h ? h.total : rollF(sk.dmg);
+        if (f.side === 'enemy') dmg = Math.max(0, dmg - (f.armor || 0)); else if (G) dmg = G.reduce(f, dmg);
+        f.hp = Math.max(0, f.hp - dmg); call('damage', f, dmg, { i:i }); call('anim', f, 'hit', { restart:true });
+        got[f.id] = got[f.id] || { u:f, n:0, dmg:0 }; got[f.id].n++; got[f.id].dmg += dmg;
+      });
+      call('update');
+      if (got[t.id] && t.side === 'enemy'){ call('armorHit', u, sk, t); feel = V.armorFeel ? call('armorFeel', u, sk, t, null) || '' : ''; }
+      await wait(W.hit); call('aimEnd', u, t); if (!T) return;
+      var pages = [];
+      if (!shots.length) pages.push(u.name + ' は、引き金を引けなかった。');
+      else {
+        var line = u.name + ' は ' + gun + ' を ' + shots.length + ' 発撃った。' + (sr.reloads ? '（リロード ' + sr.reloads + ' 回）' : '');
+        line += '\n' + (got[t.id] ? t.name + ' に ' + got[t.id].n + ' 発命中、' + got[t.id].dmg + ' のダメージ。' + (!alive(t) ? '\n' + t.name + ' を倒した。' : '') : t.name + ' には当たらなかった。');
+        pages.push(line);
+        Object.keys(got).forEach(function(id){ var x = got[id]; if (x.u === t) return;
+          pages.push((x.u.side === 'enemy' ? '弾は ' : '流れ弾が ') + x.u.name + ' に ' + x.n + ' 発当たった！ ' + x.dmg + ' のダメージ' + (!alive(x.u) ? '\n' + x.u.name + (x.u.side === 'enemy' ? ' を倒した' : ' は倒れた') : '')); });
+      }
+      if (feel && alive(t)) pages.push(feel);
+      await tellPages(pages); if (!T) return;
+      var ids = Object.keys(got);
+      for (var i=0;i<ids.length;i++){ var x = got[ids[i]].u; if (!alive(x) && x !== u){ await defeat(x); if (!T) return; } }
+      if (!sideAlive('ally') || !sideAlive('enemy')){ nextTurn(); return; }
+      if (!alive(u)){ fell(u); return; }
+      backToRing();
     }
     // 語りを出す（語りの窓があればタップで進む。無ければ字幕で少し待つ）
     async function tellPages(pages){
