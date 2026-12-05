@@ -66,7 +66,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.31.1';
+  var VERSION = '1.32.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -80,7 +80,7 @@
     enemyHit: 45,       // 敵の命中（%）
     enemyDmg: 4,        // 敵のダメージ（1〜この数）
     rangeShow: 1000,    // 敵が動く前に、動ける範囲を見せる時間（ミリ秒）
-    msPerP: 2000, maxShootP: 6,
+    msPerP: 1000, maxShootP: 6,
     jamFrom: 95, misfireFrom: 99, misfireDmg: '1D6',   // 射撃シーンの銃：出目がこれ以上なら弾づまり（95〜98）・暴発（99〜100）。技能に関係なく。暴発の自傷ダメージ   // 撃つ技能：選んだ1Pで撃てる時間(ms)・1度に選べるPの上限
     aimBands: [3, 8],   // 狙う距離の区分：このマス以内が近距離・中距離、それより先が長距離
     aimP: { near:1, mid:2, far:3 },   // 狙いを定める行動P（距離の区分ごと。技能の aimP で上書き）
@@ -402,31 +402,11 @@
       var aimed = T.aimT === t; T.aimT = null;
       call('face', u, t); call('anim', u, sk.anim || 'fire');
       await (aimed ? wait(W.next) : call('aim', u, t, 1, sk)); if (!T) return;
-      var md = V.aimMod ? call('aimMod', u, t, sk) : null, rate = clampRate(sk.rate + (md ? md.rate : 0));
-      var capNote = md && md.rate ? '※補正 ' + sk.rate + '%' + (md.rate > 0 ? '+' : '−') + Math.abs(md.rate) + '%' : '';
-      var r = await call('roll', { skill:sk.name, checks:[{ target:rate, hue:R.hues[0] }], cutin:'hit', capNote:capNote }); if (!T) return;
-      if (!r){ call('aimEnd', u, t); backToRing(); return; }
-      checkpoint();
-      var res = r.results[0] || {}, v = res.rolled || res.total || 0, gun = sk.name.replace(/^射撃\s*/, '');
-      if (v >= R.jamFrom){
-        call('aimEnd', u, t);
-        if (v >= R.misfireFrom){   // 暴発：手元で小さな爆発 → 自分にダメージ・武器が壊れる
-          if (V.misfire) await call('misfire', u, sk); if (!T) return;
-          var fr = V.roll ? await call('roll', { formula:R.misfireDmg, title:'暴発のダメージ', skill:sk.name, cutin:'damage' }) : null; if (!T) return;
-          var self = fr && fr.total ? fr.total : rollF(R.misfireDmg);
-          u.hp = Math.max(0, u.hp - self); call('damage', u, self, { i:0 }); call('anim', u, u.hp > 0 ? 'hit' : 'defeat', { restart:true }); call('update');
-          call('breakGun', u, sk);
-          await tellPages(['暴発した！', u.name + ' は ' + self + ' のダメージを受けた。\n' + gun + ' は壊れて、もう使えない。']); if (!T) return;
-          if (!alive(u)){ fell(u); return; }
-          backToRing(); return;
-        }
-        if (V.jam) await call('jam', u, sk); if (!T) return;   // 弾づまり：ガチャガチャ……？ → ターン終わり（次の手番には直っている）
-        await tellPages(['ガチャ、ガチャガチャ……？', '弾が詰まってしまった。']); if (!T) return;
-        endTurn(); return;
-      }
-      var grade = res.outcome === 'critical' ? 'critical' : res.success ? 'success' : 'fail';
+      var grade = 'success';   // 命中判定のダイスは無し（弾づまり・暴発も今は無し）。ブレはふつう。技能値が低いほど大きい
+      var gun = sk.name.replace(/^射撃\s*/, '');
       var sr = await call('shootScene', u, t, sk, grade); if (!T) return;
       if (!sr){ call('aimEnd', u, t); backToRing(); return; }
+      checkpoint();   // 撃った：ここより前には戻れない
       var shots = sr.shots || [], hitList = shots.filter(function(x){ return x.unit; });
       var d = null;
       if (hitList.length && sk.dmg) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hitList.map(function(x, i){ return { hue:R.hues[i % R.hues.length], crit:grade === 'critical' && x.unit === t }; }) }, cutin:'damage' });

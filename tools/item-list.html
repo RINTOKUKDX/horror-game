@@ -77,7 +77,6 @@
       + rw('届く', s.max + 'マス') + (s.min ? rw('撃てない近さ', s.min + 'マス以内', 'warn') : '')
       + rw('威力', dmg) + rw('1手番', s.shots + '発まで') + rw('装弾数', s.mag + '発')
       + rw('リロード', s.reload ? '必要（行動P ' + s.reload + '）' : '不要')
-      + rw('故障', s.malf < 100 ? s.malf + '以上で弾詰まり' : '100で弾詰まり')
       + rw('ブレ', sway(s.sway)) + (s.scope ? rw('スコープ', 'あり（覗いて狙う）') : '')
       + (s.kick ? rw('連射', s.kick + '発目から照準が大きく跳ねる', 'warn') : '')
       + (s.burst ? rw('炸裂', burst(s.burst), 'warn') : '') + (s.fire ? rw('炎', '燃え広がる', 'warn') : '') + '</div>';

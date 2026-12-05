@@ -7,7 +7,7 @@
   var VERSION = '1.0.0';
   var SUBS = ['爆発・投げる', '射撃', '近接', '防具', '罠', 'オカルト', '探索'];
   function Q(d){ if (!d) return null; return { best:d + '+2', good:d + '+1', normal:d, poor:d + '-1' }; }
-  function gun(o){ return Object.assign({ min:0, shots:1, reload:2, malf:95, sway:1.1, scope:false, kick:null, burst:null, fire:false }, o, { quality:Q(o.dmg) }); }
+  function gun(o){ return Object.assign({ min:0, shots:1, reload:2, sway:1.1, scope:false, kick:null, burst:null, fire:false }, o, { quality:Q(o.dmg) }); }
   // C(id, 名前, 小分け, 絵, 説明, 材料, 作る分, ファンブル, 使い方など)
   function C(id, name, sub, icon, note, mats, time, fumble, o){
     o = o || {};
@@ -48,8 +48,8 @@
       { dur:1, throw:{ dmg:'', max:5, burst:{ r:1, fall:1 } }, fx:'当たった相手が見えるようになる（透明な怪物）' }),
 
     // ===== 射撃 =====
-    C('pipegun', '自作の散弾銃', '射撃', '︻', '鉄パイプで作った1発だけの銃。暴発しやすい', ['鉄パイプ', '釘', '火薬', '木の台'], 60, '撃つと暴発して自分に2D6',
-      { skill:'製作（または機械修理）', dur:1, shoot:{ range:N, best:'near', max:4, dmg:'3D6', shots:1, mag:1, reload:3, malf:85, sway:1.3 }, melee:{ dmg:'1D6', misuse:true } }),
+    C('pipegun', '自作の散弾銃', '射撃', '︻', '鉄パイプで作った1発だけの銃。粗末なつくり', ['鉄パイプ', '釘', '火薬', '木の台'], 60, '撃つと暴発して自分に2D6',
+      { skill:'製作（または機械修理）', dur:1, shoot:{ range:N, best:'near', max:4, dmg:'3D6', shots:1, mag:1, reload:3, sway:1.3 }, melee:{ dmg:'1D6', misuse:true } }),
     C('handcrossbow', '自作のボウガン', '射撃', '🏹', '板とゴムとワイヤーの弓', ['板', 'ゴム', 'ワイヤー'], 40, '弦が切れて顔に当たる',
       { shoot:{ range:NM, best:'mid', max:10, dmg:'1D6+1', shots:1, mag:1, reload:2, sway:.9 } }),
     C('blowgun', '吹き矢', '射撃', '〰', 'パイプと針。音がしない。毒を塗れる', ['細いパイプ', '針'], 15, '針が自分に刺さる',
