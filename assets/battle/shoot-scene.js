@@ -21,7 +21,7 @@
 //   }).then(function(r){ r.shots＝[{ id|null }…]（撃った順）, r.have, r.reserve, r.reloads })
 //   ss.stop()
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     msPerP: 1000,        // 1Pの時間（技能表と同じ）
     drag: .9,            // 指の動き → 景色の動き
@@ -30,6 +30,7 @@
     swayAmp: [34, 16],   // ブレの大きさ(px)：技能0%→100%（倍率をかける）
     swayWait: [450, 1300], swaySpeed: 2.6,
     kick: { up:[30, 14], side:.25, auto:.5, back:4, drift:[16, 6] },   // 反動(px)：1発で跳ねる量（技能0→100%）・横・自然に戻る割合・戻る速さ・撃ち始めてから空へ流れる速さ(px/秒)
+    curve: 1,            // 技能の効き方：1＝まっすぐ、2＝技能が高くならないと楽にならない、0.5＝少し上がるだけで楽になる
     after: 500,          // 時間切れから閉じるまで
     color: '#e8e2d0', hot: '#ff4a40'
   };
@@ -47,10 +48,39 @@
     + '.ssc-ring{position:absolute;inset:-8px;border-radius:50%;pointer-events:none;opacity:0;transition:opacity .2s}.ssc-fire.rl .ssc-ring{opacity:1}'
     + '.ssc-am{position:absolute;right:5%;top:calc(50% + 72px);width:120px;text-align:center;color:#e8e2d0;font:bold 14px/1.4 sans-serif;text-shadow:0 1px 3px #000;pointer-events:none}'
     + '.ssc-am small{display:block;font-weight:normal;font-size:11px;opacity:.8}';
+
+  // 調整できる数値（設定の「照準・反動の調整」から −／＋ で変える。端末に覚える）
+  var TKEY = 'shootTune', saved = {};
+  try{ saved = JSON.parse(localStorage.getItem(TKEY) || '{}') || {}; }catch(_){ saved = {}; }
+  var LIST = [
+    { key:'swayLo', group:'技能とブレ', name:'技能が低い時のブレ', ex:'技能0%の時に照準がゆれる幅', min:0, max:80, step:2, unit:'px', get:function(d){ return d.swayAmp[0]; }, put:function(d, v){ d.swayAmp = [v, d.swayAmp[1]]; } },
+    { key:'swayHi', group:'技能とブレ', name:'技能が高い時のブレ', ex:'技能100%の時のゆれ幅', min:0, max:60, step:2, unit:'px', get:function(d){ return d.swayAmp[1]; }, put:function(d, v){ d.swayAmp = [d.swayAmp[0], v]; } },
+    { key:'curve', group:'技能とブレ', name:'技能の効き方', ex:'大きいほど、技能が高くならないと楽にならない', min:.3, max:3, step:.1, unit:'', get:function(d){ return d.curve; }, put:function(d, v){ d.curve = v; } },
+    { key:'swaySpeed', group:'技能とブレ', name:'ゆれる速さ', ex:'大きいほど、すばやくゆれる', min:.5, max:8, step:.2, unit:'', get:function(d){ return d.swaySpeed; }, put:function(d, v){ d.swaySpeed = v; } },
+    { key:'swayWait', group:'技能とブレ', name:'ゆれ向きが変わる間', ex:'短いほど落ち着かない', min:150, max:2000, step:50, unit:'ms', get:function(d){ return d.swayWait[1]; }, put:function(d, v){ d.swayWait = [Math.round(v*.35), v]; } },
+    { key:'kickLo', group:'技能と反動', name:'技能が低い時の反動', ex:'技能0%で1発ごとに上へ跳ねる量', min:0, max:80, step:2, unit:'px', get:function(d){ return d.kick.up[0]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { up:[v, d.kick.up[1]] }); } },
+    { key:'kickHi', group:'技能と反動', name:'技能が高い時の反動', ex:'技能100%で跳ねる量', min:0, max:60, step:2, unit:'px', get:function(d){ return d.kick.up[1]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { up:[d.kick.up[0], v] }); } },
+    { key:'kickSide', group:'技能と反動', name:'横へのぶれ', ex:'反動で左右に散る割合', min:0, max:1, step:.05, unit:'', get:function(d){ return d.kick.side; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { side:v }); } },
+    { key:'kickBack', group:'技能と反動', name:'反動の戻る速さ', ex:'大きいほど、すぐ元の位置へ戻る', min:.5, max:12, step:.5, unit:'', get:function(d){ return d.kick.back; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { back:v }); } },
+    { key:'driftLo', group:'技能と反動', name:'撃ち続けると上へ流れる（技能が低い）', ex:'押さえないと空へ向かう速さ', min:0, max:60, step:2, unit:'px/秒', get:function(d){ return d.kick.drift[0]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { drift:[v, d.kick.drift[1]] }); } },
+    { key:'driftHi', group:'技能と反動', name:'撃ち続けると上へ流れる（技能が高い）', ex:'', min:0, max:40, step:2, unit:'px/秒', get:function(d){ return d.kick.drift[1]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { drift:[d.kick.drift[0], v] }); } },
+    { key:'ret', group:'見た目', name:'照準の円の大きさ', ex:'当たるのは真ん中の点だけ（見た目のみ）', min:10, max:60, step:2, unit:'px', get:function(d){ return d.ret; }, put:function(d, v){ d.ret = v; } }
+  ];
+  LIST.forEach(function(it){ it.scale = 1; });
+  function base(){ return JSON.parse(JSON.stringify(DEFAULTS)); }
+  function applied(){ var d = base(); LIST.forEach(function(it){ if (saved[it.key] != null) it.put(d, saved[it.key]); }); return d; }
+  function find(k){ for (var i=0;i<LIST.length;i++) if (LIST[i].key === k) return LIST[i]; return null; }
+  var tune = {
+    list: LIST,
+    get: function(k){ var it = find(k); return it ? it.get(applied()) : null; },
+    set: function(k, v){ var it = find(k); if (!it) return; v = Math.round(Math.max(it.min, Math.min(it.max, v))*1000)/1000; saved[k] = v; try{ localStorage.setItem(TKEY, JSON.stringify(saved)); }catch(_){} },
+    changed: function(k){ var it = find(k); return !!it && saved[k] != null && Math.abs(saved[k] - it.get(base())) > 1e-9; },
+    reset: function(){ saved = {}; try{ localStorage.removeItem(TKEY); }catch(_){} }
+  };
   function lerp(a, b, k){ return a + (b - a)*k; }
   function create(o){
     if (!document.getElementById('sscCss')){ var st = document.createElement('style'); st.id = 'sscCss'; st.textContent = css; document.head.appendChild(st); }
-    var D = Object.assign({}, DEFAULTS, o.opt || {});
+    var D = Object.assign(applied(), o.opt || {});
     var el = null, cv, g, pad, bar, tm, tip, btn, btnB, btnS, ring, am, raf = 0, cur = null;
     function build(){
       el = document.createElement('div'); el.className = 'ssc';
@@ -62,11 +92,11 @@
     }
     function hitAt(x, y, list){ for (var j=0;j<list.length;j++){ var s = list[j]; if (x >= s.x && x <= s.x + s.w && y >= s.y && y <= s.y + s.h) return s.id; } return null; }   // 手前から順に、真ん中の点を含むキャラ
     function play(p){
-      D = Object.assign({}, DEFAULTS, o.opt || {});
+      D = Object.assign(applied(), o.opt || {});
       stop(); if (!el) build();
       var W = o.parent.clientWidth || innerWidth, H = o.parent.clientHeight || innerHeight, dpr = devicePixelRatio || 1;
       cv.width = W*dpr; cv.height = H*dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      var k = Math.max(0, Math.min(1, (p.rate||0)/100)), gm = D.sway[p.grade] != null ? D.sway[p.grade] : 1;
+      var k = Math.pow(Math.max(0, Math.min(1, (p.rate||0)/100)), D.curve || 1), gm = D.sway[p.grade] != null ? D.sway[p.grade] : 1;
       var amp = lerp(D.swayAmp[0], D.swayAmp[1], k)*gm, kup = lerp(D.kick.up[0], D.kick.up[1], k)*(p.grade==='critical' ? .6 : p.grade==='fail' ? 1.3 : 1);
       var rof = Object.assign({ semi:350, burst:130, full:150 }, p.rof || {}), mode = p.mode || 'semi', gap = Math.max(60, rof[mode] || 300);
       var now0 = performance.now();
@@ -157,5 +187,5 @@
     function stop(){ if (!cur) return; var c = cur; close(); if (c.ok) c.ok(null); }
     return { play:play, stop:stop };
   }
-  window.ShootScene = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
+  window.ShootScene = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create, tune:tune };
 })();

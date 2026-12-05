@@ -1,11 +1,11 @@
 // 照準の調整（AimTunePanel）
-// 照準のミニゲーム（AimGame）の数値を、表で見て −／＋ で変える画面。変えた値は AimGame が端末に覚える。
-// 項目の並びは AimGame.tune.list（名前・説明・刻み・範囲）から作る。
+// 射撃シーン（ShootScene）の数値を、表で見て −／＋ で変える画面。変えた値は ShootScene が端末に覚える。
+// 項目の並びは ShootScene.tune.list（名前・説明・刻み・範囲）から作る（無ければ古い AimGame.tune）。
 //
 //   AimTunePanel.open({ parent:要素, onClose:function(){}, onChange:function(){}, trial:{ …AimTrial.open へ渡す … } })
 //   部品 AimTrial（照準の試し打ち）が読み込まれていれば「試し打ち」ボタンを出す（無ければ出さない。消しても本体は変わらない）
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '2.0.0';
   var css = ''
     + '.at-back{position:absolute;inset:0;z-index:85;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .3s ease;}'
     + '.at-back.on{opacity:1;}'
@@ -29,7 +29,7 @@
 
   function open(o){
     inject(); o = o || {};
-    var T = AimGame.tune;
+    var T = (window.ShootScene && ShootScene.tune) || (window.AimGame && AimGame.tune); if (!T) return { close:function(){} };
     var back = h('div', 'at-back'), panel = h('div', 'at-panel'), top = h('div', 'at-top'), body = h('div', 'at-body');
     var rs = h('button', 'at-btn', '初めに戻す'), cl = h('button', 'at-btn', '閉じる');
     top.appendChild(h('b', '', '照準・反動の調整'));
@@ -49,7 +49,7 @@
         b.onclick = function(){ T.set(it.key, Math.min(it.max, T.get(it.key) + it.step)); render(); if (o.onChange) o.onChange(); };
         c.appendChild(a); c.appendChild(s); c.appendChild(b); r.appendChild(c); t.appendChild(r);
       });
-      body.appendChild(h('div', 'at-note', '黄色の数字は、初めの値から変えた項目です。「技能が低い時／高い時」は、成功率0%と100%の値で、その間はなめらかにつながります。次に狙う時から反映されます。'));
+      body.appendChild(h('div', 'at-note', '黄色の数字は、初めの値から変えた項目です。「技能が低い時／高い時」は技能0%と100%の値で、その間は「技能の効き方」に合わせてつながります（1＝まっすぐ、大きいほど技能が高くないと楽にならない）。次に撃つ時から反映されます。「試し打ち」で、銃と技能の値を選んでその場で確かめられます。'));
       body.scrollTop = keep;
     }
     function close(){ back.classList.remove('on'); setTimeout(function(){ back.remove(); }, 320); if (o.onClose) o.onClose(); }
