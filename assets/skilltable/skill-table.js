@@ -19,7 +19,7 @@
 //   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.6.0';
+  var VERSION = '1.7.0';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -174,7 +174,14 @@
     back.appendChild(panel); o.parent.appendChild(back);
 
     var sub = false;   // 「ほかの武器」の一覧を見ているか
-    function inTab(s){ if (s.other) return sub; return !sub && (tab==='fav' ? !!s.fav : (s.cat||'other')===tab); }
+    // 「よく使う」＝最近使った順に上から（端末に覚える。o.who があれば人ごと）。まだ使っていない分は、初めから fav の物を下に
+    var RKEY = 'skillRecent' + (o.who ? '_'+o.who : ''), recent = [];
+    try{ recent = JSON.parse(localStorage.getItem(RKEY) || '[]') || []; }catch(_){ recent = []; }
+    function rank(s){ var i = recent.indexOf(s.id); return i < 0 ? 1e6 : i; }
+    function remember(s){ if (!s || !s.id) return; recent = [s.id].concat(recent.filter(function(x){ return x !== s.id; })).slice(0, D.recentMax || 12); try{ localStorage.setItem(RKEY, JSON.stringify(recent)); }catch(_){} }
+    function inTab(s){
+      if (tab==='fav' && !sub && recent.indexOf(s.id) >= 0) return true;
+      if (s.other) return sub; return !sub && (tab==='fav' ? !!s.fav : (s.cat||'other')===tab); }
     function hasOther(){ return skills.some(function(s){ return s.other; }); }
     function shade(rate){ var t = Math.max(0, Math.min(1, rate/100)), l = 48 - t*30; return 'hsl(22,60%,'+l.toFixed(0)+'%)'; }   // 成功率が高いほど濃いインク色
 
@@ -292,7 +299,8 @@
       list.innerHTML = '';
       var shown = skills.filter(inTab), ok = shown.filter(function(s){ return s.usable!==false; }), ng = shown.filter(function(s){ return s.usable===false; });
       // 使えるもの：Pが足りるものを上、足りないものを下
-      ok.sort(function(a,b){ return ((a.cost>points)?1:0) - ((b.cost>points)?1:0); });
+      if (tab==='fav' && !sub) ok = ok.map(function(s, i){ return [s, i]; }).sort(function(a,b){ return (rank(a[0]) - rank(b[0])) || (a[1] - b[1]); }).map(function(x){ return x[0]; });
+      else ok.sort(function(a,b){ return ((a.cost>points)?1:0) - ((b.cost>points)?1:0); });
       if (sub){ var bk = el('div', 'st-more', D.backLabel); bk.addEventListener('click', function(e){ e.stopPropagation(); sub = false; openId = null; draw(); list.scrollTop = 0; }); list.appendChild(bk); }
       ok.forEach(function(s){ list.appendChild(item(s, false)); });
       if (!sub && (tab==='fav' || tab==='combat') && hasOther()){ var mb = el('div', 'st-more', D.moreLabel); mb.addEventListener('click', function(e){ e.stopPropagation(); sub = true; openId = null; draw(); list.scrollTop = 0; }); list.appendChild(mb); }
@@ -306,6 +314,7 @@
 
     function finish(s, count, ex){
       if (done) return; done = true;
+      if (s) remember(s);
       panel.classList.remove('on');
       setTimeout(function(){ back.remove(); if (s){ if (o.pick) o.pick(s, count, ex); } else if (o.close) o.close(); }, 300/sp);
     }
