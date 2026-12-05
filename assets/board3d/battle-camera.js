@@ -17,7 +17,7 @@
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.6.0';
+  var VERSION = '3.6.1';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -25,7 +25,7 @@
     head: 1.6,                              // 頭の高さ（マス）
     fit: 1.0,                               // overview の自動の距離の余白
     shoulder: { tilt:14, ahead:.55, side:.9, back:2.2, lookY:1 },   // 肩越し：見下ろす角度・相手までの何割の所を見るか・横へずらす（撃つ人が左に）・後ろへ引く・見る高さ
-    above: 88,                              // 真上から見る時の角度
+    above: 89.5, aboveYaw: 0,               // 真上から見る時の角度・向き（マップがまっすぐ映る向き）
     keep: .55,                              // move：寄せてもキャラが画面の内側（真ん中からこの割合まで）に残るように
     edge: .8,                               // move：マップの端をどこまで画面の端に近づけてよいか（小さいほどマップの外が少し映る）
     presets: {
@@ -42,6 +42,7 @@
     var B = o.board, D = DEFAULTS, S = Object.assign({}, D.safe, o.safe || {}), H = o.head || D.head;
     var cols = o.cols || 10, rows = o.rows || 10, mode = '', orbit = null, raf = 0, held = false, last = null;
     function P(id){ return Object.assign({}, D.presets[id] || {}, (o.preset && o.preset(id)) || {}); }
+    function up(v, tilt){ v.tilt = tilt; v.yaw = D.aboveYaw; v.lookY = 0; v.pitch = 0; return v; }   // 真上：向きもまっすぐ
     function stopOrbit(){ orbit = null; cancelAnimationFrame(raf); }
     function aspect(){ var cv = B.renderer.domElement; return (cv.clientWidth || 1) / (cv.clientHeight || 1); }
     function look(v, extra){ B.view(Object.assign({ tilt:v.tilt, dist:v.dist, lookY:v.lookY || 0, pitch:v.pitch || 0 }, v.yaw != null ? { yaw:v.yaw } : {}, extra || {})); }
@@ -73,12 +74,12 @@
     }
     // 横に寄せる：全体の画角（角度・向き）のまま、カメラを引いて横にずらし、マップが画面の xc（左端0〜右端1）あたりに size 倍の大きさで映るように
     function doAside(size, xc, yc, tilt){ stopOrbit(); mode = 'aside'; if (yc == null) yc = .5;
-      var v = P('overview'); if (tilt) v.tilt = tilt; var d = overDist(v) / Math.max(.1, size), yaw = (v.yaw != null ? v.yaw : B.yaw())*Math.PI/180;
+      var v = P('overview'); if (tilt) up(v, tilt); var d = overDist(v) / Math.max(.1, size), yaw = (v.yaw != null ? v.yaw : B.yaw())*Math.PI/180;
       var tanH = Math.tan(B.camera.fov*Math.PI/360), visW = 2*d*tanH*aspect(), visH = 2*d*tanH / Math.max(.2, Math.sin((v.tilt || 50)*Math.PI/180));
       var sh = (.5 - xc)*visW, sv = (yc - .5)*visH;   // 画面の真ん中から xc・yc までの距離（マス）。sv は奥行き方向（画面の上＝奥）
       B.focus((cols-1)/2 + Math.cos(yaw)*sh + Math.sin(yaw)*sv*AX.up, (rows-1)/2 - Math.sin(yaw)*sh + Math.cos(yaw)*sv*AX.up); look(Object.assign({}, v, { dist:d })); }
     // 手番のキャラへ寄る：全体の画角のまま zoom 倍。キャラが画面の xc に来るように横へずらす（技能表などをよける）
-    function doFollow(u, zoom, xc, tilt){ stopOrbit(); mode = 'follow'; var ov = P('overview'); if (tilt) ov.tilt = tilt;
+    function doFollow(u, zoom, xc, tilt){ stopOrbit(); mode = 'follow'; var ov = P('overview'); if (tilt) up(ov, tilt);
       var d = overDist(ov) / Math.max(1, zoom || 1), f = clampFocus(u.c, u.r, d, ov), yaw = (ov.yaw || 0)*Math.PI/180;
       var sh = (.5 - (xc == null ? .5 : xc))*2*d*Math.tan(B.camera.fov*Math.PI/360)*aspect();
       B.focus(f.c + Math.cos(yaw)*sh, f.r - Math.sin(yaw)*sh); look(Object.assign({}, ov, { dist:d })); }
@@ -122,7 +123,7 @@
     function cmd(fn){ last = fn; if (!held) fn(); }
 
     return {
-      overview:function(tilt){ cmd(function(){ var v = P('overview'); if (tilt) v.tilt = tilt; doOverview(v); }); },
+      overview:function(tilt){ cmd(function(){ var v = P('overview'); if (tilt) up(v, tilt); doOverview(v); }); },
       follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
       closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },
       top:function(u){ cmd(function(){ doTop(u, P('move')); }); },
