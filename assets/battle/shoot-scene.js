@@ -23,7 +23,7 @@
 (function(){
   var VERSION = '1.0.0';
   var DEFAULTS = {
-    msPerP: 2000,        // 1Pの時間（技能表と同じ）
+    msPerP: 1000,        // 1Pの時間（技能表と同じ）
     drag: .9,            // 指の動き → 景色の動き
     ret: 26,             // 照準の円の半径(px)
     sway: { critical:.12, success:1, fail:2.3 },   // ブレの大きさの倍率（命中判定の結果で）
