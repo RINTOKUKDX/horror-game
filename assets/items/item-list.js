@@ -32,7 +32,7 @@
 //   ItemList.obtain(品物) → '職業：警察官' などの文   ItemList.QUALITY → 完成度の並び
 // 数値はクトゥルフ神話TRPGの武器を元にした「それっぽい」仮の値。1マス＝約2m。
 (function(){
-  var VERSION = '1.5.1';
+  var VERSION = '1.6.0';
   var BANDS = { near:{ name:'近距離', to:3 }, mid:{ name:'中距離', to:8 }, far:{ name:'長距離', to:99 } };   // to＝その区分の最後のマス
   var CATS = ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃', '重火器', '弓', '爆発物', '近接武器', '護身具', '日用品', '製作'];
   // 手に入れ方：anyone＝だれでも（店・家にある）、job＝職業があれば（job に職業名）、steal＝奪う・裏ルート、rare＝海外の舞台や特別なルート、craft＝製作で作る
@@ -45,49 +45,49 @@
 
   var ITEMS = [
     // ===== 拳銃（射撃・近〜中距離）=====
-    { id:'handgun', name:'ハンドガン', cat:'拳銃', icon:'🔫', basic:true, dur:3, note:'9mm オートマチック。扱いやすい',
+    { id:'handgun', name:'ブローニング・ハイパワー', cat:'拳銃', icon:'🔫', basic:true, dur:3, note:'9mm オートマチック。扱いやすい',
       shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10', shots:3, mag:8 }), melee:FIRE_MELEE, throw:GUN_THROW },
     { id:'derringer', name:'デリンジャー', cat:'拳銃', icon:'🔫', dur:2, note:'袖に隠せる小さな拳銃。1発だけ',
       shoot:gun({ range:N, best:'near', max:4, dmg:'1D8', shots:1, mag:1, sway:1.3 }), melee:{ dmg:'1D2', misuse:true }, throw:GUN_THROW },
-    { id:'pistol25', name:'小型オートマチック', cat:'拳銃', icon:'🔫', dur:2, note:'.25口径。弱いが隠し持てる',
+    { id:'pistol25', name:'ベビー・ブローニング', cat:'拳銃', icon:'🔫', dur:2, note:'.25口径。弱いが隠し持てる',
       shoot:gun({ range:NM, best:'near', max:7, dmg:'1D6', shots:3, mag:6, sway:1.1 }), melee:{ dmg:'1D2', misuse:true }, throw:GUN_THROW },
-    { id:'rev32', name:'.32リボルバー', cat:'拳銃', icon:'🔫', dur:4, note:'古い回転式。丈夫なつくり',
+    { id:'rev32', name:'コルト・ポケットポジティブ', cat:'拳銃', icon:'🔫', dur:4, note:'古い回転式。丈夫なつくり',
       shoot:gun({ range:NM, best:'near', max:9, dmg:'1D8', shots:3, mag:6, reload:3 }), melee:FIRE_MELEE, throw:GUN_THROW },
-    { id:'rev38', name:'.38リボルバー', cat:'拳銃', icon:'🔫', dur:4, note:'警官の定番',
+    { id:'rev38', name:'S&W M10', cat:'拳銃', icon:'🔫', dur:4, note:'警官の定番',
       shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10', shots:3, mag:6, reload:3 }), melee:FIRE_MELEE, throw:GUN_THROW },
-    { id:'auto45', name:'.45オートマチック', cat:'拳銃', icon:'🔫', dur:3, note:'軍用。重く強い',
+    { id:'auto45', name:'コルトM1911', cat:'拳銃', icon:'🔫', dur:3, note:'軍用。重く強い',
       shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10+2', shots:3, mag:7, sway:1.15 }), melee:FIRE_MELEE, throw:GUN_THROW },
-    { id:'magnum', name:'.357マグナム', cat:'拳銃', icon:'🔫', dur:4, note:'反動が大きい',
+    { id:'magnum', name:'コルト・パイソン', cat:'拳銃', icon:'🔫', dur:4, note:'反動が大きい',
       shoot:gun({ range:NM, best:'near', max:12, dmg:'1D8+1D4', shots:2, mag:6, reload:3, sway:1.3 }), melee:FIRE_MELEE, throw:GUN_THROW },
     { id:'mauser', name:'モーゼルC96', cat:'拳銃', icon:'🔫', dur:3, note:'箱型弾倉の大型拳銃',
       shoot:gun({ range:NM, best:'mid', max:12, dmg:'1D10', shots:3, mag:10 }), melee:FIRE_MELEE, throw:GUN_THROW },
 
     // ===== ライフル（射撃・長距離。近すぎると撃てない・ブレが少なく強い）=====
-    { id:'rifle', name:'ライフル', cat:'ライフル', icon:'︻', basic:true, dur:3, note:'.30-06 ボルトアクション。遠くまで威力が落ちない',
+    { id:'rifle', name:'スプリングフィールドM1903', cat:'ライフル', icon:'︻', basic:true, dur:3, note:'.30-06 ボルトアクション。遠くまで威力が落ちない',
       shoot:gun({ range:MF, best:'far', min:2, max:30, dmg:'2D6+4', shots:1, mag:5, reload:3, sway:.45, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
-    { id:'rifle22', name:'.22ライフル', cat:'ライフル', icon:'︻', dur:3, note:'狩猟用の小口径',
+    { id:'rifle22', name:'ルガー10/22', cat:'ライフル', icon:'︻', dur:3, note:'狩猟用の小口径',
       shoot:gun({ range:NMF, best:'mid', min:1, max:22, dmg:'1D6+1', shots:1, mag:6, sway:.6 }), melee:LONG_MELEE, throw:LONG_THROW },
-    { id:'lever3030', name:'レバーアクション', cat:'ライフル', icon:'︻', dur:3, note:'.30-30。西部の定番',
+    { id:'lever3030', name:'ウィンチェスターM1894', cat:'ライフル', icon:'︻', dur:3, note:'.30-30。西部の定番',
       shoot:gun({ range:MF, best:'mid', min:1, max:25, dmg:'2D6', shots:2, mag:6, reload:3, sway:.6 }), melee:LONG_MELEE, throw:LONG_THROW },
     { id:'enfield', name:'リー・エンフィールド', cat:'ライフル', icon:'︻', dur:4, note:'.303 軍用。弾が多い',
       shoot:gun({ range:MF, best:'far', min:2, max:30, dmg:'2D6+4', shots:1, mag:10, reload:3, sway:.5 }), melee:LONG_MELEE, throw:LONG_THROW },
-    { id:'sniper', name:'狙撃銃', cat:'ライフル', icon:'︻', dur:2, note:'高倍率スコープ付き。近くは狙えない',
+    { id:'sniper', name:'M1903A4 狙撃銃', cat:'ライフル', icon:'︻', dur:2, note:'高倍率スコープ付き。近くは狙えない',
       shoot:gun({ range:['far'], best:'far', min:4, max:40, dmg:'2D6+4', shots:1, mag:5, reload:5, perTurn:1, sway:.3, scope:true }), melee:LONG_MELEE, throw:LONG_THROW },
-    { id:'elephant', name:'象撃ち銃', cat:'ライフル', icon:'︻', dur:3, note:'2連の大口径。反動がすさまじい',
+    { id:'elephant', name:'ホーランド＆ホーランド2連', cat:'ライフル', icon:'︻', dur:3, note:'2連の大口径。反動がすさまじい',
       shoot:gun({ range:NMF, best:'mid', min:1, max:20, dmg:'3D6+4', shots:2, mag:2, reload:3, sway:.9 }), melee:LONG_MELEE, throw:LONG_THROW },
 
     // ===== ショットガン（射撃・近いほど強い）=====
-    { id:'shotgun', name:'ショットガン', cat:'ショットガン', icon:'︻', dur:3, note:'12ゲージ2連。散弾は離れると弱い',
+    { id:'shotgun', name:'ウィンチェスターM21', cat:'ショットガン', icon:'︻', dur:3, note:'12ゲージ2連。散弾は離れると弱い',
       shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D6' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
     { id:'sawedoff', name:'ソードオフ', cat:'ショットガン', icon:'︻', dur:3, note:'銃身を切り詰めた散弾銃。近くだけ',
       shoot:gun({ range:N, best:'near', max:3, dmgBand:{ near:'4D6', mid:'1D6', far:'1D6' }, dmg:'4D6', shots:2, mag:2, reload:3, sway:1.1 }), melee:FIRE_MELEE, throw:GUN_THROW },
-    { id:'gauge20', name:'20ゲージ', cat:'ショットガン', icon:'︻', dur:3, note:'軽い散弾銃',
+    { id:'gauge20', name:'ブローニングA5（20番）', cat:'ショットガン', icon:'︻', dur:3, note:'軽い散弾銃',
       shoot:gun({ range:NM, best:'near', max:9, dmgBand:{ near:'2D6', mid:'1D6', far:'1D3' }, dmg:'2D6', shots:2, mag:2, reload:3, sway:.8 }), melee:LONG_MELEE, throw:LONG_THROW },
-    { id:'pump', name:'ポンプアクション', cat:'ショットガン', icon:'︻', dur:3, note:'12ゲージ5発',
+    { id:'pump', name:'イサカM37', cat:'ショットガン', icon:'︻', dur:3, note:'12ゲージ5発',
       shoot:gun({ range:NM, best:'near', max:10, dmgBand:{ near:'4D6', mid:'2D6', far:'1D6' }, dmg:'4D6', shots:1, mag:5, reload:3, sway:.85 }), melee:LONG_MELEE, throw:LONG_THROW },
 
     // ===== 短機関銃（射撃・中距離。1マス以内は撃てない・3発目から大きく跳ねる）=====
-    { id:'machinegun', name:'マシンガン', cat:'短機関銃', icon:'▬', basic:true, dur:3, note:'トンプソン。連射で照準が暴れる',
+    { id:'machinegun', name:'トンプソンM1928', cat:'短機関銃', icon:'▬', basic:true, dur:3, note:'トンプソン。連射で照準が暴れる',
       shoot:gun({ range:NM, best:'mid', min:1, max:12, dmg:'1D10+2', shots:12, mag:30, reload:3, sway:1.1, kick:3, per1P:2, gap:150 }), melee:HEAVY_MELEE, throw:LONG_THROW },
     { id:'mp40', name:'MP40', cat:'短機関銃', icon:'▬', dur:3, note:'軍用の短機関銃',
       shoot:gun({ range:NM, best:'mid', min:1, max:12, dmg:'1D10', shots:6, mag:32, reload:3, sway:1, kick:3 }), melee:HEAVY_MELEE, throw:LONG_THROW },
@@ -95,9 +95,9 @@
       shoot:gun({ range:NM, best:'mid', min:1, max:10, dmg:'1D10', shots:6, mag:32, reload:3, sway:1.15, kick:3 }), melee:HEAVY_MELEE, throw:LONG_THROW },
 
     // ===== 機関銃（射撃・中〜長距離。重い）=====
-    { id:'bar', name:'自動小銃', cat:'機関銃', icon:'▬', dur:3, note:'ブローニングM1918。重いが強い',
+    { id:'bar', name:'BAR（M1918）', cat:'機関銃', icon:'▬', dur:3, note:'ブローニングM1918。重いが強い',
       shoot:gun({ range:MF, best:'mid', min:1, max:24, dmg:'2D6+4', shots:5, mag:20, reload:3, sway:.9, kick:3 }), melee:HEAVY_MELEE, throw:LONG_THROW },
-    { id:'lewis', name:'軽機関銃', cat:'機関銃', icon:'▬', dur:3, note:'ルイス軽機関銃。円盤の弾倉',
+    { id:'lewis', name:'ルイス軽機関銃', cat:'機関銃', icon:'▬', dur:3, note:'ルイス軽機関銃。円盤の弾倉',
       shoot:gun({ range:MF, best:'mid', min:1, max:24, dmg:'2D6+4', shots:8, mag:47, reload:4, sway:1.2, kick:3 }), melee:HEAVY_MELEE, throw:null },
 
     // ===== 重火器（射撃・炸裂する。敵も味方も巻き込む）=====
@@ -152,7 +152,7 @@
     // ===== 日本の舞台で手に入る銃 =====
     { id:'newnambu', name:'ニューナンブM60', cat:'拳銃', icon:'🔫', dur:4, note:'日本の警察官の回転式拳銃（.38）', obtain:{ how:'job', job:'警察官' },
       shoot:gun({ range:NM, best:'near', max:9, dmg:'1D10', shots:2, mag:5, reload:3 }), melee:FIRE_MELEE, throw:GUN_THROW },
-    { id:'p220', name:'9mm拳銃', cat:'拳銃', icon:'🔫', dur:3, note:'自衛隊の拳銃（SIG P220）', obtain:{ how:'job', job:'自衛官' },
+    { id:'p220', name:'SIG P220', cat:'拳銃', icon:'🔫', dur:3, note:'自衛隊の拳銃（SIG P220）', obtain:{ how:'job', job:'自衛官' },
       shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10', shots:3, mag:9 }), melee:FIRE_MELEE, throw:GUN_THROW },
     { id:'tokarev', name:'トカレフ', cat:'拳銃', icon:'🔫', dur:2, note:'裏で出回る安い拳銃。粗末なつくり', obtain:{ how:'steal' },
       shoot:gun({ range:NM, best:'near', max:10, dmg:'1D10', shots:3, mag:8, sway:1.15 }), melee:FIRE_MELEE, throw:GUN_THROW },
@@ -238,6 +238,7 @@
   // ===== 実銃の撃ち方・撃つ間隔・リロードの秒数・弾の種類（1920年代〜現代の実銃に合わせた仮の値）=====
   //   単発だけの銃が多い。切替つまみのある銃だけ modes が増える（マシンガン＝トンプソン：単発/フルオート、MP40：フルオートのみ、89式：単発/3点バースト/連発）
   var ROF = { semi:350, burst:130, full:150 };
+  // 連射の間隔(ms)は実銃の発射速度から：60000÷毎分の発射数。トンプソンM1928 約700発/分、MP40・ステン・BAR・ルイス 約550発/分、MP5 約800発/分、89式 約750発/分
   var GUNFIX = {
     handgun:{ ammoType:'9mm' }, derringer:{ ammoType:'.41', reloadSec:3 }, pistol25:{ ammoType:'.25ACP' },
     rev32:{ ammoType:'.32S&W', reloadSec:4, rof:{ semi:450 } }, rev38:{ ammoType:'.38Spl', reloadSec:4, rof:{ semi:450 } }, auto45:{ ammoType:'.45ACP' },
@@ -247,13 +248,13 @@
     sniper:{ ammoType:'.30-06', reloadSec:4, rof:{ semi:1800 } }, elephant:{ ammoType:'.577', reloadSec:4, rof:{ semi:600 } },
     shotgun:{ ammoType:'12ga', reloadSec:3.5, rof:{ semi:500 } }, sawedoff:{ ammoType:'12ga', reloadSec:3, rof:{ semi:500 } },
     gauge20:{ ammoType:'20ga', reloadSec:3.5, rof:{ semi:500 } }, pump:{ ammoType:'12ga', reloadSec:4, rof:{ semi:1000 } },
-    machinegun:{ modes:['semi', 'full'], ammoType:'.45ACP', reloadSec:2.5, rof:{ full:150 } },
-    mp40:{ modes:['full'], ammoType:'9mm', reloadSec:2.5, rof:{ full:170 } },
-    sten:{ modes:['semi', 'full'], ammoType:'9mm', reloadSec:2.5, rof:{ full:160 } },
-    bar:{ modes:['semi', 'full'], ammoType:'.30-06', reloadSec:3, rof:{ full:180 } },
-    lewis:{ modes:['full'], ammoType:'.303', reloadSec:4, rof:{ full:170 } },
+    machinegun:{ modes:['semi', 'full'], ammoType:'.45ACP', reloadSec:2.5, rof:{ full:86 } },
+    mp40:{ modes:['full'], ammoType:'9mm', reloadSec:2.5, rof:{ full:109 } },
+    sten:{ modes:['semi', 'full'], ammoType:'9mm', reloadSec:2.5, rof:{ full:109 } },
+    bar:{ modes:['semi', 'full'], ammoType:'.30-06', reloadSec:3, rof:{ full:109 } },
+    lewis:{ modes:['full'], ammoType:'.303', reloadSec:4, rof:{ full:109 } },
     newnambu:{ ammoType:'.38Spl', reloadSec:4, rof:{ semi:450 } }, p220:{ ammoType:'9mm' }, tokarev:{ ammoType:'7.62x25' },
-    zipgun:{ ammoType:'.22LR', reloadSec:3 }, mp5:{ modes:['semi', 'burst', 'full'], ammoType:'9mm', reloadSec:2.4, rof:{ burst:80, full:100 } }, type89:{ modes:['semi', 'burst', 'full'], ammoType:'5.56mm', reloadSec:2.2, rof:{ burst:130, full:130 } },
+    zipgun:{ ammoType:'.22LR', reloadSec:3 }, mp5:{ modes:['semi', 'burst', 'full'], ammoType:'9mm', reloadSec:2.4, rof:{ burst:75, full:75 } }, type89:{ modes:['semi', 'burst', 'full'], ammoType:'5.56mm', reloadSec:2.2, rof:{ burst:80, full:80 } },
     huntrifle:{ ammoType:'.30-06', reloadSec:3.5, rof:{ semi:1400 } }, huntshot:{ ammoType:'12ga', reloadSec:3.5, rof:{ semi:500 } }
   };
   ITEMS.forEach(function(it){ if (!it.shoot) return; var f = GUNFIX[it.id] || {}, sh = it.shoot;

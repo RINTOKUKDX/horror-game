@@ -1,9 +1,10 @@
 // 戻る輪（行動の輪が縮んで小さな丸い「戻る」ボタンになる）
 //   RingBack.show({ parent, x, y, radius, label:'戻る', tap:fn, sound:fn(k) })  輪のあった所に出す
 //   RingBack.hide()   フェードで消す
+//   RingBack.veil(true|false)   出したまま一時的に見えなく・押せなくする（ほかの表示と重なる場面）
 //   見た目は行動の輪（brass）に合わせる。5つの区切りが真ん中へ吸い込まれ → 丸いボタンがふわっと出る
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var DEFAULTS = { size:.46, shrink:.32, appear:.28, label:'戻る' };   // size＝輪の半径に対するボタンの大きさ、時間は秒
   var T = { a:'#3a2a14', b:'#120c06', line:'#c7a35a', text:'#f3e3bd', glow:'rgba(255,190,90,.75)', rune:'#b08a45' };
   var NS = 'http://www.w3.org/2000/svg';
@@ -69,6 +70,7 @@
     btn.addEventListener('click', function(e){ e.stopPropagation(); });
 
     o.parent.appendChild(wrap);
+    if (veiled){ wrap.style.opacity = 0; wrap.style.visibility = 'hidden'; }
     var me = { wrap:wrap, gone:false };
     cur = me;
     requestAnimationFrame(function(){ requestAnimationFrame(function(){
@@ -85,5 +87,7 @@
     setTimeout(function(){ c.wrap.remove(); }, 260);
   }
 
-  window.RingBack = { VERSION:VERSION, DEFAULTS:DEFAULTS, show:show, hide:hide };
+  var veiled = false;
+  function veil(on){ veiled = !!on; if (cur){ cur.wrap.style.transition = 'opacity .25s ease'; cur.wrap.style.opacity = on ? 0 : 1; cur.wrap.style.visibility = on ? 'hidden' : ''; } }
+  window.RingBack = { VERSION:VERSION, DEFAULTS:DEFAULTS, show:show, hide:hide, veil:veil };
 })();
