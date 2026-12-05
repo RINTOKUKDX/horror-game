@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.75.0">
+<meta name="page-ver" content="1.76.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -74,12 +74,13 @@
 <script src="../assets/haptic/haptic.js?v=1.73.0"></script>
 <script src="../assets/items/item-list.js?v=1.74.0"></script>
 <script src="../assets/ring/action-ring.js?v=1.73.0"></script>
-<script src="../assets/skilltable/skill-table.js?v=1.73.0"></script>
+<script src="../assets/skilltable/skill-table.js?v=1.76.0"></script>
 <script src="../assets/dice/dice-engine.js?v=1.17.0"></script>
 <script src="../assets/fx/float-text.js?v=1.73.0"></script>
 <script src="../assets/battle/guard-rules.js?v=1.73.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.74.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.73.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.76.0"></script>
+<script src="../assets/board3d/cam-switch.js?v=1.76.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.73.0"></script>
 <script src="../assets/manifest.js?v=1.73.0"></script>
 <script src="../assets/sound/bgm-shelf.js?v=1.73.0"></script>
@@ -503,12 +504,23 @@
     miniPrev = true; miniMap(true);
   }
   function miniMap(on){
-    if (!on){ CAM.overview(); return; }
+    if (!on){ camScene = null; if (CSW) CSW.place(null); camHome(); return; }
+    camScene = 'skill';
     var W = stage.clientWidth, D = SkillTable.DEFAULTS || {}, panel = Math.min(D.width || 420, W - (D.margin || 12)*2) + (D.margin || 12)*2, m = 12;
     var size = (SP && SP.get('skillMap')) || SKILL_MAP, fit = Math.min(size, (W - panel - m*2) / W);   // 横位置の基準は技能表にかぶらない大きさで決める
     var ox = (SP && SP.get('skillMapX')) || 0, oy = (SP && SP.get('skillMapY')) || 0;   // 上下左右のずらし（画面に対する割合）
-    CAM.aside(size, (m + fit*W/2) / W + ox, .5 + oy);
+    if (CSW) CSW.place((panel + 6) + 'px');   // 切り替えボタンは技能表の左へ
+    var xc = (m + fit*W/2) / W + ox, vm = CSW ? CSW.mode() : 'all';
+    if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), xc);   // 手番：キャラへ寄って、技能表にかぶらない所に映す
+    else CAM.aside(size, xc, .5 + oy, vm === 'above' ? BattleCamera.DEFAULTS.above : 0);
   }
+  // カメラの切り替え（部品 CamSwitch）：手番 → 全体 → 真上。リングと技能表の時に効く。全体・真上は何もしていない時にも効く
+  var CSW = null, camU = null, camScene = null;
+  function ringZoom(){ return (SP && SP.get('ringZoom')) || RING_ZOOM; }
+  var RING_ZOOM = 2.2;
+  function camHome(){ if (!CAM) return; if (CSW && CSW.mode() === 'above') CAM.overview(BattleCamera.DEFAULTS.above); else CAM.overview(); }
+  function camRing(){ if (!CAM) return; var vm = CSW ? CSW.mode() : 'all'; if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), .55); else camHome(); }
+  function camApply(){ if (camScene === 'ring') camRing(); else if (camScene === 'skill') miniMap(true); else camHome(); }
   // 飛び降りた：確率でダメージ（部品 MoveRules）。倒れたら true
   // 飛び降りる：溜めて跳ぶ → 空中でゆっくり止まってダイス → 続きを落ちて着地。失敗はグキッと赤く、成功はスタッ。倒れたら true
   var JUMP_ZOOM = 1.9;   // 飛び降りる時にキャラへ寄る倍率（大きいほど寄る）
@@ -558,7 +570,7 @@
     say: say,
     // カメラは部品 BattleCamera：見えていれば動かさない。動かす時は関わる人をまとめて1つの画面に
     // カメラは部品 BattleCamera：何も選んでいない時は全体、選んでいる時は寄って回る、移動は真上
-    turn: function(u, round){ turnMaxP = null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); CAM.overview(); showMark(u); renderHP();
+    turn: function(u, round){ turnMaxP = null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); camHome(); showMark(u); renderHP();
       var A = MAPS[mapId].approach; if (A && round > 1 && round !== lastRound){ approachZ = Math.min(A.near, approachZ + A.step); B.moveProp(A.id, MAPS[mapId].prop.x, approachZ, A.sec); }   // 新しい巡になったら巨体が1歩
       lastRound = round; },
     bar: function(m){ var st = BT && BT.state(); $('turnBar').classList.remove('on'); $('bCancel').style.display = 'none';
@@ -575,15 +587,15 @@
     },
     // 狙う時は、手番のキャラと敵が全員入るように（入っていれば動かさない）
     cam: function(m){ var st = BT && BT.state(), u = st && st.cur; if (!u) return;
-      if (m==='target'){ CAM.overview(); if (st.shoot || st.arc) showAim(u, st.arc); } },
+      if (m==='target'){ camHome(); if (st.shoot || st.arc) showAim(u, st.arc); } },
     openRing: function(u, items, pts, pick, close){
       renderHP(); var p = ringPos();
-      CAM.overview();   // 行動の輪を開いている時も、何も選んでいない時と同じ画角
+      camU = u; camScene = 'ring'; camRing();   // 行動の輪：切り替えボタンが「手番」ならキャラへ寄る
       if (turnMaxP == null || pts > turnMaxP) turnMaxP = pts;
-      return (curRing = ActionRing.open({ parent:stage, x:p.x, y:p.y, items:items, points:pts, max:turnMaxP, opt:{ radius:p.rad }, sound:function(k){ SND.ui(UI_SE.ring, k === 'pick'); if (window.Haptic) Haptic[k === 'pick' ? 'click' : k === 'off' ? 'warn' : 'tick'](); }, pick:function(){ curRing = null; return pick.apply(this, arguments); }, close:function(){ curRing = null; CAM.overview(); close(); } }));
+      return (curRing = ActionRing.open({ parent:stage, x:p.x, y:p.y, items:items, points:pts, max:turnMaxP, opt:{ radius:p.rad }, sound:function(k){ SND.ui(UI_SE.ring, k === 'pick'); if (window.Haptic) Haptic[k === 'pick' ? 'click' : k === 'off' ? 'warn' : 'tick'](); }, pick:function(){ curRing = null; camScene = null; return pick.apply(this, arguments); }, close:function(){ curRing = null; camScene = null; camHome(); close(); } }));
     },
     openSkills: function(u, skills, pts, pick, close, reload){
-      miniMap(true);   // 全体の画角のままカメラを引いて、マップを左に小さく（技能表にかぶらない）
+      camU = u; miniMap(true);   // 全体の画角のままカメラを引いて、マップを左に小さく（技能表にかぶらない）
       var tb = SkillTable.open({ parent:stage, who:u.id, skills:skills, points:pts, sound:function(k){ if (k==='mode') SND.ui('switch', true); },
         reload:reload ? function(sk){ return Promise.resolve(reload(sk)); } : null,   // リロードの行：表を開いたまま込める
         pick:function(){ miniMap(false); backLater(); return pick.apply(this, arguments); }, close:function(){ miniMap(false); backLater(); return close.apply(this, arguments); } });
@@ -825,7 +837,7 @@
       if (AF) AF.end(); if (AIM) AIM.hide(); say(''); },
     aimEnd: function(){ shotKind = 'hand'; var su = AIMCAM && AIMCAM.u, sk = su && chara(su); if (sk) setTimeout(function(){ if (sk.curName === 'fire') sk.play('idle', { fade:.4 }); }, GUN.lower);
       if (sk && sk.curName === 'slash' && sk.holdAt != null) sk.play('idle', { fade:.4 });   // 投擲をやめた時は振りかぶったままにしない   // 撃ち終わって少ししてから銃を下ろす
-      AIMCAM = null; shotGap = 0; if (AF) AF.end(); if (AIM) AIM.hide(); if (B.focusSee) B.focusSee(null); CAM.overview(); },
+      AIMCAM = null; shotGap = 0; if (AF) AF.end(); if (AIM) AIM.hide(); if (B.focusSee) B.focusSee(null); camHome(); },
     shot: function(u, t, i){ shotSE(); var k = chara(u); if (k) k.play('fire', { restart:true, from:GUN.aim, stay:true });   // 構えた形から撃つ（反動）→ 構えたまま。下ろすのは aimEnd
       if (BF && BF.muzzle){ var hp = k && k.handPos ? k.handPos() : null;   // 手元（銃口）に光と硝煙
         if (!hp){ var w = B.cellWorld(u.c, u.r, 1.2); hp = { x:w.x, y:w.y, z:w.z }; }
@@ -844,7 +856,7 @@
       if (u.side==='enemy') await B.fadeOutUnit(u.id, .9);
     },
     update: renderHP,
-    end: function(res){ showMark(null); renderHP(); CAM.overview(); SND.bgm(null, { out:3 }); setTimeout(function(){ say(res==='win' ? '戦闘に勝った\n「最初から」でもう一度' : '戦闘に負けた\n「最初から」でもう一度'); }, 2600); }
+    end: function(res){ showMark(null); renderHP(); camHome(); SND.bgm(null, { out:3 }); setTimeout(function(){ say(res==='win' ? '戦闘に勝った\n「最初から」でもう一度' : '戦闘に負けた\n「最初から」でもう一度'); }, 2600); }
   };
 
   function loadMap(id){
@@ -859,7 +871,7 @@
     // 画角は埠頭が基準。ほかのマップは登録していない場面は埠頭の値を使う。埠頭で登録したら、ほかのマップのその場面も埠頭に合わせる
     CT = CameraTuner.create({ key:'battle3dCamV1_' + id, base:'battle3dCamV1_dock', board:B, scenes:SCENES,
       onSave:function(sc){ if (id!=='dock') return; MAP_ORDER.forEach(function(m){ if (m!=='dock') CameraTuner.clear('battle3dCamV1_' + m, sc); }); } });
-    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, preset:function(id){ return id==='move' ? { zoom:(SP && SP.get('moveZoom')) || moveZoom } : CT && CT.get(id); } }); CAM.overview();   // 最初はマップ全体
+    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, preset:function(id){ return id==='move' ? { zoom:(SP && SP.get('moveZoom')) || moveZoom } : CT && CT.get(id); } }); camHome();   // 最初はマップ全体
     stockAll();
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
     window.battleTurns = BT; window.battleUnits = UNITS; window.board3d = B;   // 確認用
@@ -895,6 +907,8 @@
     B = Board3D.create({ canvas:$('cv'), onTap:tapped });
     window.board3d = B;   // 確認用
     loadMap(mapId); setupSettings();
+    (function(){ var g = document.querySelector('.spBtn'), r = g ? Math.round(innerWidth - g.getBoundingClientRect().left + 6) : 96;
+      CSW = CamSwitch.create({ parent:document.body, right:r + 'px', top:'8px', sound:function(){ SND.ui('switch', true); if (window.Haptic) Haptic.tick(); }, onChange:camApply }); })();
     // 見た目（「見た目の見本」で選んだ空と天気・質感・フィルムノイズ）。部品 LookSettings が当てる
     $('vig').style.display = 'none';   // 四隅の暗さは画面効果の方で出す
     FX = ScreenFX.create({ root:stage }); FX.el.style.zIndex = '2';
@@ -959,11 +973,12 @@
           { key:'skillMapX', label:'左右の位置（－左・＋右）', min:-.5, max:.5, step:.01, value:0 },
           { key:'skillMapY', label:'上下の位置（－上・＋下）', min:-.5, max:.5, step:.01, value:0 } ] },
         { id:'move', title:'カメラの動き', items:[
+          { key:'ringZoom', label:'手番の時の寄り（リング・技能表。大きいほど寄る）', min:1, max:4, step:.05, value:RING_ZOOM },
           { key:'follow', label:'見る所が移る速さ', min:.5, max:12, step:.5, value:D.cam.follow },
           { key:'ease', label:'角度・距離が変わる速さ', min:.5, max:12, step:.5, value:D.cam.ease } ] }
       ],
-      onClose:function(){ if (miniPrev){ miniPrev = false; CAM.overview(); } },
-      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='moveZoom'){ moveZoom = v; return; } if (k==='skillMap' || k==='skillMapX' || k==='skillMapY'){ previewMiniMap(); return; } B.tune(k, v); },
+      onClose:function(){ if (miniPrev){ miniPrev = false; camScene = null; camHome(); } },
+      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='moveZoom'){ moveZoom = v; return; } if (k==='ringZoom'){ camApply(); return; } if (k==='skillMap' || k==='skillMapX' || k==='skillMapY'){ previewMiniMap(); return; } B.tune(k, v); },
       onAction:function(k){
         if (k==='map'){ loadMap(MAP_ORDER[(MAP_ORDER.indexOf(mapId) + 1) % MAP_ORDER.length]); return; }
         if (k==='aimTune'){ AimTunePanel.open({ parent:stage, trial:{ opt:SHOOTOPT, onFire:function(i, gap, kind){ shotGap = gap || 0; shotKind = kind || 'hand'; shotSE(); }, onReload:function(on, info, sh){ trT.forEach(clearTimeout); trT = []; if (on) reloadSound({ kind:sh.kind, load:sh.load, perRound:sh.perRound, closeSec:sh.closeSec, reloadSec:sh.reloadSec, ammo:sh.mag }, info, trT); } } }); return true; }

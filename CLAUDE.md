@@ -26,11 +26,12 @@
 - `assets/ring/ring-back.js` 戻る輪（輪が消えている間ずっと出す：移動・狙う・技能表・持ち物・何もしていない時。行動の輪が縮んで小さな丸い「戻る」ボタンになる。押すとフェードで消える）
 - `assets/fx/screen-fx.js` 画面効果（ビネット・フィルムノイズ・ブロックノイズ。フェードで出入り）
 - `assets/fx/float-text.js` 浮かぶ文字（上の字幕をフェードで出し入れ・頭上のダメージ数字）
-- `assets/skilltable/skill-table.js` 技能表（リロードの行は表を開いたままその場で込める（opt reload）。「よく使う」は最近使った順・人ごとに端末に覚える。行動の輪の「技能」で出す横の表。撃ち方のある銃は弾の絵＋レバーで切替・Pのドラムで選ぶ。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
+- `assets/skilltable/skill-table.js` 技能表（リロードの行は表を開いたままその場で込める（opt reload）。「よく使う」は最近使った順・人ごとに端末に覚える。長い名前は少し小さく→…で切る→開いた行は横に流れる。行動の輪の「技能」で出す横の表。撃ち方のある銃は弾の絵＋レバーで切替・Pのドラムで選ぶ。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
 - `assets/board3d/board3d.js` 3D盤（床・壁・家具を three.js で描く。懐中電灯の本物の光と影、なめらかに追うカメラ。見本 tools/board3d-sample.html）
 - `assets/board3d/scenery.js` 背景の建物（クレーン・倉庫・街灯・陸地を形の組み合わせで作る。3D盤の addScenery から使う）
 - `assets/board3d/battle-camera.js` 戦闘のカメラ（場面ごと：全体・行動の輪・技能表・移動・攻撃。画角は CameraTuner で登録した値を使う）
 - `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える。type:'button' の項目も置ける）
+- `assets/board3d/cam-switch.js` カメラの切り替え（右上の小さなボタン。押すたびに 手番→全体→真上 と回る。選んだものは端末に覚える。カメラを動かすのはページ側で BattleCamera.follow／overview(tilt)）
 - `assets/board3d/camera-tuner.js` 画角を決める（場面ごとの基準の画角を指で決めて登録。上の帯のつまみで見る高さ・横位置・回る速さ。端末に覚える）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
 - `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。ボタンの音 ui（knock＝木のコッ・switch＝カチッ、決定は強め）。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
