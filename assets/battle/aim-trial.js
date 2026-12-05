@@ -1,15 +1,17 @@
 // 照準の試し打ち（AimTrial）
-// 撃つ場面（照準のミニゲーム）を、本体の戦闘とは別に何度でも再現する画面。数値を調整しながら、その場で撃って確かめる。
+// 撃つ場面（射撃シーン ShootScene）を、本体の戦闘とは別に何度でも再現する画面。数値を調整しながら、その場で撃って確かめる。
+// 銃は持ち物の一覧（ItemList）の銃から選ぶ（撃ち方・連射の速さ・装弾数・リロードの秒はその銃のもの）。
 // 自分で作った簡単な背景と的の絵を使うので、3D盤・手番・ダイス・音には触らない。消しても本体は変わらない
 //（調整画面 AimTunePanel は、この部品があれば「試し打ち」ボタンを出し、無ければ出さない）。
-// 照準のミニゲーム本体（AimGame）の数値（DEFAULTS・調整画面で変えた値）はそのまま使う。
+// 射撃シーンの数値（DEFAULTS・調整画面で変えた値）はそのまま使う。
 //
 //   AimTrial.open({ parent:要素, onClose:function(){}, onFire:function(i, 連射の間ms){} })   onFire＝1発撃つたび（音を鳴らしたい時に）
-//   画面：武器・技能の成功率・距離を選ぶ →「構える」→ 照準のミニゲーム → 弾ごとの結果（当たり／外れ／味方に当たった）
+//   画面：銃・撃ち方・撃つ時間(P)・技能の値・距離を選ぶ →「構える」→ 射撃シーン → 結果（的に当たった／味方に当たった／外れ）
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '2.0.0';
   var DEFAULTS = {
-    weapons: [ { name:'ハンドガン', n:3, gap:300 }, { name:'マシンガン', n:12, gap:150 }, { name:'ライフル', n:1, gap:300 }, { name:'狙撃銃', n:1, gap:300 } ],
+    weapons: null,      // null＝ItemList の銃すべて
+    times: [1, 2, 3, 4, 5, 6],   // 撃つ時間（P。1P＝ShootScene.DEFAULTS.msPerP）
     rate: 40, rateStep: 5,
     dists: [ { name:'近', s:.5 }, { name:'中', s:.3 }, { name:'遠', s:.16 } ],   // 的の大きさ（画面の高さに対する割合）
     ally: true          // 的のそばに味方も立てる（流れ弾の確認）
@@ -35,8 +37,12 @@
 
   function open(o){
     inject(); o = o || {};
-    if (!window.AimGame){ return { close:function(){} }; }
-    var D = DEFAULTS, st = { w:0, n:D.weapons[0].n, gap:D.weapons[0].gap, rate:D.rate, d:0, lx:0, ly:0, flash:0, playing:false };
+    if (!window.ShootScene){ return { close:function(){} }; }
+    var D = DEFAULTS, guns = D.weapons || (window.ItemList ? ItemList.list({ shoot:true }).filter(function(it){ return it.shoot && it.shoot.mag && ['拳銃', 'ライフル', 'ショットガン', '短機関銃', '機関銃'].indexOf(it.cat) >= 0; }) : []);
+    if (!guns.length) return { close:function(){} };
+    var st = { w:0, mode:0, t:1, rate:D.rate, d:0, lx:0, ly:0, flash:0, playing:false };
+    function gun(){ return guns[st.w]; }
+    function modes(){ return window.ItemList && ItemList.modesOf ? ItemList.modesOf(gun()) : ['semi']; }
     var layer = h('div', 'atr'), cv = h('canvas', 'bg'), g = cv.getContext('2d');
     var top = h('div', 'atr-top'), box = h('div', 'atr-box');
     layer.appendChild(cv);
@@ -44,7 +50,7 @@
     layer.appendChild(top); layer.appendChild(box);
     (o.parent || document.body).appendChild(layer);
     requestAnimationFrame(function(){ layer.classList.add('on'); });
-    var ag = AimGame.create({ parent:layer }), raf = 0, alive = true, W = 0, H = 0;
+    var ag = ShootScene.create({ parent:layer, opt:o.opt }), raf = 0, alive = true, W = 0, H = 0;
 
     function size(){ W = layer.clientWidth || innerWidth; H = layer.clientHeight || innerHeight; var r = devicePixelRatio || 1; cv.width = W*r; cv.height = H*r; g.setTransform(r, 0, 0, r, 0, 0); }
     // 的の四角（画面）。景色は、照準の向き（look）と逆に動く
@@ -78,14 +84,19 @@
       items.forEach(function(it, i){ var b = h('button', 'atr-chip' + (i === cur ? ' on' : ''), it); b.onclick = function(){ pick(i); render(); }; row.appendChild(b); });
     }
     var resBox = h('div', 'atr-res'); resBox.style.display = 'none';
+    var MN = { semi:'単発', burst:'3点', full:'連射' };
     function render(){
       box.innerHTML = '';
-      var r1 = h('div', 'atr-row'); r1.appendChild(h('i', '', '武器'));
-      chips(r1, D.weapons.map(function(w){ return w.name; }), st.w, function(i){ st.w = i; st.n = D.weapons[i].n; st.gap = D.weapons[i].gap; }); box.appendChild(r1);
-      var r2 = h('div', 'atr-row'); r2.appendChild(h('i', '', '弾の数'));
-      var m2 = h('button', 'atr-chip', '−'), v2 = h('span', 'atr-num', st.n + '発'), p2 = h('button', 'atr-chip', '＋');
-      m2.onclick = function(){ st.n = Math.max(1, st.n - 1); render(); }; p2.onclick = function(){ st.n = Math.min(30, st.n + 1); render(); };
-      r2.appendChild(m2); r2.appendChild(v2); r2.appendChild(p2); r2.appendChild(h('span', '', '　連射の間 ' + st.gap + 'ms')); box.appendChild(r2);
+      var r1 = h('div', 'atr-row'); r1.appendChild(h('i', '', '銃'));
+      chips(r1, guns.map(function(w){ return w.name; }), st.w, function(i){ st.w = i; st.mode = 0; }); box.appendChild(r1);
+      var g0 = gun(), sh = g0.shoot || {}, ms = modes();
+      var r2 = h('div', 'atr-row'); r2.appendChild(h('i', '', '撃ち方'));
+      chips(r2, ms.map(function(m){ return MN[m] || m; }), Math.min(st.mode, ms.length - 1), function(i){ st.mode = i; });
+      var m = ms[Math.min(st.mode, ms.length - 1)], gp = (sh.rof && sh.rof[m]) || 0;
+      r2.appendChild(h('span', 'atr-ex', '　弾 ' + (sh.mag || 0) + '発・' + (gp ? (m === 'semi' ? '押し直し ' : '連射 1分に約') + (m === 'semi' ? gp + 'ms' : Math.round(60000/gp) + '発') : '') + '・リロード ' + (sh.reloadSec || 2.5) + '秒'));
+      box.appendChild(r2);
+      var r5 = h('div', 'atr-row'); r5.appendChild(h('i', '', '撃つ時間'));
+      chips(r5, D.times.map(function(t){ return t + 'P'; }), D.times.indexOf(st.t), function(i){ st.t = D.times[i]; }); box.appendChild(r5);
       var r3 = h('div', 'atr-row'); r3.appendChild(h('i', '', '技能の値'));
       var m3 = h('button', 'atr-chip', '−'), v3 = h('span', 'atr-num', st.rate + '%'), p3 = h('button', 'atr-chip', '＋');
       m3.onclick = function(){ st.rate = Math.max(5, st.rate - D.rateStep); render(); }; p3.onclick = function(){ st.rate = Math.min(95, st.rate + D.rateStep); render(); };
@@ -98,23 +109,26 @@
 
     function fire(){
       if (st.playing) return; st.playing = true; box.classList.add('off'); top.style.visibility = 'hidden';
-      var p = ag.play({ n:st.n, rate:st.rate, gap:st.gap, target:'t',
+      var g0 = gun(), sh = g0.shoot || {}, ms = modes(), m = ms[Math.min(st.mode, ms.length - 1)], gp = (sh.rof && sh.rof[m]) || 300, mag = sh.mag || 6;
+      var msP = (ShootScene.DEFAULTS && ShootScene.DEFAULTS.msPerP) || 1000;
+      var p = ag.play({ time:st.t*msP, mode:m, rof:sh.rof, have:mag, mag:mag, reserve:mag*3, reloadSec:sh.reloadSec || 2.5, rate:st.rate, grade:'success', target:'t',
         look:function(x, y){ if (x == null){ st.lx = 0; st.ly = 0; return; } st.lx = x; st.ly = y; },
         shapes:function(){ return figs(); },
-        fire:function(i){ st.flash = performance.now(); if (o.onFire) o.onFire(i, st.gap); } });
-      p.then(function(list){ st.playing = false; box.classList.remove('off'); top.style.visibility = ''; if (list) show(list); });
+        fire:function(i){ st.flash = performance.now(); if (o.onFire) o.onFire(i, m === 'semi' ? 0 : gp); },
+        reload:function(on){ if (o.onReload) o.onReload(on); } });
+      p.then(function(r){ st.playing = false; box.classList.remove('off'); top.style.visibility = ''; if (r) show(r); });
     }
-    function show(list){
-      resBox.innerHTML = ''; resBox.style.display = ''; var hits = 0, sum = 0;
-      list.forEach(function(x, i){
-        var line = h('div', ''), mod = x.mod || 0, rate = Math.max(1, Math.min(99, st.rate + mod)), tag;
-        if (x.id === 't'){ var ok = Math.random()*100 < rate; if (ok) hits++; sum += mod; line.className = ok ? 'hit' : 'miss'; tag = (ok ? '○ 命中' : '× 外れ') + '（成功率 ' + rate + '%＝' + st.rate + (mod >= 0 ? '＋' : '−') + Math.abs(mod) + '）'; }
-        else if (x.id === 'a'){ line.className = 'ally'; tag = '味方に当たりかけた（流れ弾）'; }
-        else { line.className = 'miss'; tag = '× 照準から外れた'; }
-        line.textContent = (i + 1) + '発目　' + tag; resBox.appendChild(line);
-      });
-      var onT = list.filter(function(x){ return x.id === 't'; }).length;
-      resBox.appendChild(h('div', 'atr-sum', '的に入った ' + onT + '／' + list.length + '発　命中 ' + hits + '発' + (onT ? '　照準の補正の平均 ' + (sum/onT >= 0 ? '＋' : '−') + Math.abs(Math.round(sum/onT)) + '%' : '')));
+    function show(r){
+      resBox.innerHTML = ''; resBox.style.display = '';
+      var list = r.shots || [], hit = 0, ally = 0, miss = 0, row = h('div', '');
+      row.style.cssText = 'display:flex;flex-wrap:wrap;gap:3px;margin-bottom:6px;';
+      list.forEach(function(x){ var b = h('span', ''); b.style.cssText = 'width:7px;height:16px;border-radius:4px 4px 1px 1px;display:inline-block;';
+        if (x.id === 't'){ hit++; b.style.background = '#ff6a3a'; b.style.boxShadow = '0 0 5px #ff6a3a'; } else if (x.id === 'a'){ ally++; b.style.background = '#6ab0ff'; } else { miss++; b.style.background = '#5a554c'; }
+        row.appendChild(b); });
+      resBox.appendChild(row);
+      var t1 = h('div', ''); t1.innerHTML = '<span class="hit">的に命中 ' + hit + '</span>　<span class="ally">味方に ' + ally + '</span>　<span class="miss">外れ ' + miss + '</span>　（' + list.length + '発撃った）';
+      resBox.appendChild(t1);
+      resBox.appendChild(h('div', 'atr-sum', '命中率 ' + (list.length ? Math.round(hit/list.length*100) : 0) + '%　リロード ' + (r.reloads || 0) + '回　' + gun().name + '・技能 ' + st.rate + '%・' + D.dists[st.d].name + '距離'));
     }
     function close(){ if (!alive) return; alive = false; cancelAnimationFrame(raf); try{ ag.stop(); }catch(_){} layer.classList.remove('on'); setTimeout(function(){ layer.remove(); }, 320); if (o.onClose) o.onClose(); }
     cl.onclick = close;
