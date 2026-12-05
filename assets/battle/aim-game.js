@@ -1,7 +1,7 @@
 // 照準のミニゲーム（AimGame）
 // 遠距離で「射撃」ボタンを押したあとの数秒。照準は画面の真ん中に固定で、画面のどこをなぞっても景色（カメラ）のほうが動く。
 // 上のバーが満タンになると自動で撃つ。照準はときどき、操作と違う方へゆらっと流れる（技能が高いほど小さく・少なく）。
-// 弾は照準の円の中のどこかへ。円に重なっているキャラの広さの割合で、どのキャラに当たるかを決める。相手が円に入っていなければ外れ（null）。
+// 弾は照準の円の中へ。円の中を一番広く占めるキャラに当たる（乱数なし）。そのキャラの占める割合が、成功率の補正になる。相手が円に入っていなければ外れ（null）。
 // 部品は計算と見せ方だけ。カメラを動かすのも、キャラの画面上の形を出すのもページ側。
 //
 // 使い方（ページ側）
@@ -19,7 +19,7 @@
 // 技能（rate）が低いほど円が大きく、ブレが強く・多く・速い。
 //   ag.stop()                                 途中でやめる（Promise は null で終わる）
 (function(){
-  var VERSION = '1.6.0';
+  var VERSION = '1.7.0';
   var DEFAULTS = {
     time: 3000,          // 狙える長さ（ミリ秒）
     radius: [.10, .05],  // 照準の円の半径（画面の高さに対する割合。成功率0%→100%）
@@ -91,8 +91,10 @@
           // 満タン：弾の数だけ連射。弾ごとに、その時の円で当たるキャラを決める
           if (fill >= 1 && c.shot < (p.n||1) && now >= (c.nextShot||0)){
             var pick = null, uu = .5, vv = .5, md = 0, n0 = cvr.cnt[p.target] || 0;
-            if (n0 && cvr.hit.length){ var h = cvr.hit[Math.random()*cvr.hit.length|0]; pick = h[2];
-              list.forEach(function(s){ if (s.id === pick){ uu = (h[0] - s.x)/s.w; vv = (h[1] - s.y)/s.h; } }); }
+            if (n0 && cvr.hit.length){   // 当たるキャラ：円の中を一番広く占めるキャラ（同じなら狙っている相手）。乱数は使わない
+              pick = p.target; Object.keys(cvr.cnt).forEach(function(id){ if (cvr.cnt[id] > cvr.cnt[pick]) pick = id; });
+              var sx = 0, sy = 0, sn = 0; cvr.hit.forEach(function(q){ if (q[2] === pick){ sx += q[0]; sy += q[1]; sn++; } });   // 着弾の位置は、円の中でそのキャラが占める所の真ん中
+              list.forEach(function(s2){ if (s2.id === pick && sn){ uu = (sx/sn - s2.x)/s2.w; vv = (sy/sn - s2.y)/s2.h; } }); }
             if (pick === p.target){   // 狙いの良さ：円の中を相手が占める割合
               var f = n0/pts.length, C = D.cover;
               md = Math.round(f >= C.mid ? lerp(D.mod[1], D.mod[2], Math.min(1, (f - C.mid)/(C.full - C.mid))) : lerp(D.mod[0], D.mod[1], f/C.mid)); }
