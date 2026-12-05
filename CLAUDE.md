@@ -19,7 +19,7 @@
 - `assets/sheet/investigator-sheet.js` 探索者シート
 - `assets/picker/asset-picker.js` 素材えらび（効果音・背景・BGM）
 - `assets/charmake/character-rules.js` 探索者づくりのルール（計算だけ。数値は DEFAULTS に集約）
-- `assets/model3d/chara3d.js` 3Dキャラ（骨入りGLBを小さな画面に映して動かす。parent を渡すと3D盤の中に直接立つ。three.js は assets/lib/three に同梱）
+- `assets/model3d/chara3d.js` 3Dキャラ（骨入りGLBを小さな画面に映して動かす。crouch しゃがむ・prone 伏せる（骨を曲げて体ごと倒す）。parent を渡すと3D盤の中に直接立つ。three.js は assets/lib/three に同梱）
 - `assets/board/view-control.js` 盤の画角操作（¤ボタン：移動・大きさ／角度・回転、画角ボタン：登録した画角の切り替え）
 - `assets/ring/action-ring.js` 行動の輪（ドーナツ型の行動メニュー。見本 tools/action-ring-sample.html）
 - `assets/ring/sand-glass.js` 砂時計（行動の輪の真ん中。上の砂＝残り行動P・「あと N」、区切りに指をのせると使う分が赤く光る、やり直せる時は光の矢印が回り押すと逆さに回る。見た目だけ）
@@ -35,8 +35,8 @@
 - `assets/board3d/camera-tuner.js` 画角を決める（場面ごとの基準の画角を指で決めて登録。上の帯のつまみで見る高さ・横位置・回る速さ。端末に覚える）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
 - `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。ボタンの音 ui（knock＝木のコッ・switch＝カチッ、決定は強め）。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
-- `assets/battle/guard-rules.js` 構えのルール（隠れる・防御・庇うの計算だけ。行動P・ダメージ半分・庇う3×3・しゃがむと1段でも射線を切る。数値は DEFAULTS）
-- `assets/battle/move-rules.js` 移動のルール（平ら・斜め・よじ登る・よじ降りるの行動Pと飛び降りのダメージを計算するだけ。数値は DEFAULTS、変えた値は端末に覚える）
+- `assets/battle/guard-rules.js` 体勢のルール（行動の輪の「体勢」＝防御・庇う・隠密・伏せるの計算だけ。防御・庇うは手番が終わる・ダメージ半分・庇う3×3。隠密・伏せるはどこでも・手番は終わらず移動で解ける・1段でも射線を切る。伏せるは2マス・立つのに rise P・近くで殴られやすい。数値は DEFAULTS）
+- `assets/battle/move-rules.js` 移動のルール（平ら・斜め・よじ登る・よじ降りるの行動Pと飛び降りのダメージを計算するだけ。climbRoll 段以上を登る時は登攀を振る（成功でP半分・失敗で登れない。振るのはページ）。数値は DEFAULTS、変えた値は端末に覚える）
 - `assets/battle/move-rules-panel.js` 移動時のダメージ計算（移動のルールの数値を表で見て −／＋ で変える画面）
 - `assets/sound/bgm-shelf.js` 曲の棚（スマホの曲をまとめて取り込み端末に保存。試し聞き・選ぶ・消す。鳴らすのは音係）
 - `assets/board3d/aim-marks.js` 射線の目印（遠距離攻撃で狙う時、狙える敵に赤い二重の輪・弧の点線・照準、狙えない敵はさえぎる所まで灰色の点線と×。3D盤の scene に描く。点線は直線、投擲だけ arc:true で山なり）
@@ -65,7 +65,7 @@
 - `assets/battle/aim-trial.js` 照準の試し打ち（射撃シーンを本体と別に何度でも再現。ItemList の銃から選び、撃ち方・撃つ時間(P)・技能の値・距離を決めて撃ち、命中・味方・外れを弾の絵で出す。調整画面の「試し打ち」から開く。消しても本体は変わらない）
 - `assets/items/item-list.js` 持ち物の一覧（武器も日用品も情報だけ。撃つ・殴る・投げるの3つの使い方を持ち、できない物は null。距離の区分・装弾数・リロード・故障・ブレ・スコープ・炸裂・耐久・手に入れ方（だれでも／職業／奪う／海外／製作）・製作の作り方と完成度ごとの威力。リロードの実際の秒数 RELOAD（弾倉か1発ずつか）・見た目の種類 kind。見る画面 tools/item-list.html）
 - `assets/items/craft-items.js` 製作の品（製作で作れる品物の情報だけ。ItemList.add で一覧に足す。小分け：爆発・射撃・近接・防具・罠・オカルト・探索。完成度ごとの威力は自動）
-- `assets/battle/shoot-scene.js` 射撃シーン（技能表で選んだP＝撃てる時間のバー。左をなぞって狙い、右のボタンで撃つ。単発・3点・フルオート。当たりは照準の真ん中の点だけ。弾0で離すと自動リロード（時間は進む。時間切れの時リロード中なら込め終わり扱い）。散弾は spread の円に粒が散り入った全員に当たる。撃った光は kind（拳銃・ライフル・散弾・連射）で変わる。命中判定の結果でブレが変わる。数値は DEFAULTS、調整は ShootScene.tune（端末に覚える）。技能20%以下＝ど素人・90%以上＝達人を基準にブレと反動が決まる）
+- `assets/battle/shoot-scene.js` 射撃シーン（技能表で選んだP＝撃てる時間のバー。左をなぞって狙い、右のボタンで撃つ。単発・3点・フルオート。当たりは照準の真ん中の点だけ。弾0で離すと自動リロード（時間は進む。時間切れの時リロード中なら込め終わり扱い）。散弾は spread の円に粒が散り入った全員に当たる。撃った光は kind（拳銃・ライフル・散弾・連射）で変わる。命中判定の結果でブレが変わる。数値は DEFAULTS、調整は ShootScene.tune（端末に覚える）。技能20%以下＝ど素人・90%以上＝達人を基準にブレと反動が決まる。pose（隠密・伏せ）でブレと反動が小さい）
 - `assets/items/ammo-box.js` 弾の箱（人ごとに銃の中の弾・予備の弾（種類ごと）・壊れた銃を端末に覚える。戦闘が終わっても残る）
 - `assets/haptic/haptic.js` 振動（スマホをブルッと震わせるだけ。tick＝刻み・click＝カチッ・thud＝ドンッ・warn＝ブブッ。切り替えは Haptic.set。非対応端末では何も起きない）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）

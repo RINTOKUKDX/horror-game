@@ -3,7 +3,7 @@
 //
 //   MoveRulesPanel.open({ parent:要素, onClose:function(){} })
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var css = ''
     + '.mr-back{position:absolute;inset:0;z-index:85;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .3s ease;}'
     + '.mr-back.on{opacity:1;}'
@@ -29,7 +29,8 @@
     { key:'step', name:'平らな1マス', unit:'P' },
     { key:'diag', name:'斜めの2回目ごと', ex:'斜めは1P→2P→1P…と交互。範囲が円に近くなる', unit:'P' },
     { key:'up1', name:'1段よじ登る', ex:'移動のPに足す', unit:'P' },
-    { key:'upN', name:'2段目から1段ごと', ex:'例：3段登る＝1＋2＋2', unit:'P' },
+    { key:'upN', name:'2段目から1段ごと', ex:'例：3段登る＝1＋1＋1', unit:'P' },
+    { key:'climbRoll', name:'登攀を振る高さ', ex:'これ以上を一度に登る時はダイス。成功＝登る分のPが半分、失敗＝登れない', unit:'段', min:2 },
     { key:'jumpFree', name:'飛び降りてもタダ・安全な高さ', unit:'段', min:0 },
     { key:'down1', name:'よじ降りる：1段', unit:'P' },
     { key:'down2', name:'よじ降りる：2段', unit:'P' },

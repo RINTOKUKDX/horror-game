@@ -20,7 +20,7 @@
 //       pathCost(u, path) → 行動P     道の行動P（無ければ 1マス moveCost）
 //       confirmMove(u, path, P, 残りP) → { path, cost } / null / Promise   動く前に確かめる（飛び降りるか聞くなど。null でやめる）
 //       face(u, 相手)  anim(u, 名前, opt)  canSee(u, 相手) → true/false（見通し）
-//       nextToCover(u) → true/false   障害物の隣か（行動の輪が「隠れる」か「防御」かになる）
+//       canProne(u) → true/false      伏せられるか（足の側に空いたマスがあるか）。無ければ「伏せる」は暗く
 //       stance(u, 構え|null)          構えの見せ方（しゃがむ・印）。構えの決まりは部品 GuardRules
 //     view.aim(撃つ人, 相手, 回数) → Promise（狙いの演出）・view.aimEnd()・view.shot(撃つ人, 相手, 何発目) があれば、遠距離（shoot）は
 //       狙いの演出 → ダイス → 撃った数だけ shot、当たった弾だけ damage と被弾の動き、の順になる
@@ -67,7 +67,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.36.0';
+  var VERSION = '1.37.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -93,7 +93,7 @@
     { id:'move',  label:'移動',   icon:'move',  cost:DEFAULTS.moveCost },
     { id:'skill', label:'技能',   icon:'skill', cost:3 },
     { id:'item',  label:'アイテム', icon:'item' },
-    { id:'stance', label:'防御', icon:'guard' },   // 開くたびに 隠れる／防御［防御・庇う］ に置きかわる（部品 GuardRules）
+    { id:'stance', label:'体勢', icon:'guard' },   // 開くたびに 体勢［防御・庇う・隠密・伏せる］ に置きかわる（部品 GuardRules）
     { id:'end',   label:'ターン終了', icon:'end' }
   ];
 
@@ -143,7 +143,7 @@
         var rr = reloadRows(u);
         return rr.length ? Object.assign({}, it, { label:'リロード', cost:Math.min.apply(null, rr.map(function(x){ return x.cost; })), off:false }) : Object.assign({}, it, { off:true }); }
       if (it.id==='skill') it = Object.assign({}, it, { cost:skillCost() });
-      return it.id==='stance' && G ? G.items(!!call('nextToCover', u)) : it; }); }
+      return it.id==='stance' && G ? G.items({ prone:V.canProne ? !!call('canProne', u) : false, cur:u.stance || null }) : it; }); }
 
     function start(){
       if (T || !sideAlive('ally') || !sideAlive('enemy')) return;
@@ -244,11 +244,17 @@
         return;
       }
       if (it.id==='item'){ backToRing('アイテムはまだ使えない'); return; }
-      if (it.id==='hide' || it.id==='defend' || it.id==='cover'){
-        var need = G ? G.DEFAULTS.cost : 2;
+      if (it.id==='hide' || it.id==='prone'){   // 隠密・伏せる：手番は終わらない（移動すると立つ）
+        var nd = G.costOf(it.id);
+        if (T.pts < nd){ backToRing('行動Pが足りない（'+nd+'P いる）'); return; }
+        pushUndo(); T.pts -= nd; G.set(u, it.id); call('stance', u, it.id); call('update'); refreshUndo();
+        backToRing(u.name+' は'+(it.id==='hide' ? '身を低くした（隠密）' : '地面に伏せた')); return;
+      }
+      if (it.id==='defend' || it.id==='cover'){
+        var need = G ? G.costOf(it.id) : 2;
         if (T.pts < need){ backToRing('行動Pが足りない（'+need+'P いる）'); return; }
         pushUndo(); T.pts -= need; T.mode = 'busy'; G.set(u, it.id); call('stance', u, it.id); call('update');
-        tellPages([u.name+' は'+({ hide:'物陰にしゃがんだ', defend:'防御の構えをとった', cover:'仲間を庇う構えをとった（まわり3×3）' })[it.id]+'\n（次の手番まで）']).then(function(){ if (T) setTimeout(endTurn, W.next); }); return;
+        tellPages([u.name+' は'+({ defend:'防御の構えをとった', cover:'仲間を庇う構えをとった（まわり3×3）' })[it.id]+'\n（次の手番まで）']).then(function(){ if (T) setTimeout(endTurn, W.next); }); return;
       }
       if (it.id==='end'){ call('say', u.name+' はターンを終えた'); endTurn(); return; }
     }
@@ -261,14 +267,16 @@
         if (t || call('blocked', c, r)){ call('say', 'そこへは行けない'); return; }
         var path = call('path', u, c, r);
         if (!path || !path.length){ call('say', 'そこへは行けない'); return; }
-        var cost = V.pathCost ? call('pathCost', u, path) : path.length * R.moveCost;
+        var cost = (V.pathCost ? call('pathCost', u, path) : path.length * R.moveCost) + riseP(u);   // 伏せていたら立つ分も
         if (cost > T.pts){ call('say', '行動Pが足りない（'+cost+'P いる・残り'+T.pts+'P）'); return; }
         T.mode = 'ask';
-        Promise.resolve(V.confirmMove ? call('confirmMove', u, path, cost, T.pts) : { path:path, cost:cost }).then(function(m){
+        Promise.resolve(V.confirmMove ? call('confirmMove', u, path, cost - riseP(u), T.pts - riseP(u)) : { path:path, cost:cost - riseP(u) }).then(function(m){
+          if (m) m = { path:m.path, cost:m.cost + riseP(u) };
           if (!T || T.cur!==u) return;
           if (!m){ T.mode = 'move'; call('say', 'どこへ動く？（残り'+T.pts+'P）'); return; }
           if (m.cost > T.pts){ T.mode = 'move'; call('say', '行動Pが足りない（'+m.cost+'P いる・残り'+T.pts+'P）'); return; }
           pushUndo(); T.pts -= m.cost; T.mode = 'busy'; call('bar', null); call('grid', false); refreshUndo();
+          if (u.stance === 'hide' || u.stance === 'prone'){ G.clear(u); call('stance', u, null); }   // 動くと立ち上がる
           walk(u, m.path).then(function(){ if (!alive(u)){ fell(u); return; } backToRing(); });
         });
         return;
@@ -336,8 +344,10 @@
       if (!T) return; call('update');
       defeat(u).then(function(){ if (!T) return; if (!sideAlive('enemy') || !sideAlive('ally')){ nextTurn(); return; } endTurn(); });
     }
+    function riseP(u){ return u && u.stance === 'prone' && G ? G.DEFAULTS.rise : 0; }   // 伏せから立つ行動P
     function walk(u, path){
-      return Promise.resolve(call('walk', u, path)).then(function(){ var p = path[path.length-1]; u.c = p[0]; u.r = p[1]; });
+      return Promise.resolve(call('walk', u, path)).then(function(res){ var p = path[path.length-1]; if (p){ u.c = p[0]; u.r = p[1]; }
+        if (res && res.refund && T){ T.pts += res.refund; call('update'); } });   // 登攀に成功した分・登れなかった先の分の行動Pを返す
     }
     // 技能を使う：判定を回数ぶん一度に → 成功した分のダメージを一度に → 頭上に数字
     async function useSkill(u, sk, n, target, item, area){
@@ -358,6 +368,7 @@
       // 狙いの補正（view.aimMod）：距離・高さで成功率に ±、投擲は高い所からダメージに ＋
       var md = target && (sk.shoot || sk.throw) && V.aimMod ? call('aimMod', u, target, sk) : null, baseRate = sk.rate;
       if (area){ md = { rate:area.mod, dmg:0, note:[] }; }   // 調べる広さの補正
+      if (target && target.stance === 'prone' && !sk.shoot && !sk.throw && sk.dmg && G){ md = md || { rate:0, dmg:0, note:[] }; md = { rate:md.rate + G.DEFAULTS.meleeProne, dmg:md.dmg, note:md.note.concat(['伏せている相手 +'+G.DEFAULTS.meleeProne+'%']) }; }   // 伏せている相手は殴りやすい
       if (md){ sk = Object.assign({}, sk, { rate:clampRate(sk.rate + md.rate) }); if (md.dmg && sk.dmg) sk.dmg = sk.dmg + '+' + md.dmg; }
       var idx = []; for (var i=0;i<n;i++) if (!ag || (ag[i] && ag[i].unit)) idx.push(i);   // ダイスを振る弾（照準から外れた弾は振らない）
       var checks = idx.map(function(i){ return { target:clampRate(sk.rate + (ag && ag[i].mod || 0)), hue:R.hues[i % R.hues.length] }; });   // 照準の真ん中で捉えた弾ほど成功率が上がる

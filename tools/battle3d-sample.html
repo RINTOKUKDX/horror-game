@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.76.1">
+<meta name="page-ver" content="1.77.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -73,12 +73,12 @@
 
 <script src="../assets/haptic/haptic.js?v=1.73.0"></script>
 <script src="../assets/items/item-list.js?v=1.74.0"></script>
-<script src="../assets/ring/action-ring.js?v=1.73.0"></script>
+<script src="../assets/ring/action-ring.js?v=1.77.0"></script>
 <script src="../assets/skilltable/skill-table.js?v=1.76.0"></script>
 <script src="../assets/dice/dice-engine.js?v=1.17.0"></script>
 <script src="../assets/fx/float-text.js?v=1.73.0"></script>
-<script src="../assets/battle/guard-rules.js?v=1.73.0"></script>
-<script src="../assets/battle/battle-turns.js?v=1.74.0"></script>
+<script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
+<script src="../assets/battle/battle-turns.js?v=1.77.0"></script>
 <script src="../assets/board3d/battle-camera.js?v=1.76.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.76.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.73.0"></script>
@@ -86,12 +86,12 @@
 <script src="../assets/sound/bgm-shelf.js?v=1.73.0"></script>
 <script src="../assets/settings/settings-panel.js?v=1.73.0"></script>
 <script src="../assets/board3d/camera-tuner.js?v=1.73.0"></script>
-<script src="../assets/battle/move-rules.js?v=1.73.0"></script>
-<script src="../assets/battle/move-rules-panel.js?v=1.73.0"></script>
+<script src="../assets/battle/move-rules.js?v=1.77.0"></script>
+<script src="../assets/battle/move-rules-panel.js?v=1.77.0"></script>
 <script src="../assets/battle/aim-trial.js?v=1.74.0"></script>   <!-- 試し打ち：この行と部品を消しても本体は変わらない -->
 <script src="../assets/battle/aim-tune-panel.js?v=1.75.0"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
-<script type="module" src="../assets/model3d/chara3d.js?v=1.73.0"></script>
+<script type="module" src="../assets/model3d/chara3d.js?v=1.77.0"></script>
 <script type="module" src="../assets/board3d/board3d.js?v=1.73.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
@@ -105,7 +105,7 @@
 <script src="../assets/fx/story-box.js?v=1.73.0"></script>
 <script src="../assets/fx/aim-focus.js?v=1.73.0"></script>
 <script src="../assets/battle/aim-game.js?v=1.73.0"></script>
-<script src="../assets/battle/shoot-scene.js?v=1.75.0"></script>
+<script src="../assets/battle/shoot-scene.js?v=1.77.0"></script>
 <script src="../assets/items/ammo-box.js?v=1.73.0"></script>
 <script src="../assets/battle/search-area.js?v=1.73.0"></script>
 <script src="../assets/ring/sand-glass.js?v=1.73.0"></script>
@@ -311,7 +311,7 @@
   var B = null, BT = null, CAM = null, DICE = null, mapId = 'dock', UNITS = [], S = null, started = false;
   function say(t){ FloatText.caption(stage, t); }
   function unitById(id){ return UNITS.filter(function(u){ return u.id===id; })[0] || null; }
-  function unitAt(c, r){ return UNITS.filter(function(u){ return u.c===c && u.r===r; })[0] || null; }
+  function unitAt(c, r){ return UNITS.filter(function(u){ return (u.c===c && u.r===r) || (u.stance==='prone' && u.pc===c && u.pr===r && u.hp > 0); })[0] || null; }   // 伏せている人は足のマスもふさぐ
   function inside(c, r){ return c>=0 && r>=0 && c<S.cols && r<S.rows; }
   function blocked(c, r){ return !inside(c, r) || B.isBlocked(c, r); }
   // ===== 移動（数値は部品 MoveRules）=====
@@ -350,17 +350,17 @@
   function cellBest(S0, c, r){ var a = S0.best[(r*100+c)*2], b = S0.best[(r*100+c)*2+1];
     if (a==null) return b==null ? null : { k:(r*100+c)*2+1, g:b }; if (b==null || a<=b) return { k:(r*100+c)*2, g:a }; return { k:(r*100+c)*2+1, g:b }; }
   function findPath(u, tc, tr, md){
-    if (unitAt(tc, tr)) return null;
+    var occ = unitAt(tc, tr); if (occ && occ !== u) return null;
     var S0 = search(u, md), t = cellBest(S0, tc, tr); if (!t) return null;
     var path = []; for (var k=t.k; k!==S0.k0; k=S0.prev[k]){ var cr = k>>1; path.unshift([cr%100, Math.floor(cr/100)]); }
     return path;
   }
   // 道の行動Pと、どこで飛び降りるか
   function walkInfo(u, path, md){
-    var mode = md || modeOf(u), c = u.c, r = u.r, par = 0, cost = 0, falls = [];
+    var mode = md || modeOf(u), c = u.c, r = u.r, par = 0, cost = 0, falls = [], climbs = [], ups = [], costs = [];
     path.forEach(function(p, i){ var dg = p[0]!==c && p[1]!==r, st = MoveRules.stepCost(dg ? par + 1 : 0, lv(c, r), lv(p[0], p[1]), mode);
-      if (dg) par = 1 - par; cost += st.cost; falls[i] = st.fall; c = p[0]; r = p[1]; });
-    return { cost:cost, falls:falls };
+      if (dg) par = 1 - par; cost += st.cost; falls[i] = st.fall; climbs[i] = st.climb; ups[i] = st.up; costs[i] = st.cost; c = p[0]; r = p[1]; });
+    return { cost:cost, falls:falls, climbs:climbs, ups:ups, costs:costs };
   }
   function pathCost(u, path){ return walkInfo(u, path).cost; }
   // 危ない高さを飛び降りる道なら、降りる前に聞く → { path, cost } か null（やめる）
@@ -432,7 +432,7 @@
   // 射撃は照準のミニゲームで遠さが効くので、距離の成功率の ± は外す（投擲はそのまま）
   function shootMod(L){ var b = window.AimGame && LineOfFire.DEFAULTS.bands[L.band], rate = L.rate, note = L.note;
     if (b && b.rate){ rate -= b.rate; note = note.filter(function(x){ return x.indexOf(b.name+' ') !== 0; }); } return { rate:rate, note:note }; }
-  function lof(a, b, arc){ return LOF.check({ c:a.c, r:a.r }, { c:b.c, r:b.r, hide:b.stance==='hide' }, { arc:!!arc }); }
+  function lof(a, b, arc){ return LOF.check({ c:a.c, r:a.r }, { c:b.c, r:b.r, hide:b.stance==='hide' || b.stance==='prone' }, { arc:!!arc }); }
   function canSee(a, b, sk){ return lof(a, b, sk && sk.throw).ok; }
   function nearestFoe(u){ var best = null, bd = 1e9; UNITS.forEach(function(e){ if (e.side===u.side || e.hp<=0) return;
     var d = Math.max(Math.abs(e.c-u.c), Math.abs(e.r-u.r)); if (d < bd){ bd = d; best = e; } }); return best; }
@@ -448,7 +448,31 @@
     return false;
   }
   // 構えの印（頭上に小さく。フェードで出入り）
-  var BADGE = { hide:'隠れる', defend:'防御', cover:'庇う' }, badgeEls = {};
+  var BADGE = { hide:'隠密', prone:'伏せ', defend:'防御', cover:'庇う' }, badgeEls = {};
+  // 照準で当たる体の四角（画面上）。伏せている時は頭のマスと足のマスにまたがる低い四角
+  function bodyBox(e){
+    if (e.stance==='prone' && e.pc != null){
+      var pts = [B.cellScreen(e.c, e.r, 0), B.cellScreen(e.pc, e.pr, 0), B.cellScreen(e.c, e.r, AIMGAME.prone), B.cellScreen(e.pc, e.pr, AIMGAME.prone)];
+      if (pts.some(function(q){ return !q; })) return null;
+      var xs = pts.map(function(q){ return q.x; }), ys = pts.map(function(q){ return q.y; });
+      var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys);
+      return { id:e.id, x:x0, y:y0, w:Math.max(4, x1 - x0), h:Math.max(4, y1 - y0) };
+    }
+    var f = B.screenPos(e.id, 0), h = B.screenPos(e.id, e.stance==='hide' ? AIMGAME.crouch : AIMGAME.stand); if (!f || !h) return null;
+    var hh = f.y - h.y; if (hh < 2) return null; var w = hh*AIMGAME.width;
+    return { id:e.id, x:(f.x + h.x)/2 - w/2, y:h.y, w:w, h:hh };
+  }
+  // 伏せる：足を置くマス（相手と反対側を先に。空いていて同じ高さ・縦横だけ）。無ければ null
+  function feetCell(u){
+    var f = nearestFoe(u), dc = f ? Math.sign(u.c - f.c) : 0, dr = f ? Math.sign(u.r - f.r) : 1, h = lv(u.c, u.r);
+    var list = Math.abs(f ? u.c - f.c : 0) >= Math.abs(f ? u.r - f.r : 1) ? [[dc, 0], [0, dr]] : [[0, dr], [dc, 0]];
+    list = list.concat([[1,0], [-1,0], [0,1], [0,-1]]);
+    for (var i=0;i<list.length;i++){ var x = u.c + list[i][0], y = u.r + list[i][1]; if (!list[i][0] && !list[i][1]) continue;
+      if (!inside(x, y) || blocked(x, y) || lv(x, y) !== h || objLv(x, y) > 0) continue;
+      var o = unitAt(x, y); if (o && o !== u) continue;
+      return [x, y]; }
+    return null;
+  }
   function badges(){
     UNITS.forEach(function(u){ var el = badgeEls[u.id];
       if (!el){ el = badgeEls[u.id] = document.createElement('div'); el.className = 'badge'; stage.appendChild(el); }
@@ -551,6 +575,16 @@
     await view.tell([u.name+' は'+h+'段を飛び降りた\n着地に失敗！ '+F.dmg+' → '+(res ? res.dmg : 0)+' のダメージ']);
     return u.hp <= 0;
   }
+  // 登攀：高い所（MoveRules の climbRoll 段以上）を登る前に振る。成功なら true（語りの窓で結果を出す）
+  var CLIMB_RATE = 40;   // 登攀の技能値（キャラに climb が無い時）
+  async function climbRoll(u, h){
+    var rate = u.climb || CLIMB_RATE, ok;
+    if (u.side!=='ally'){ ok = Math.random()*100 < rate; if (!ok) say(u.name+' は登れなかった'); return ok; }   // 敵はダイスを出さない
+    var rr = await view.roll({ skill:'登攀（'+h+'段）', checks:[{ target:rate, hue:30 }] });
+    ok = rr ? rr.results[0].success : Math.random()*100 < rate;
+    await view.tell([ok ? u.name+' は'+h+'段の高さをよじ登った\n（登る分の行動Pが半分）' : u.name+' は'+h+'段の高さを登ろうとしたが、手が滑った\n登れなかった']);
+    return ok;
+  }
   // ダメージを受けた時：画面が一瞬赤くなる（フェードで消える）
   function hurtFlash(){ var el = $('hurt'); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
 
@@ -581,7 +615,7 @@
       renderHP(); },
     grid: function(on){
       var st = BT && BT.state(), u = st && st.cur;
-      if (on && st.mode==='move'){ B.markCells(reach(u, st.pts)); CAM.top(u); }   // 動けるマスを光らせ、全体の画角のままキャラを中心に少し寄る
+      if (on && st.mode==='move'){ B.markCells(reach(u, st.pts - (u.stance==='prone' ? GuardRules.DEFAULTS.rise : 0))); CAM.top(u); }   // 動けるマスを光らせ、全体の画角のままキャラを中心に少し寄る
       else { B.markCells(null); B.showGrid(on); }
       if (!on && AIM) AIM.hide();   // 狙い終わったら射線の目印を消す
     },
@@ -601,10 +635,13 @@
         pick:function(){ miniMap(false); backLater(); return pick.apply(this, arguments); }, close:function(){ miniMap(false); backLater(); return close.apply(this, arguments); } });
       backBtn(function(){ tb.close(); }); },
     path: findPath, pathCost: pathCost, confirmMove: confirmMove, blocked: blocked, unitAt: unitAt, canSee: canSee,
-    nextToCover: nextToCover,
+    nextToCover: nextToCover, canProne: function(u){ return !!feetCell(u); },
     // 構えの見せ方：隠れる＝しゃがむ、庇う＝まわり3×3に青い板、頭上に印
     stance: function(u, k){
       var c3 = chara(u); if (c3 && c3.crouch) c3.crouch(k==='hide');
+      if (k==='prone'){ var fc = feetCell(u); if (fc){ u.pc = fc[0]; u.pr = fc[1]; B.faceUnit(u.id, Math.atan2(u.r - fc[1], u.c - fc[0])*180/Math.PI); } }   // 頭は足と反対（相手の方）へ
+      else { u.pc = u.pr = null; }
+      if (c3 && c3.prone) c3.prone(k==='prone');
       if (k==='cover'){ var z = []; for (var dy=-1;dy<=1;dy++) for (var dx=-1;dx<=1;dx++) z.push([u.c+dx, u.r+dy]); B.zone('cover_'+u.id, z, 0x5a9cff); }
       else B.zone('cover_'+u.id, null);
       badges();
@@ -613,7 +650,13 @@
       var end = path[path.length-1]; if (CAM.mode()==='show') CAM.show([u, { c:end[0], r:end[1] }]);   // 真上・全体の時はそのまま。いつもの画角なら行き先まで入るように
       SND.se('フローリングの上を歩く1', { max:path.length*Board3D.DEFAULTS.walk + .15, rate:u.side==='ally' ? 1.35 : 1, vol:.7 });   // 足音（着いたらフェードで消える）
       var info = walkInfo(u, path, u.down);   // 降り方は confirmMove で決めた u.down
+      var refund = 0;
       for (var i=0;i<path.length;i++){
+        if (info.climbs[i]){   // 高い所を登る：登攀を振る。成功＝登る分のPが半分（返す）、失敗＝登れずそこで止まる（このマスのPは使ったまま、先の分は返す）
+          var cr = await climbRoll(u, info.climbs[i]);
+          if (!cr){ for (var j=i+1;j<path.length;j++) refund += info.costs[j]; path.length = i; break; }
+          refund += Math.floor(info.ups[i]/2);
+        }
         if (info.falls[i]){ var dead = await jumpDown(u, path[i][0], path[i][1], info.falls[i]); u.c = path[i][0]; u.r = path[i][1];
           if (dead){ path.length = i + 1; return; } continue; }   // 倒れたらそこで止まる
         var drop = lv(u.c, u.r) - lv(path[i][0], path[i][1]), climbDown = (u.down || modeOf(u)) === 'climb' && drop > MoveRules.get().jumpFree;   // 高い所はよじ降りる、低い所は小さく跳んで降りる
@@ -621,6 +664,7 @@
       }
       var k = chara(u); if (k) k.play('idle');
       var f = nearestFoe(u); if (f) B.faceUnit(u.id, dirTo(u, f));   // 止まったら一番近い相手の方を向く
+      return { refund:refund };
     },
     face: function(u, t){ B.faceUnit(u.id, dirTo(u, t));
       if (AIMCAM && AIMCAM.u===u && AIMCAM.t===t){ aimCam(); return; }   // 狙っている最中は狙いの画角のまま（画面を動かしていたら、敵を押した時の画角へ戻す）
@@ -773,13 +817,11 @@
       shotGap = (sk.rof && sk.rof[sk.mode]) || 0; shotKind = sk.kind || 'hand';
       var dd = Math.max(Math.abs(u.c - t.c), Math.abs(u.r - t.r)), spread = sk.kind === 'shot' ? SPREAD[dd <= 3 ? 'near' : dd <= 8 ? 'mid' : 'far'] : 0;
       var have = AmmoBox.inGun(u.id, sk.id, sk.ammo), res = AmmoBox.reserve(u.id, sk.ammoType, sk.ammo*AmmoBox.DEFAULTS.reserveMags);
-      return SSC.play({ time:sk.chosenP*BattleTurns.DEFAULTS.msPerP, mode:sk.mode || 'semi', rof:sk.rof, have:have, mag:sk.ammo, reserve:res, reloadSec:sk.reloadSec || 2.5, perRound:sk.perRound, closeSec:sk.closeSec, kind:sk.kind, spread:spread,
+      return SSC.play({ time:sk.chosenP*BattleTurns.DEFAULTS.msPerP, mode:sk.mode || 'semi', rof:sk.rof, have:have, mag:sk.ammo, reserve:res, reloadSec:sk.reloadSec || 2.5, perRound:sk.perRound, closeSec:sk.closeSec, kind:sk.kind, spread:spread, pose:u.stance || null,
         rate:sk.rate, grade:grade, target:t.id,
         look: function(x, y){ if (x == null){ B.aimLook(null); return; } var kk = B.camera.fov / (cv.clientHeight || 1); B.aimLook(x*kk, -y*kk); },
         shapes: function(){ return UNITS.filter(function(e){ return e !== u && e.hp > 0; }).map(function(e){
-            var f = B.screenPos(e.id, 0), h = B.screenPos(e.id, e.stance==='hide' ? AIMGAME.crouch : AIMGAME.stand); if (!f || !h) return null;
-            var hh = f.y - h.y; if (hh < 2) return null; var w = hh*AIMGAME.width;
-            return { id:e.id, x:(f.x + h.x)/2 - w/2, y:h.y, w:w, h:hh }; })
+            return bodyBox(e); })
           .filter(Boolean).sort(function(a, b){ return b.h - a.h; }); },
         fire: function(i){ view.shot(u, t, i); },
         reload: function(on, info){   // リロードの動きと音。銃ごとの秒数に合わせて「カッ…チャ」の間が伸び縮み。1発ずつ込める銃は込めた数だけ鳴らす
@@ -933,7 +975,7 @@
   // ===== 設定（部品 SettingsPanel）：見本の操作・場面ごとの画角・カメラの動き =====
   var GUN = { aim:.14, lower:500 };
   var MUZZLE = { ahead:.35, up:.05, miss:{ side:[1.0, 1.6], back:[.4, 1.8] } };   // 銃口の光：手から相手の方へ出す（マス）・上へ。外れた弾：横へ・奥へ逸らす幅（マス）
-  var AIMGAME = { stand:1.75, crouch:1.05, width:.34 };   // 照準のミニゲームで当たる体の四角：立った時・しゃがんだ時の高さ（マス）、幅＝高さの何倍
+  var AIMGAME = { stand:1.75, crouch:1.05, prone:.45, width:.34 };   // 照準のミニゲームで当たる体の四角：立った時・しゃがんだ時の高さ（マス）、幅＝高さの何倍
   var ENEMY_AIM = { dark:.5, pause:450 };
   // 簡易ダイスは画面の真ん中。回る音（ジャラッ）と止まる音（コトッ）
   var QD_HALF = 72;   // 簡易ダイスの高さの半分(px)

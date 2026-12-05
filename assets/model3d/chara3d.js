@@ -13,6 +13,7 @@
 //   k.play('walk')       ループする動き。一回だけの動きは k.play('slash') → 終わると待機へ戻る
 //   k.play('fire', { holdAt:秒 })  その秒の形で止めて待つ（銃を構えたまま）。{ from:秒 } はその秒から再生、{ stay:true } は終わっても待機へ戻らず最後の形のまま
 //   k.crouch(true)       その場にしゃがむ（false で立つ）。フェードでなめらかに
+//   k.prone(true)        その場に伏せる（体ごと前へ倒して寝そべり、顔を上げて腕を前へ。false で立つ）
 //   k.pose('wind'|'air'|'land'|'reach'|'pull'|null)  跳ぶ・よじ登る時の形（溜め・空中のバンザイ・忍者の着地・縁へ手を伸ばす・体を引き上げる）。なめらかに切り替わる
 //   k.flash(0xff2020, .45)  体が一瞬その色に光って、フェードで戻る（ダメージを受けた時）
 //   k.handPos() → {x,y,z}  右手の3Dの位置（銃口の光など）
@@ -28,7 +29,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.13.0';
+var VERSION = '1.14.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -44,7 +45,8 @@ var DEFAULTS = {
   ambient: 2.4,     // 周りの明るさ
   sun: 2.0,         // 上からの光
   maxPx: 560,       // canvas の最大の大きさ（重さ対策）
-  squat: { thigh:85, knee:115, lean:28, head:-18, drop:.3, speed:5 },   // しゃがむ：太もも・ひざ・前かがみ・顔を上げる（度）・腰を下げる（背の高さに対する割合）・速さ
+  squat: { thigh:85, knee:115, lean:28, head:-18, drop:.3, speed:5 },
+  prone: { tilt:88, head:-65, lean:-12, arm:75, fore:0, lift:.1, back:.45, speed:4 },   // 伏せる：体を倒す角度・顔を上げる・背中を反らす・腕を前へ（度）・浮かす・足の側へずらす（背の高さに対する割合）・速さ   // しゃがむ：太もも・ひざ・前かがみ・顔を上げる（度）・腰を下げる（背の高さに対する割合）・速さ
   // 跳ぶ時の形（k.pose(名前)）。数値は度。armF＝腕を前へ上げる（＋で上、－で後ろ）、armO＝腕を外へ開く、fore＝肘を曲げる
   //   左右で違う所は L・R を付ける。drop＝腰を下げる割合。腕は戦闘の構え（腕が少し前）からの角度
   poses: {
@@ -271,6 +273,7 @@ Inst.prototype.play = function(name, opt){
 // 映す角度。elev＝見下ろす角度（0＝真横、90＝真上）、azim＝キャラの向き（0＝こちらを向く、90＝画面の右を向く）
 // 待機の種類：'normal'＝普段（可愛い揺れ）、'battle'＝戦闘（構え）
 Inst.prototype.crouch = function(on){ this.squatGoal = on ? 1 : 0; };
+Inst.prototype.prone = function(on){ this.proneGoal = on ? 1 : 0; if (on) this.squatGoal = 0; };
 // 跳ぶ時の形：'wind'（溜め）・'air'（空中のバンザイ）・'land'（忍者の着地）。null で戻す。なめらかに切り替わる
 Inst.prototype.pose = function(name){ this.poseGoal = (name && DEFAULTS.poses[name]) ? name : null; };
 Inst.prototype.setMode = function(m){ this.mode = m === 'battle' ? 'battle' : 'normal'; };
@@ -363,7 +366,22 @@ Inst.prototype.draw = function(dt){
     rotM(self2, B.LeftArm, 'z', v('armO','L')); rotM(self2, B.RightArm, 'z', -v('armO','R'));
     rotM(self2, B.LeftForeArm, 'x', -v('fore','L')); rotM(self2, B.RightForeArm, 'x', -v('fore','R'));
     pdrop += (P.drop || 0)*w; });
-  if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop)*this.hgt;
+  // 伏せる（ほかの動きの上に重ねる）：骨を曲げてから、体ごと前へ倒す
+  var PR = DEFAULTS.prone, pg2 = this.proneGoal || 0;
+  this.proneW = (this.proneW || 0) + (pg2 - (this.proneW || 0))*Math.min(1, dt*PR.speed);
+  var prw = this.proneW < .002 ? 0 : this.proneW;
+  if (prw){
+    if (!this.saved) savePose(this); this.model.updateMatrixWorld(true); var B2 = this.B;
+    rotM(this, B2.Head, 'x', PR.head*prw); rotM(this, B2.Spine, 'x', PR.lean*prw);
+    rotM(this, B2.LeftArm, 'x', -PR.arm*prw); rotM(this, B2.RightArm, 'x', -PR.arm*prw);
+    if (PR.fore){ rotM(this, B2.LeftForeArm, 'x', -PR.fore*prw); rotM(this, B2.RightForeArm, 'x', -PR.fore*prw); }
+  }
+  if (this.rx0 == null) this.rx0 = this.model.rotation.x;
+  this.model.rotation.x = this.rx0 + prw*PR.tilt*Math.PI/180;
+  if (this.mz00 == null) this.mz00 = this.model.position.z;
+  if (!this.hip) this.model.position.z = this.mz00 - prw*PR.back*this.hgt;
+  else this.model.position.z -= prw*PR.back*this.hgt;
+  if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop)*this.hgt + prw*PR.lift*this.hgt;
   if (this.parent) return;   // 盤の中に立っているときは、描くのは盤の側
   this.holder.rotation.y = this.azim*Math.PI/180;
   // 画面上の見た目の大きさに合わせて canvas の大きさを決める（縦横比は映す範囲と同じ）

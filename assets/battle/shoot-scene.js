@@ -14,7 +14,7 @@
 //   ss.play({
 //     time: ミリ秒, mode:'semi'|'burst'|'full', rof:{ semi, burst, full }（撃つ間隔ms）,
 //     have: 銃の中の弾, mag: 装弾数, reserve: 予備の弾, reloadSec: リロードの秒（perRound があれば 1発の秒×込める数＋closeSec）,
-//     kind: 'hand'|'rifle'|'shot'|'auto'（撃った時の見た目）, spread: 散弾の広がり(px),
+//     kind: 'hand'|'rifle'|'shot'|'auto'（撃った時の見た目）, spread: 散弾の広がり(px), pose: 'hide'（隠密）|'prone'（伏せ）＝ブレと反動が小さい,
 //     rate: 技能の値, grade: 'critical'|'success'|'fail', target: 狙う相手の id,
 //     look(x, y)                     景色の向き（px。null で戻す）
 //     shapes() → [{ id, x, y, w, h }]  キャラの画面上の四角（手前の順。撃つ人は入れない）
@@ -23,7 +23,7 @@
 //   }).then(function(r){ r.shots＝[{ id|null }…]（撃った順。散弾は当たった相手ごと）, r.fired＝撃った数, r.have, r.reserve, r.reloads })
 //   ss.stop()
 (function(){
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var DEFAULTS = {
     msPerP: 1000,        // 1Pの時間（技能表と同じ）
     drag: .9,            // 指の動き → 景色の動き
@@ -33,6 +33,7 @@
     swayAmp: [50, 0],    // ブレの大きさ(px)：ど素人→達人（倍率をかける）
     swayWait: [450, 1300], swaySpeed: 2.6,
     kick: { up:[36, 6], side:.25, auto:.5, back:4, drift:[22, 3] },   // 反動(px)：1発で跳ねる量（ど素人→達人）・横・自然に戻る割合・戻る速さ・撃ち始めてから空へ流れる速さ(px/秒)
+    pose: { hide:{ sway:.7, kick:.8 }, prone:{ sway:.4, kick:.5 } },   // 体勢で撃つ時のブレ・反動の倍率（隠密＝しゃがむ、伏せる）
     curve: .45,          // 技能の効き方：1＝まっすぐ、2＝技能が高くならないと楽にならない、0.5以下＝前半ほど早く上手くなる（60%でプロらしく）
     after: 500,          // 時間切れから閉じるまで
     pellets: 9,          // 散弾の粒の数（当たりの判定と見た目）
@@ -63,6 +64,9 @@
     { key:'swayLo', group:'技能とブレ', name:'ど素人のブレ', ex:'ど素人の時に照準がゆれる幅', min:0, max:80, step:2, unit:'px', get:function(d){ return d.swayAmp[0]; }, put:function(d, v){ d.swayAmp = [v, d.swayAmp[1]]; } },
     { key:'swayHi', group:'技能とブレ', name:'達人のブレ', ex:'達人の時のゆれ幅', min:0, max:60, step:2, unit:'px', get:function(d){ return d.swayAmp[1]; }, put:function(d, v){ d.swayAmp = [d.swayAmp[0], v]; } },
     { key:'curve', group:'技能とブレ', name:'技能の効き方', ex:'小さいほど前半で早く上手くなる・大きいほど達人近くまで難しい', min:.2, max:3, step:.1, unit:'', get:function(d){ return d.curve; }, put:function(d, v){ d.curve = v; } },
+    { key:'poseHide', group:'体勢', name:'隠密で撃つ時のブレ', ex:'1＝立っている時と同じ。小さいほどブレない', min:.1, max:1.5, step:.05, unit:'倍', get:function(d){ return d.pose.hide.sway; }, put:function(d, v){ d.pose.hide.sway = v; } },
+    { key:'poseProne', group:'体勢', name:'伏せて撃つ時のブレ', ex:'スナイパーのように。小さいほどブレない', min:.1, max:1.5, step:.05, unit:'倍', get:function(d){ return d.pose.prone.sway; }, put:function(d, v){ d.pose.prone.sway = v; } },
+    { key:'poseProneKick', group:'体勢', name:'伏せて撃つ時の反動', ex:'小さいほど跳ね上がらない', min:.1, max:1.5, step:.05, unit:'倍', get:function(d){ return d.pose.prone.kick; }, put:function(d, v){ d.pose.prone.kick = v; } },
     { key:'swaySpeed', group:'技能とブレ', name:'ゆれる速さ', ex:'大きいほど、すばやくゆれる', min:.5, max:8, step:.2, unit:'', get:function(d){ return d.swaySpeed; }, put:function(d, v){ d.swaySpeed = v; } },
     { key:'swayWait', group:'技能とブレ', name:'ゆれ向きが変わる間', ex:'短いほど落ち着かない', min:150, max:2000, step:50, unit:'ms', get:function(d){ return d.swayWait[1]; }, put:function(d, v){ d.swayWait = [Math.round(v*.35), v]; } },
     { key:'kickLo', group:'技能と反動', name:'ど素人の反動', ex:'ど素人が1発ごとに上へ跳ねる量', min:0, max:80, step:2, unit:'px', get:function(d){ return d.kick.up[0]; }, put:function(d, v){ d.kick = Object.assign({}, d.kick, { up:[v, d.kick.up[1]] }); } },
@@ -104,7 +108,8 @@
       var W = o.parent.clientWidth || innerWidth, H = o.parent.clientHeight || innerHeight, dpr = devicePixelRatio || 1;
       cv.width = W*dpr; cv.height = H*dpr; g.setTransform(dpr, 0, 0, dpr, 0, 0);
       var sk = D.skill || [0, 100], k = Math.pow(Math.max(0, Math.min(1, ((p.rate||0) - sk[0])/Math.max(1, sk[1] - sk[0]))), D.curve || 1), gm = D.sway[p.grade] != null ? D.sway[p.grade] : 1;
-      var amp = lerp(D.swayAmp[0], D.swayAmp[1], k)*gm, kup = lerp(D.kick.up[0], D.kick.up[1], k)*(p.grade==='critical' ? .6 : p.grade==='fail' ? 1.3 : 1);
+      var po = (D.pose && D.pose[p.pose]) || { sway:1, kick:1 };
+      var amp = lerp(D.swayAmp[0], D.swayAmp[1], k)*gm*po.sway, kup = lerp(D.kick.up[0], D.kick.up[1], k)*(p.grade==='critical' ? .6 : p.grade==='fail' ? 1.3 : 1)*po.kick;
       var rof = Object.assign({ semi:350, burst:130, full:150 }, p.rof || {}), mode = p.mode || 'semi', gap = Math.max(60, rof[mode] || 300);
       var now0 = performance.now();
       var c = { p:p, t0:now0, end:now0 + (p.time || D.msPerP), dx:0, dy:0, sx:0, sy:0, gx:0, gy:0, kx:0, ky:0, qx:0, qy:0, next:0, last:now0,
