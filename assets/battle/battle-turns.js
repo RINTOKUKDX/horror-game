@@ -67,7 +67,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.33.1';
+  var VERSION = '1.34.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -430,7 +430,8 @@
       checkpoint();   // 撃った：ここより前には戻れない
       var shots = sr.shots || [], hitList = shots.filter(function(x){ return x.unit; });
       var d = null;
-      if (hitList.length && sk.dmg) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hitList.map(function(x, i){ return { hue:R.hues[i % R.hues.length], crit:grade === 'critical' && x.unit === t }; }) }, cutin:'damage' });
+      if (hitList.length && sk.dmg) d = await call('roll', { skill:sk.name, damage:{ formula:sk.dmg, hits:hitList.map(function(x, i){ return { hue:R.hues[i % R.hues.length], crit:grade === 'critical' && x.unit === t }; }) }, cutin:'damage',
+        shots:shots.map(function(x){ return x.unit ? (x.unit === t ? 'h' : 's') : 'm'; }) });   // カットインに弾の列（当たり・流れ弾・外れ）
       if (!T) return;
       var got = {}, feel = '';
       hitList.forEach(function(x, i){
