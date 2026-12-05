@@ -20,7 +20,7 @@
 //   other:true の技能は普通の一覧に出さず、「ほかの武器」ボタンを押した先の一覧に出す（基本の武器以外）
 //   usable:false の技能は「この場では使えない」として一番下に暗く出る（押せない）
 (function(){
-  var VERSION = '1.8.0';
+  var VERSION = '1.9.0';
 
   // 見た目・動きの決まり（数値はここに集める）
   var DEFAULTS = {
@@ -33,6 +33,7 @@
     chipW: 58,          // 回数ボタンの幅(px)
     chipH: 46,          // 回数ボタンの高さ(px)
     maxCount: 12,       // 回数の上限
+    nameMin: .8,        // 長い名前を小さくする下限（元の大きさに対する倍率）
     speed: 1,           // アニメーションの速さ（2＝倍速）
     tabs: [ { id:'fav', label:'よく使う' }, { id:'combat', label:'戦闘' }, { id:'search', label:'探索' }, { id:'magic', label:'魔術' }, { id:'other', label:'他' } ],
     unusableLabel: 'この場では使えない',
@@ -60,7 +61,10 @@
     + '.st-item.open:after{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:#e0a030;}'
     + '.st-row{display:flex;align-items:center;height:var(--rh);padding:0 12px;cursor:pointer;}'
     + '.st-ic{width:24px;height:24px;border-radius:50%;border:2px solid #5a3d1e;margin-right:12px;display:flex;align-items:center;justify-content:center;font-size:12px;flex:none;}'
-    + '.st-nm{flex:1;font-size:var(--fs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
+    + '.st-nm{flex:1;min-width:0;font-size:var(--fs);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'
+    + '.st-nt{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}'   // 長い名前：少し小さく→…で切る→開いた行は横に流れる
+    + '.st-item.open .st-nt.long{text-overflow:clip;}.st-item.open .st-nt.long span{display:inline-block;animation:stMq var(--mt,4s) ease-in-out .6s infinite alternate;}'
+    + '@keyframes stMq{0%,15%{transform:translateX(0)}85%,100%{transform:translateX(calc(-1px*var(--mx,0)))}}'
     + '.st-cost{font-size:12px;color:#6b4c28;margin-right:10px;}'
     + '.st-bar{width:54px;height:6px;background:rgba(60,40,20,.2);border-radius:3px;margin-right:12px;overflow:hidden;flex:none;}'
     + '.st-bar i{display:block;height:100%;background:#5a2a12;}'
@@ -257,7 +261,8 @@
       var row = el('div', 'st-row');
       row.appendChild(el('div', 'st-ic', s.icon||'◆'));
       var two = !!s.costOf;   // 撃つ技能：名前の下に小さく「弾 8/8　狙1P＋撃1P」
-      var nm = el('div', 'st-nm', s.name);
+      var nm = el('div', 'st-nm'), nt = el('div', 'st-nt'), ns = el('span', '', s.name); nt.appendChild(ns); nm.appendChild(nt);
+      requestAnimationFrame(function(){ fitName(nt, ns); });
       if (two){ nm.style.whiteSpace = 'normal'; nm.appendChild(el('div', 'st-sub', (s.have!=null ? '弾 '+s.have+'/'+(s.ammo||0)+'　' : '') + (s.costLabel || ''))); }
       row.appendChild(nm);
       if (s.cost!=null && !two) row.appendChild(el('div', 'st-cost', s.costLabel || s.cost+'P'));
@@ -302,6 +307,14 @@
       return it;
     }
 
+    // 名前が入らない時：最小 D.nameMin 倍まで文字を小さく → それでも入らなければ「…」。開いた行は横に流れて全部読める
+    function fitName(nt, ns){
+      if (!nt.isConnected) return; var w = nt.clientWidth; if (!w) return;
+      var full = ns.offsetWidth; if (full <= w) return;
+      var k = Math.max(D.nameMin, w/full); nt.style.fontSize = (k*100) + '%';
+      var f2 = ns.offsetWidth; if (f2 <= w + 1) return;
+      nt.classList.add('long'); nt.style.setProperty('--mx', Math.ceil(f2 - w + 4)); nt.style.setProperty('--mt', Math.max(2.5, (f2 - w)/30) + 's');
+    }
     function draw(){
       list.innerHTML = '';
       var shown = skills.filter(inTab), ok = shown.filter(function(s){ return s.usable!==false; }), ng = shown.filter(function(s){ return s.usable===false; });

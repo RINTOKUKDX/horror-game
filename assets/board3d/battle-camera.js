@@ -10,12 +10,14 @@
 //
 //   var cam = BattleCamera.create({ board:b, cols, rows, preset:function(id){ return {…}; } });
 //   cam.overview()  cam.closeUp(u, 'ring'|'skill')  cam.top(u)  cam.show([{ c, r }, ...])
+//   cam.overview(tilt)  tilt を渡すとその角度で全体（真上は DEFAULTS.above）
+//   cam.follow(u, 寄る倍率, 横位置, tilt)  全体の画角のまま手番のキャラへ寄る。キャラを画面の横位置（0＝左端〜1＝右端）に映す
 //   cam.shoulder(撃つ人, 相手)  撃つ人の肩越しに相手を見る（遠距離攻撃の狙い）
 //   cam.aside(大きさ, 横位置, 縦位置)  全体の画角のまま引いてずらし、マップを画面の横位置（0＝左端〜1＝右端）・縦位置（0＝上〜1＝下）に映す（技能表を開いている時など）
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.5.0';
+  var VERSION = '3.6.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -23,6 +25,7 @@
     head: 1.6,                              // 頭の高さ（マス）
     fit: 1.0,                               // overview の自動の距離の余白
     shoulder: { tilt:14, ahead:.55, side:.9, back:2.2, lookY:1 },   // 肩越し：見下ろす角度・相手までの何割の所を見るか・横へずらす（撃つ人が左に）・後ろへ引く・見る高さ
+    above: 88,                              // 真上から見る時の角度
     keep: .55,                              // move：寄せてもキャラが画面の内側（真ん中からこの割合まで）に残るように
     edge: .8,                               // move：マップの端をどこまで画面の端に近づけてよいか（小さいほどマップの外が少し映る）
     presets: {
@@ -69,11 +72,16 @@
       })();
     }
     // 横に寄せる：全体の画角（角度・向き）のまま、カメラを引いて横にずらし、マップが画面の xc（左端0〜右端1）あたりに size 倍の大きさで映るように
-    function doAside(size, xc, yc){ stopOrbit(); mode = 'aside'; if (yc == null) yc = .5;
-      var v = P('overview'), d = overDist(v) / Math.max(.1, size), yaw = (v.yaw != null ? v.yaw : B.yaw())*Math.PI/180;
+    function doAside(size, xc, yc, tilt){ stopOrbit(); mode = 'aside'; if (yc == null) yc = .5;
+      var v = P('overview'); if (tilt) v.tilt = tilt; var d = overDist(v) / Math.max(.1, size), yaw = (v.yaw != null ? v.yaw : B.yaw())*Math.PI/180;
       var tanH = Math.tan(B.camera.fov*Math.PI/360), visW = 2*d*tanH*aspect(), visH = 2*d*tanH / Math.max(.2, Math.sin((v.tilt || 50)*Math.PI/180));
       var sh = (.5 - xc)*visW, sv = (yc - .5)*visH;   // 画面の真ん中から xc・yc までの距離（マス）。sv は奥行き方向（画面の上＝奥）
       B.focus((cols-1)/2 + Math.cos(yaw)*sh + Math.sin(yaw)*sv*AX.up, (rows-1)/2 - Math.sin(yaw)*sh + Math.cos(yaw)*sv*AX.up); look(Object.assign({}, v, { dist:d })); }
+    // 手番のキャラへ寄る：全体の画角のまま zoom 倍。キャラが画面の xc に来るように横へずらす（技能表などをよける）
+    function doFollow(u, zoom, xc, tilt){ stopOrbit(); mode = 'follow'; var ov = P('overview'); if (tilt) ov.tilt = tilt;
+      var d = overDist(ov) / Math.max(1, zoom || 1), f = clampFocus(u.c, u.r, d, ov), yaw = (ov.yaw || 0)*Math.PI/180;
+      var sh = (.5 - (xc == null ? .5 : xc))*2*d*Math.tan(B.camera.fov*Math.PI/360)*aspect();
+      B.focus(f.c + Math.cos(yaw)*sh, f.r - Math.sin(yaw)*sh); look(Object.assign({}, ov, { dist:d })); }
     // 肩越し：撃つ人の後ろの低い所から相手を見る（撃つ人は画面の左寄り）
     function doShoulder(a, t){ stopOrbit(); mode = 'shoulder'; var S2 = D.shoulder;
       var dc = t.c - a.c, dr = t.r - a.r, d = Math.hypot(dc, dr) || 1, yaw = Math.atan2(dc, dr)*180/Math.PI + 180, y = yaw*Math.PI/180;
@@ -114,11 +122,12 @@
     function cmd(fn){ last = fn; if (!held) fn(); }
 
     return {
-      overview:function(){ cmd(function(){ doOverview(P('overview')); }); },
+      overview:function(tilt){ cmd(function(){ var v = P('overview'); if (tilt) v.tilt = tilt; doOverview(v); }); },
+      follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
       closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },
       top:function(u){ cmd(function(){ doTop(u, P('move')); }); },
       shoulder:function(a, t){ cmd(function(){ doShoulder(a, t); }); },
-      aside:function(size, xc, yc){ cmd(function(){ doAside(size, xc, yc); }); },
+      aside:function(size, xc, yc, tilt){ cmd(function(){ doAside(size, xc, yc, tilt); }); },
       show:function(list, force){ cmd(function(){ doShow(list, force); }); },
       preview:function(id, u, v){
         v = Object.assign({}, D.presets[id] || {}, v || {});
