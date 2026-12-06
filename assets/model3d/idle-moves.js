@@ -14,10 +14,12 @@
 // 形の数値（キャラから見た向き。Chara3D の伏せる・跳ぶの形と同じ決まり）
 //   lean＝前かがみ  side＝横に傾く（＋で右へ）  twist＝上半身のひねり（＋で左を向く）  chest＝胸を丸める（－で胸を張る）
 //   head＝うつむく（－で見上げる）  turn＝首を回す（＋で左）  tilt＝首をかしげる（＋で右へ）
-//   armF_L/R＝腕を前へ上げる  armO_L/R＝腕を横へ上げる（－で体に寄せる）  fore_L/R＝ひじを曲げる  shrug_L/R＝肩をすくめる
+//   armF_L/R＝腕を前へ上げる（－で後ろへ）  armO_L/R＝腕を横へ上げる（－で体に寄せる）  roll_L/R＝上腕を内へねじる（ひじを曲げた手が体の前へ来る）
+//   fore_L/R＝ひじを曲げる（0〜145。逆へは曲がらない）  shrug_L/R＝肩をすくめる
+//   腕は「まっすぐ立った形（腕を下ろし、ひじを少し曲げた形）」からの差。体へのめり込みは Chara3D が外へ開いて直す
 //   thigh_L/R＝太ももを前へ  knee_L/R＝ひざを曲げる  drop＝腰を下げる
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var LS = 'idleMovesChosen';
   var S = Math.sin, PI = Math.PI;
   function clamp(x, a, b){ return x < a ? a : x > b ? b : x; }
@@ -57,35 +59,35 @@
     // 3. 戦闘の構え：腰を落とし、拳を前に。小さく弾む
     stance: function(t, sd){
       var a = S(t*3.4), b = breath(t, 2.6), o = { lean:16 + a*1.2, twist:12, chest:2 - b, head:-8 - a*.6, side:wob(t*.5, sd)*1.2, drop:.045 + a*.006 };
-      add(o, 'armF_L', 34); add(o, 'armF_R', 26); both(o, 'armO', -10); add(o, 'fore_L', 98 + a*3); add(o, 'fore_R', 108 - a*3);
+      add(o, 'armF_L', 42); add(o, 'armF_R', 32); both(o, 'armO', -4); add(o, 'roll_L', 30); add(o, 'roll_R', 26); add(o, 'fore_L', 100 + a*3); add(o, 'fore_R', 108 - a*3);
       add(o, 'thigh_L', 14); add(o, 'knee_L', 24); add(o, 'thigh_R', 10); add(o, 'knee_R', 20); both(o, 'shrug', 2 + b);
       return o;
     },
     // 4. 警戒：少し前かがみで、小刻みに左右へ目を配る
     alert: function(t, sd){
       var sc = scan(t, 1.7, sd), b = breath(t, 3), o = { lean:12, turn:38*sc, twist:9*sc, head:3 + wob(t, sd)*2, chest:-b, drop:.03, side:wob(t*.4, sd+3) };
-      both(o, 'armF', 14); both(o, 'fore', 72); both(o, 'armO', -10); both(o, 'thigh', 8); both(o, 'knee', 14); both(o, 'shrug', 3 + b);
+      both(o, 'armF', 24); both(o, 'fore', 70); both(o, 'armO', -2); both(o, 'roll', 22); both(o, 'thigh', 8); both(o, 'knee', 14); both(o, 'shrug', 3 + b);
       return o;
     },
     // 5. 怯え：肩をすくめ、両腕で体を抱えて震える。息が浅く速い
     scared: function(t, sd){
       var tr = S(t*31)*.7 + S(t*23 + 1)*.5, b = breath(t, 1.6), sc = scan(t, 2.6, sd + 5);
       var o = { lean:12 + tr*.4, chest:6 - b*1.5, head:14 + tr*.6, turn:18*sc, tilt:wob(t, sd)*2, side:tr*.4, drop:.04 };
-      both(o, 'shrug', 9 + b*2 + tr*.5); both(o, 'armF', 20); both(o, 'armO', -32); both(o, 'fore', 118 + tr);
+      both(o, 'shrug', 9 + b*2 + tr*.5); both(o, 'armF', 26); both(o, 'armO', -4); both(o, 'roll', 88); both(o, 'fore', 110 + tr);
       both(o, 'thigh', 6); both(o, 'knee', 12); add(o, 'knee_L', 4);
       return o;
     },
     // 6. 負傷：右手で脇腹を押さえて前かがみ。荒い息、ときどき顔を上げる
     hurt: function(t, sd){
       var b = breath(t, 1.5), up = ease((S(t*.5 + sd) - .6)/.4), o = { lean:22 + b*2, side:7, twist:-6, chest:4 - b*3, head:12 - up*14 + b*1.5, tilt:5, drop:.06 };
-      add(o, 'armF_R', 4); add(o, 'armO_R', -12); add(o, 'fore_R', 82); add(o, 'armF_L', 4); add(o, 'armO_L', 4); add(o, 'fore_L', 10);
+      add(o, 'armF_R', 16); add(o, 'roll_R', 72); add(o, 'fore_R', 98); add(o, 'armF_L', -4); add(o, 'armO_L', 4); add(o, 'fore_L', 6);
       add(o, 'thigh_R', 10); add(o, 'knee_R', 22); add(o, 'thigh_L', 4); add(o, 'knee_L', 8); both(o, 'shrug', 3 + b*3);
       return o;
     },
     // 7. 疲れ：ひざに手をついて、肩で大きく息をする
     tired: function(t, sd){
       var b = breath(t, 1.9), o = { lean:42 + b*3, chest:6 - b*4, head:-22 + b*2, tilt:wob(t*.5, sd)*2, drop:.085 };
-      both(o, 'armF', 18); both(o, 'armO', -6); both(o, 'fore', 22); both(o, 'shrug', 4 + b*5);
+      both(o, 'armF', 8); both(o, 'armO', -2); both(o, 'roll', 15); both(o, 'fore', 6); both(o, 'shrug', 4 + b*5);
       both(o, 'thigh', 26); both(o, 'knee', 40);
       return o;
     }
@@ -115,14 +117,14 @@
     hands: function(t, sd){
       var L = QL.hands, e = env(t, L, .6, .7), w = S(t*2.4)*e;
       var o = { lean:6*e, head:28*e + w*2, turn:6*w, tilt:-4*e };
-      add(o, 'armF_R', 26*e); add(o, 'fore_R', 96*e + w*6); add(o, 'armF_L', 20*e); add(o, 'armO_L', -16*e); add(o, 'fore_L', 104*e - w*4);
+      add(o, 'armF_R', 26*e); add(o, 'roll_R', 50*e); add(o, 'fore_R', 82*e + w*6); add(o, 'armF_L', 22*e); add(o, 'roll_L', 58*e); add(o, 'fore_L', 86*e - w*4);
       return o;
     },
     // 12. 身震い：ぶるっと肩をすくめ、体を抱く
     shiver: function(t, sd){
       var L = QL.shiver, e = env(t, L, .15, .8), tr = (S(t*38) + S(t*27 + 1)*.6)*ease((1.2 - t)/1.2);
       var o = { lean:6*e, head:10*e + tr*1.5, side:tr*1.2, chest:5*e };
-      both(o, 'shrug', 12*e + tr*1.5); both(o, 'armF', 22*e); both(o, 'armO', -16*e); both(o, 'fore', 70*e + tr*2); return o;
+      both(o, 'shrug', 12*e + tr*1.5); both(o, 'armF', 34*e); both(o, 'roll', 55*e); both(o, 'fore', 95*e + tr*2); return o;
     }
   };
   var QL = { look:3.6, behind:3.2, neck:2.6, hands:3.2, shiver:2.0 };   // クセの長さ（秒）
