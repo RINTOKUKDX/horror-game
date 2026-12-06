@@ -17,7 +17,7 @@
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.6.1';
+  var VERSION = '3.7.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -80,7 +80,8 @@
       B.focus((cols-1)/2 + Math.cos(yaw)*sh + Math.sin(yaw)*sv*AX.up, (rows-1)/2 - Math.sin(yaw)*sh + Math.cos(yaw)*sv*AX.up); look(Object.assign({}, v, { dist:d })); }
     // 手番のキャラへ寄る：全体の画角のまま zoom 倍。キャラが画面の xc に来るように横へずらす（技能表などをよける）
     function doFollow(u, zoom, xc, tilt){ stopOrbit(); mode = 'follow'; var ov = P('overview'); if (tilt) up(ov, tilt);
-      var d = overDist(ov) / Math.max(1, zoom || 1), f = clampFocus(u.c, u.r, d, ov), yaw = (ov.yaw || 0)*Math.PI/180;
+      var d = overDist(ov) / Math.max(1, zoom || 1), f = { c:u.c, r:u.r },   // 手番はキャラを必ず真ん中へ（マップの端でも寄せる）
+      yaw = (ov.yaw || 0)*Math.PI/180;
       var sh = (.5 - (xc == null ? .5 : xc))*2*d*Math.tan(B.camera.fov*Math.PI/360)*aspect();
       B.focus(f.c + Math.cos(yaw)*sh, f.r - Math.sin(yaw)*sh); look(Object.assign({}, ov, { dist:d })); }
     // 肩越し：撃つ人の後ろの低い所から相手を見る（撃つ人は画面の左寄り）
