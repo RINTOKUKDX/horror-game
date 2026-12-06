@@ -17,7 +17,7 @@
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.7.0';
+  var VERSION = '3.7.1';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -91,8 +91,8 @@
       B.view({ tilt:S2.tilt, yaw:yaw, dist:d*S2.ahead + S2.back, lookY:S2.lookY, pitch:0 }); }
     // 移動：全体の画角（角度・向き・高さ）のまま、キャラを中心に zoom 倍だけ寄る
     function doTop(u, v){ stopOrbit(); mode = 'top'; var ov = P('overview');
-      var d = overDist(ov) / Math.max(1, v.zoom || 1), f = clampFocus(u.c, u.r, d, ov);
-      B.focus(f.c, f.r); look(Object.assign({}, ov, { dist:d })); }
+      var d = overDist(ov) / Math.max(1, v.zoom || 1);   // 移動もキャラを真ん中へ（マップの端でも寄せる）
+      B.focus(u.c, u.r); look(Object.assign({}, ov, { dist:d })); }
     // 見る所をマップの内側へ寄せる：画面の右向き・奥向きのそれぞれで、映る幅の半分がマップの端からはみ出さないように
     function clampFocus(c, r, d, v){
       var y = (v.yaw || 0)*Math.PI/180, t = Math.max(10, v.tilt || 60)*Math.PI/180, tan = Math.tan(B.camera.fov*Math.PI/360);
