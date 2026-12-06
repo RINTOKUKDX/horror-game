@@ -58,7 +58,7 @@ import * as Scenery from './scenery.js';
 import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 
-var VERSION = '0.33.0';
+var VERSION = '0.34.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -274,16 +274,29 @@ function create(opt){
   var tops = {};   // 登れる置き物の段
   function height(c, r){ return level(c, r) + (tops[r*100+c] || 0); }
   function stand(c, r){ return height(c, r) * DEFAULTS.lv; }
-  function terrain(){
-    var L = stage.levels, keys = Object.keys(L); if (!keys.length) return;
+  function terrain(){   // 段の地形：マスごとに作ると重いので、まとめて少ない形にする（高い段はつながった塊ごとに透ける）
+    var L = stage.levels, keys = Object.keys(L).filter(function(k){ return L[k] > 0; }); if (!keys.length) return;
     var top = mat('#888', pattern('stone', '#8a8478')), side = mat('#888', pattern('stone', '#6a6458'));
-    keys.forEach(function(k){
-      var n = L[k]; if (!(n > 0)) return; var c = k%100, r = Math.floor(k/100), H = n*DEFAULTS.lv;
-      var sd = side.clone(), m = new THREE.Mesh(new THREE.BoxGeometry(1, H, 1), [sd, sd, top.clone(), sd, sd, sd]);
-      m.position.set(cx(c), H/2, cz(r)); m.castShadow = m.receiveShadow = true; world.add(m);
-      if (n >= 3) seeThrough(m);   // 高い段はキャラを隠したら透ける
-      lookBox(m, 1, H, 1);
-    });
+    var low = [], seen = {}, groups = [];
+    keys.forEach(function(k){ if (L[k] < 3){ low.push(+k); return; } if (seen[k]) return;
+      var g = [], st = [+k]; seen[k] = 1;
+      while (st.length){ var q = st.pop(); g.push(q); [1, -1, 100, -100].forEach(function(d){ var n = q + d; if (L[n] >= 3 && !seen[n] && Math.abs((n%100) - (q%100)) <= 1){ seen[n] = 1; st.push(n); } }); }
+      groups.push(g); });
+    function build(list, fade){
+      var sg = [], tg = [];
+      list.forEach(function(k){ var c = k%100, r = Math.floor(k/100), H = L[k]*DEFAULTS.lv;
+        var bx = new THREE.BoxGeometry(1, H, 1), uv = bx.attributes.uv;
+        for (var i=0;i<24;i++) if (i < 8 || i >= 16) uv.setY(i, uv.getY(i)*H);   // 横の面は高さの分だけ模様をくり返す
+        bx.translate(cx(c), H/2, cz(r)); sg.push(bx);
+        var pl = new THREE.PlaneGeometry(1, 1); pl.rotateX(-Math.PI/2); pl.translate(cx(c), H + .002, cz(r)); tg.push(pl); });
+      var sm = side.clone(), tm = top.clone(), root = new THREE.Group();
+      var sd = new THREE.Mesh(mergeGeometries(sg), sm), tp = new THREE.Mesh(mergeGeometries(tg), tm);
+      sd.castShadow = sd.receiveShadow = true; tp.receiveShadow = true; root.add(sd); root.add(tp); world.add(root);
+      lookReg(sm, 'wall', 1, 1); lookReg(tm, 'wall', 1, 1);
+      if (fade) seeThrough(root);
+    }
+    if (low.length) build(low, false);
+    groups.forEach(function(g){ build(g, true); });
   }
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[], levels:s.levels||{} };
