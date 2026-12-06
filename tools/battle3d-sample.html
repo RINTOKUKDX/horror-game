@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.83.1">
+<meta name="page-ver" content="1.84.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -135,7 +135,8 @@
     {n:'長机', cls:'wood', h:.65, w:1, fw:2, fh:1, climb:1}, {n:'大岩', cls:'rock', h:1.3, w:1, fw:2, fh:2, climb:1}, {n:'大祭壇', cls:'altar', h:.8, w:1, fw:2, fh:2, climb:1},
     {n:'長い壁', cls:'wall', h:1.7, w:1, fw:4, fh:1}, {n:'石の壇', cls:'rock', h:.9, w:1, fw:3, fh:2, climb:1}, {n:'魔法陣', cls:'circle', h:0, w:1, fw:2, fh:2},
     {n:'大魔法陣', cls:'circle', h:0, w:1, fw:4, fh:4}, {n:'本棚', cls:'shelf', h:1.9, w:1, join:1}, {n:'完全な壁', cls:'solid', h:2.6, w:1, join:1},
-    {n:'係船柱', cls:'iron', h:.45, w:.35, climb:1}, {n:'コンテナ', cls:'container', h:2.4, w:1, fw:5, fh:2, climb:1}
+    {n:'係船柱', cls:'iron', h:.45, w:.35, climb:1}, {n:'コンテナ', cls:'container', h:2.4, w:1, fw:5, fh:2, climb:1},
+    {n:'木箱の山', cls:'wood', h:1.0, w:1, join:1, climb:1}, {n:'荷を積んだパレット', cls:'wood', h:.75, w:1, fw:2, fh:1, climb:1}
   ];
   function sampleRoom(){
     var cells = {}; function put(c, r, t){ cells[r*100+c] = t; }
@@ -147,18 +148,25 @@
     put(6,2,12); put(8,2,6);  put(9,6,5); put(7,6,4);
     return { cols:10, rows:8, cells:cells, obs:OBS };
   }
+  // 物流の港：手前が陸（荷さばき場・事務所の屋上・コンテナ置き場）、奥が海。高低差で立体感を出す（1段＝0.5マス）
   function dock(){
-    var cells = {}, floor = {}, c, r; function put(c, r, t){ cells[r*100+c] = t; } function fl(c, r, t){ floor[r*100+c] = t; }
-    for (r=18;r<24;r++) for (c=0;c<28;c++) fl(c, r, 'stone');
-    for (r=2;r<18;r++) for (c=9;c<19;c++) fl(c, r, 'plank');
-    for (r=7;r<9;r++) for (c=19;c<26;c++) fl(c, r, 'plank');
-    for (r=13;r<15;r++) for (c=2;c<9;c++) fl(c, r, 'plank');
-    put(0,20,17); put(5,21,17); put(19,20,17); put(23,22,17);
-    put(9,12,1); put(9,13,1); put(10,13,1); put(17,15,1); put(16,16,1); put(17,16,1); put(3,13,1); put(23,8,1);
-    put(18,5,5); put(15,14,5); put(10,4,5); put(5,14,5); put(24,7,5);
-    put(9,2,16); put(18,2,16); put(9,9,16); put(18,11,16); put(25,7,16); put(25,8,16); put(2,13,16); put(2,14,16); put(12,17,16);
-    put(13,12,1); put(14,12,1);   // 戦闘用：まん中の木箱（射撃をさえぎる）
-    return { cols:28, rows:24, cells:cells, obs:OBS, floor:floor, floorDefault:'water', env:{ bg:0x0a1418, fog:[30, 320], moon:.9 } };
+    var cells = {}, floor = {}, levels = {}, c, r; function put(c, r, t){ cells[r*100+c] = t; } function lv(c, r, n){ levels[r*100+c] = n; }
+    for (r=4;r<24;r++) for (c=0;c<28;c++) floor[r*100+c] = 'stone';   // 0〜3行目は海
+    for (c=2;c<28;c+=5) put(c, 4, 16);                                  // 岸壁の係船柱
+    // 荷さばき場（倉庫の前の高い床、2段）と上がる段
+    for (r=18;r<21;r++) for (c=2;c<11;c++) lv(c, r, 2);
+    lv(11,19,1); lv(11,20,1); lv(5,17,1); lv(6,17,1);
+    // 事務所（屋上まで5段）と外の階段
+    for (r=18;r<22;r++) for (c=21;c<26;c++) lv(c, r, 5);
+    lv(20,21,1); lv(20,20,2); lv(20,19,3); lv(20,18,4);
+    // コンテナ置き場（1つ 5×2マス、高さ5段。よじ登れる）
+    put(4,9,17); put(4,11,17); put(17,8,17); put(11,13,17); put(22,12,17);
+    // 登る足がかり：木箱（1段）→木箱の山（2段）→コンテナ
+    put(9,10,1); put(9,9,18); put(16,9,1); put(16,10,18); put(10,14,18); put(21,13,1);
+    // 物陰：木箱・パレット・ドラム缶
+    put(13,6,1); put(14,6,1); put(8,15,19); put(24,16,19); put(18,16,1);
+    put(12,5,5); put(23,6,5); put(3,15,5); put(19,16,5); put(15,17,5); put(26,9,5);
+    return { cols:28, rows:24, cells:cells, obs:OBS, floor:floor, floorDefault:'water', levels:levels, env:{ bg:0x0a1418, fog:[30, 320], moon:.9 } };
   }
   // 高台：0〜5段の地形（1段＝0.5マスの高さ）。登る・飛び降りる・よじ降りるの見本
   function terrace(){
@@ -180,21 +188,21 @@
   }
   var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb', GHOUL = '../assets/model3d/ghoul.glb', DEEP = '../assets/model3d/deep_one.glb', STUDENT = '../assets/model3d/student_m.glb', STUDENT_F = '../assets/model3d/student_f.glb';   // 大学生は骨の種類が違うので探索者の動きを移す（motion）   // グールは動きが無いので狂信者の動きを借りる（clips）
   var MAPS = {
-    dock:{ name:'埠頭', make:dock, amb:'港', view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
+    dock:{ name:'物流の港', make:dock, amb:'港', view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
       prop:{ id:'cthulhu', url:'../assets/model3d/cthulhu.glb', x:14, z:-130, y:-62, height:180, rotY:0 },
       approach:{ id:'cthulhu', step:12, near:-58, sec:3.5 },   // 巡ごとに1歩近づく（step＝1歩のマス、near＝ここより近づかない）
       scenery:[
-        { type:'land', c:14, r:21, w:150, d:6 }, { type:'land', c:14, r:62, w:170, d:76 },
+        { type:'land', c:14, r:14, w:150, d:20 }, { type:'land', c:14, r:62, w:170, d:76 },
         { type:'crane', c:-9, r:21 }, { type:'crane', c:37, r:21, h:38, arm:52 },
         { type:'warehouse', c:-22, r:44, rotY:180 }, { type:'warehouse', c:4, r:48, rotY:180, w:20 }, { type:'warehouse', c:28, r:46, rotY:180, w:24, h:10 },
         { type:'warehouse', c:52, r:44, rotY:180 },
-        { type:'lamp', c:3, r:24.4, rotY:180 }, { type:'lamp', c:25, r:24.4, rotY:180, flicker:true }, { type:'lamp', c:8.5, r:17.6, rotY:90 }, { type:'lamp', c:19.5, r:17.6, rotY:-90 } ],
-      units:[ { id:'a1', side:'ally', c:13, r:15, dir:270, name:'探索者A', model:STUDENT_F, motion:HERO, hp:12, dex:60 },
-        { id:'a2', side:'ally', c:15, r:15, dir:270, name:'探索者B', model:STUDENT, motion:HERO, hp:11, dex:50 },
-        { id:'e1', side:'enemy', c:12, r:8, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55, kind:'fanatic' },
-        { id:'e2', side:'enemy', c:16, r:9, dir:90, name:'深きもの', model:DEEP, clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
-        { id:'e3', side:'enemy', c:14, r:6, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
-        { id:'e4', side:'enemy', c:13, r:9, dir:90, name:'グール', model:GHOUL, clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
+        { type:'lamp', c:3, r:24.4, rotY:180 }, { type:'lamp', c:25, r:24.4, rotY:180, flicker:true }, { type:'lamp', c:9.5, r:4.6, rotY:0 }, { type:'lamp', c:19.5, r:4.6, rotY:0, flicker:true } ],
+      units:[ { id:'a1', side:'ally', c:14, r:21, dir:270, name:'探索者A', model:STUDENT_F, motion:HERO, hp:12, dex:60 },
+        { id:'a2', side:'ally', c:16, r:21, dir:270, name:'探索者B', model:STUDENT, motion:HERO, hp:11, dex:50 },
+        { id:'e1', side:'enemy', c:12, r:7, dir:90, name:'狂信者A', model:FAN, height:1.55, hp:8, dex:55, kind:'fanatic' },
+        { id:'e2', side:'enemy', c:15, r:11, dir:90, name:'深きもの', model:DEEP, clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
+        { id:'e3', side:'enemy', c:19, r:8, dir:90, name:'狂信者C（銃）', model:FAN, height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
+        { id:'e4', side:'enemy', c:10, r:6, dir:90, name:'グール', model:GHOUL, clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     room:{ name:'見本の部屋', make:sampleRoom, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:11 },
       units:[ { id:'a1', side:'ally', c:2, r:6, dir:270, name:'探索者A', model:STUDENT_F, motion:HERO, hp:12, dex:60 },
         { id:'a2', side:'ally', c:3, r:6, dir:270, name:'探索者B', model:STUDENT, motion:HERO, hp:11, dex:50 },
