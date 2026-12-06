@@ -19,6 +19,7 @@
 //   k.handPos() → {x,y,z}  右手の3Dの位置（銃口の光など）
 //   k.ghost(.12)            体をフェードで透かす（狙う時に手前の味方が敵を隠さないように）。k.ghost(1) で戻す
 //   k.dispose()          消す
+//   k.setIdle('scared')  待機の種類を決める（部品 IdleMoves。覚えない。null で元へ）。k.quirk('behind') クセを今すぐ1回
 //   k.sourceOf('walk')   その動きの出どころ（'added'・'own'・'moved'・'lend'・'pose'・null）。部品 MotionLab が使う
 //   動きの棚（MotionShelf）が読み込まれていれば、割り当てた動きを優先して使う。変えた後は Chara3D.refreshMotions()
 //
@@ -47,6 +48,8 @@ var DEFAULTS = {
   breath: 0.025,    // 待機の呼吸の大きさ（旧い待機）
   newIdle: true,    // true＝新しい待機（普段は可愛い揺れ・戦闘は構え）、false＝前の待機（呼吸だけ）に戻す
   idleFade: 4,      // 待機の動きの切り替わる速さ（大きいほど速い）
+  autoIdle: { normal:'weight', battle:'stance' },
+  standArm: 78,     // まっすぐ立った形で腕を下ろす角度（水平から下へ。度）   // 待機の動きが無いモデルに自動で付ける待機（部品 IdleMoves があれば）
   cute: { sway:2.5, tilt:7, arm:4, speed:1 },              // 普段：体の左右の揺れ・首かしげ・腕の揺れ（度）・速さ
   ready: { lean:12, arm:50, fore:65, close:6, twist:10, bob:1.5, speed:1 },  // 構え：前かがみ・腕を前へ・肘を曲げる・脇を締める・体のひねり・弾み（度）
   ambient: 2.4,     // 周りの明るさ
@@ -187,6 +190,68 @@ var POSE = {
   }
 };
 
+// ===== 部品 IdleMoves の待機 =====
+// まっすぐ立った形（最初の姿勢＝Tポーズなど）の動き。腕は待機の形で下ろす（armDown＝下ろす角度）
+function makeStand(self){
+  var tr = [], v = new THREE.Vector3(), w = new THREE.Vector3();
+  self.model.updateMatrixWorld(true);
+  self.model.traverse(function(o){ if (o.isBone) tr.push(new THREE.QuaternionKeyframeTrack(o.name + '.quaternion', [0], o.quaternion.toArray())); });
+  if (self.hip) tr.push(new THREE.VectorKeyframeTrack(self.hip.name + '.position', [0], self.hip.position.toArray()));
+  self.stand = new THREE.AnimationClip('stand', 1, tr);
+  var a = self.B.LeftArm, f = self.B.LeftForeArm, down = 0;
+  if (a && f){ a.getWorldPosition(v); f.getWorldPosition(w); w.sub(v); down = Math.atan2(-w.y, Math.hypot(w.x, w.z))/DEG; }   // 腕が水平から何度下がっているか
+  self.armDown = Math.max(0, DEFAULTS.standArm - down);
+}
+// 形の数値（IdleMoves の決まり）を骨に当てる。w＝重み
+function applyShape(self, o, w){
+  var B = self.B; function g(k){ return (o[k] || 0)*w; }
+  rotM(self, B.Spine, 'x', g('lean')*.6); rotM(self, B.Spine1, 'x', g('lean')*.4);
+  rotM(self, B.Spine, 'z', g('side')); rotM(self, B.Spine, 'y', g('twist')*.5); rotM(self, B.Spine2, 'y', g('twist')*.5);
+  rotM(self, B.Spine2, 'x', g('chest'));
+  rotM(self, B.Neck, 'y', g('turn')*.4); rotM(self, B.Head, 'y', g('turn')*.6);
+  rotM(self, B.Head, 'x', g('head')); rotM(self, B.Head, 'z', g('tilt'));
+  rotM(self, B.LeftShoulder, 'z', g('shrug_L')); rotM(self, B.RightShoulder, 'z', -g('shrug_R'));
+  var dn = (self.cur && self.stand && self.cur.getClip() === self.stand ? self.armDown : 0)*w;   // まっすぐ立った形の時は腕を下ろす
+  rotM(self, B.LeftArm, 'z', g('armO_L') - dn); rotM(self, B.RightArm, 'z', -(g('armO_R') - dn));   // 横 → 前の順（下ろしてから前へ）
+  rotM(self, B.LeftArm, 'x', -g('armF_L')); rotM(self, B.RightArm, 'x', -g('armF_R'));
+  rotM(self, B.LeftForeArm, 'x', -g('fore_L')); rotM(self, B.RightForeArm, 'x', -g('fore_R'));
+  rotM(self, B.LeftUpLeg, 'x', -g('thigh_L')); rotM(self, B.RightUpLeg, 'x', -g('thigh_R'));
+  rotM(self, B.LeftLeg, 'x', g('knee_L')); rotM(self, B.RightLeg, 'x', g('knee_R'));
+  rotM(self, B.LeftFoot, 'x', -(g('knee_L') - g('thigh_L'))); rotM(self, B.RightFoot, 'x', -(g('knee_R') - g('thigh_R')));
+}
+function idleMoves(self, dt, idle, base){
+  var IM = window.IdleMoves, iw = self.iw || (self.iw = {}), kf = Math.min(1, dt*DEFAULTS.idleFade), any = false;
+  if (self.seed == null) self.seed = Math.random()*10;
+  if (!(base in iw)) iw[base] = 0;
+  Object.keys(iw).forEach(function(id){ iw[id] += ((idle && id === base ? 1 : 0) - iw[id])*kf; if (iw[id] < .002 && id !== base) delete iw[id]; else if (iw[id] > .002) any = true; });
+  // ときどきのクセ：待機の間だけ、数秒〜十数秒おきにランダムで
+  var D = IM.DEFAULTS;
+  if (idle && !self.qk){
+    if (self.qNext == null) self.qNext = D.gapMin + Math.random()*(D.gapMax - D.gapMin);
+    self.qNext -= dt;
+    var al = IM.quirksOf(base);
+    if (self.qNext <= 0 && al.length){ self.qk = { id:al[Math.random()*al.length|0], t:0, seed:Math.random()*100 }; self.qNext = null; }
+  }
+  if (self.qk){ self.qk.t += dt; if (self.qk.t >= IM.lenOf(self.qk.id) || (!idle && !self.qk.force)) self.qk = null; }
+  if (!any && !self.qk) return;
+  savePose(self); self.model.updateMatrixWorld(true);
+  var drop = 0;
+  Object.keys(iw).forEach(function(id){ if (iw[id] <= .002) return; var o = IM.pose(id, self.t, self.seed); applyShape(self, o, iw[id]); drop += (o.drop || 0)*iw[id]; });
+  if (self.qk){ var q = IM.pose(self.qk.id, self.qk.t, self.qk.seed); applyShape(self, q, 1); drop += q.drop || 0; }
+  self.idleDrop = drop;
+}
+// 使うふだんの待機：setIdle で決めたもの → モーション確認で選んだもの → 待機の動きが無いモデルは自動（戦闘中は構え）
+Inst.prototype.idleBase = function(){
+  var IM = window.IdleMoves; if (!IM) return null;
+  if (this.idleId) return this.idleId;
+  var ch = IM.chosen(this._url); if (ch && IM.isBase(ch)) return ch;
+  var src = this.sourceOf ? this.sourceOf('idle') : null;
+  if (src === 'own' || src === 'added') return null;
+  return this.mode === 'battle' ? DEFAULTS.autoIdle.battle : DEFAULTS.autoIdle.normal;
+};
+Inst.prototype.setIdle = function(id){ this.idleId = id || null; };   // その場だけ（覚えない）
+Inst.prototype.quirk = function(id){ if (window.IdleMoves && IdleMoves.isQuirk(id)) this.qk = { id:id, t:0, seed:Math.random()*100, force:true }; };   // クセを今すぐ1回
+
 // 輪郭の光：視線に対して横を向いている面ほど光る（rim＝{ color, power, pow }）
 function addRim(m, rim, self){
   m.traverse(function(o){ if (!o.isMesh || !o.material) return;
@@ -239,8 +304,9 @@ function Inst(opt){
     if (moved) moved.forEach(function(c){ if (!self.clips[c.name]){ self.clips[c.name] = c; self.from[c.name] = 'moved'; } });   // 移し替えた動き
     if (lend) lend.animations.forEach(function(c){ if (!self.clips[c.name]){ self.clips[c.name] = c; self.from[c.name] = 'lend'; } });   // 足りない動きは借りる
     self.spine = bone(m, 'Spine2'); self.head = bone(m, 'Head');
-    self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftArm','LeftForeArm','RightArm','RightForeArm','LeftUpLeg','LeftLeg','RightUpLeg','RightLeg','LeftFoot','RightFoot'].forEach(function(n){ self.B[n] = boneExact(m, n); });
+    self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','RightShoulder','LeftArm','LeftForeArm','RightArm','RightForeArm','LeftUpLeg','LeftLeg','RightUpLeg','RightLeg','LeftFoot','RightFoot'].forEach(function(n){ self.B[n] = boneExact(m, n); });
     self.idleT = findIdle(self, g);
+    makeStand(self);
     // 腰の骨（名前がモデルごとに違う）。動きの中で腰が横にずれても、その場に戻す
     self.hip = self.B.Hips || boneExact(m, 'Hip') || boneExact(m, 'Pelvis');
     self.mx0 = m.position.x; self.mz0 = m.position.z; self.my0 = m.position.y; self.hgt = opt.height || DEFAULTS.height;
@@ -322,7 +388,9 @@ Inst.prototype.play = function(name, opt){
   if (!this.ready) return;
   if (name === this.curName && LOOP[name] && !opt.restart) return;
   var a, fade = opt.fade != null ? opt.fade : DEFAULTS.fade;
-  if (name === 'idle' && !this.clipOf('idle')){
+  if (name === 'idle' && !this.clipOf('idle') && this.stand && window.IdleMoves && this.idleBase()){
+    a = this.mixer.clipAction(this.stand).reset(); a.setLoop(THREE.LoopRepeat);   // 部品 IdleMoves の待機は、まっすぐ立った形から作る
+  } else if (name === 'idle' && !this.clipOf('idle')){
     a = this.mixer.clipAction(this.clips.walk).reset(); a.timeScale = 0; a.time = this.idleT || 0;
     a.setLoop(THREE.LoopRepeat);
   } else {
@@ -397,8 +465,10 @@ Inst.prototype.draw = function(dt){
     var hp = this.hip.getWorldPosition(_hp); this.holder.worldToLocal(hp);
     m.position.x = this.mx0 - hp.x; m.position.z = this.mz0 - hp.z;
   }
-  var idle = this.curName === 'idle';
-  if (DEFAULTS.newIdle){
+  var idle = this.curName === 'idle', imBase = window.IdleMoves ? this.idleBase() : null;
+  this.idleDrop = 0;
+  if (imBase){ idleMoves(this, dt, idle, imBase); }   // 部品 IdleMoves の待機（ふだんの待機＋ときどきのクセ）
+  else if (DEFAULTS.newIdle){
     var want = this.mode === 'battle' ? 'ready' : 'cute', k = Math.min(1, dt*DEFAULTS.idleFade), self = this, any = false;
     Object.keys(this.pw).forEach(function(n){ self.pw[n] += ((idle && n===want ? 1 : 0) - self.pw[n])*k; if (self.pw[n] > .002) any = true; });
     if (any){ savePose(this); this.model.updateMatrixWorld(true); Object.keys(this.pw).forEach(function(n){ if (self.pw[n] > .002) POSE[n](self, self.t, self.pw[n]); }); }
@@ -448,7 +518,7 @@ Inst.prototype.draw = function(dt){
   if (this.mz00 == null) this.mz00 = this.model.position.z;
   if (!this.hip) this.model.position.z = this.mz00 - prw*PR.back*this.hgt;
   else this.model.position.z -= prw*PR.back*this.hgt;
-  if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop)*this.hgt + prw*PR.lift*this.hgt;
+  if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop + this.idleDrop)*this.hgt + prw*PR.lift*this.hgt;
   if (this.parent) return;   // 盤の中に立っているときは、描くのは盤の側
   this.holder.rotation.y = this.azim*Math.PI/180;
   // 画面上の見た目の大きさに合わせて canvas の大きさを決める（縦横比は映す範囲と同じ）

@@ -76,12 +76,14 @@
     function play(s){
       if (!k || !k.ready) return; cur = s.id;
       k.crouch(s.id === 'crouch'); k.prone(s.id === 'prone');
+      k.setIdle(null);
       if (!s.pose) k.play(s.id, { restart:true, after:'idle' }); else k.play('idle');
       render();
     }
     function render(){
       var keep = list.scrollTop; list.innerHTML = '';
-      var m = models[mi]; now.textContent = m ? m.name + '：' + (SLOTS.filter(function(s){ return s.id === cur; })[0] || {}).name : '';
+      var m = models[mi], nm = (SLOTS.filter(function(s){ return s.id === cur; })[0] || (window.IdleMoves ? IdleMoves.list.filter(function(x){ return 'im_' + x.id === cur; })[0] : null) || {}).name || '';
+      now.textContent = m ? m.name + '：' + nm : '';
       var asg = window.MotionShelf ? MotionShelf.assigned(m && m.url) : {};
       SLOTS.forEach(function(s){
         var r = h('div', 'ml-row'), src = k && k.ready ? k.sourceOf(s.id) : null;
@@ -96,7 +98,27 @@
         }
         list.appendChild(r);
       });
-      list.appendChild(h('div', 'ml-note', '「入っている」＝モデルに元から入っている動き、「移した」「借りた」＝ほかのモデルの動きを使っている、「追加」＝ここで足した動き。待機が「止まった形」だと、立っているだけで動きません。追加で、動き入りのGLB（TripoやMixamoで動きを付けたもの）を選ぶと、その中の動きを割り当てられます。'));
+      // 部品 IdleMoves の待機（ファイル不要。骨を式で動かす）
+      if (window.IdleMoves){
+        var ch = IdleMoves.chosen(m && m.url), useNow = k && k.ready && !k.idleId ? k.idleBase() : null;   // 自動で使われている待機
+        list.appendChild(h('div', 'ml-h', '待機の種類（ふだんの待機）' + (ch ? '' : '：今は自動')));
+        IdleMoves.list.forEach(function(x){
+          if (x.kind === 'quirk' && !list.querySelector('.ml-q')){ var hq = h('div', 'ml-h ml-q', 'ときどき出るクセ（待機の間に自動で出る）'); list.appendChild(hq); }
+          var r = h('div', 'ml-row'), p = h('button', 'ml-btn' + (cur === 'im_' + x.id ? ' on' : ''), '▶');
+          p.onclick = function(){ if (!k || !k.ready) return; cur = 'im_' + x.id; k.crouch(false); k.prone(false);
+            if (x.kind === 'base'){ k.setIdle(x.id); k.play('idle'); } else { k.play('idle'); k.quirk(x.id); } render(); };
+          r.appendChild(p); r.appendChild(h('span', 'n', x.name));
+          if (x.kind === 'base'){
+            if (ch === x.id){ var t = h('span', 'ml-tag', 'この待機'); t.style.color = '#ffcf6b'; r.appendChild(t); }
+            else if (!ch && useNow === x.id){ var t2 = h('span', 'ml-tag', '自動'); t2.style.color = '#928b82'; r.appendChild(t2); }
+            var c = h('button', 'ml-btn', ch === x.id ? '自動に戻す' : 'これにする');
+            c.onclick = function(){ IdleMoves.choose(m.url, ch === x.id ? null : x.id); changed = true; k.setIdle(null); k.play('idle'); render(); };
+            r.appendChild(c);
+          }
+          list.appendChild(r);
+        });
+      }
+      list.appendChild(h('div', 'ml-note', '待機の種類：ファイルが無くても使える待機の動き。「これにする」でそのキャラの待機に決まり、端末に覚えます（戦闘にも反映）。待機の動きが無いキャラは自動で「重心移動」（戦闘中は「戦闘の構え」）になります。「入っている」＝モデルに元から入っている動き、「移した」「借りた」＝ほかのモデルの動きを使っている、「追加」＝ここで足した動き。待機が「止まった形」だと、立っているだけで動きません。追加で、動き入りのGLB（TripoやMixamoで動きを付けたもの）を選ぶと、その中の動きを割り当てられます。'));
       list.scrollTop = keep;
     }
     // 動きを選ぶ画面：しまってあるファイルの動き一覧＋ファイルを読み込む
