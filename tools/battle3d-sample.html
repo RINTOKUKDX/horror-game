@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.88.1">
+<meta name="page-ver" content="1.89.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -556,15 +556,21 @@
     var ox = (SP && SP.get('skillMapX')) || 0, oy = (SP && SP.get('skillMapY')) || 0;   // 上下左右のずらし（画面に対する割合）
     if (CSW) CSW.place((panel + 6) + 'px');   // 切り替えボタンは技能表の左へ
     var xc = (m + fit*W/2) / W + ox, vm = CSW ? CSW.mode() : 'all';
-    if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), xc);   // 手番：キャラへ寄って、技能表にかぶらない所に映す
+    if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), (W - panel)/2/W + ox);   // 手番：キャラを技能表の左の空いた所の真ん中に
     else CAM.aside(size, xc, .5 + oy, vm === 'above' ? BattleCamera.DEFAULTS.above : 0);
   }
   // カメラの切り替え（部品 CamSwitch）：手番 → 全体 → 真上。リングと技能表の時に効く。全体・真上は何もしていない時にも効く
   var CSW = null, camU = null, camScene = null;
   function ringZoom(){ return (SP && SP.get('ringZoom')) || RING_ZOOM; }
   var RING_ZOOM = 2.2;
+  // 全体の時に画面の飾り（左のHPの列・行動の輪、右上のボタン）をよける枠（px）
+  function camFrame(){
+    var sr = stage.getBoundingClientRect(), hp = $('hp').getBoundingClientRect(), rp = ringPos();
+    var l = Math.max(hp.width ? hp.right - sr.left : 0, rp.x + rp.rad*1.3), t = CSW && CSW.el ? CSW.el.getBoundingClientRect().bottom - sr.top : 0;
+    return { l:l, r:0, t:Math.max(0, t), b:0 };
+  }
   function camHome(){ if (!CAM) return; if (CSW && CSW.mode() === 'above') CAM.overview(BattleCamera.DEFAULTS.above); else CAM.overview(); }
-  function camRing(){ if (!CAM) return; var vm = CSW ? CSW.mode() : 'all'; if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), .55); else camHome(); }
+  function camRing(){ if (!CAM) return; var vm = CSW ? CSW.mode() : 'all'; if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), .5); else camHome(); }   // 手番：行動中のキャラを画面の真ん中に
   function camApply(){ if (camScene === 'ring') camRing(); else if (camScene === 'skill') miniMap(true); else camHome(); }
   // 飛び降りた：確率でダメージ（部品 MoveRules）。倒れたら true
   // 飛び降りる：溜めて跳ぶ → 空中でゆっくり止まってダイス → 続きを落ちて着地。失敗はグキッと赤く、成功はスタッ。倒れたら true
@@ -625,7 +631,7 @@
     say: say,
     // カメラは部品 BattleCamera：見えていれば動かさない。動かす時は関わる人をまとめて1つの画面に
     // カメラは部品 BattleCamera：何も選んでいない時は全体、選んでいる時は寄って回る、移動は真上
-    turn: function(u, round){ turnMaxP = null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); camHome(); showMark(u); renderHP();
+    turn: function(u, round){ turnMaxP = null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); camU = u; if (CSW && CSW.mode() === 'turn') CAM.follow(u, ringZoom(), .5); else camHome();   // 手番の時は敵も含めて行動中のキャラを真ん中に showMark(u); renderHP();
       var A = MAPS[mapId].approach; if (A && round > 1 && round !== lastRound){ approachZ = Math.min(A.near, approachZ + A.step); B.moveProp(A.id, MAPS[mapId].prop.x, approachZ, A.sec); }   // 新しい巡になったら巨体が1歩
       lastRound = round; },
     bar: function(m){ var st = BT && BT.state(); $('turnBar').classList.remove('on'); $('bCancel').style.display = 'none';
@@ -934,7 +940,7 @@
     // 画角は埠頭が基準。ほかのマップは登録していない場面は埠頭の値を使う。埠頭で登録したら、ほかのマップのその場面も埠頭に合わせる
     CT = CameraTuner.create({ key:'battle3dCamV1_' + id, base:'battle3dCamV1_dock', board:B, scenes:SCENES,
       onSave:function(sc){ if (id!=='dock') return; MAP_ORDER.forEach(function(m){ if (m!=='dock') CameraTuner.clear('battle3dCamV1_' + m, sc); }); } });
-    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, preset:function(id){ return id==='move' ? { zoom:(SP && SP.get('moveZoom')) || moveZoom } : CT && CT.get(id); } }); camHome();   // 最初はマップ全体
+    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, frame:camFrame, preset:function(id){ return id==='move' ? { zoom:(SP && SP.get('moveZoom')) || moveZoom } : CT && CT.get(id); } }); camHome();   // 最初はマップ全体
     stockAll();
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
     window.battleTurns = BT; window.battleUnits = UNITS; window.board3d = B;   // 確認用

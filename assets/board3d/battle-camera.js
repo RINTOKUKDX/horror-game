@@ -1,7 +1,8 @@
 // 戦闘のカメラ（BattleCamera）
 // ターン制の戦闘で「カメラをどう動かすか」だけを決める部品。描くのは3D盤（Board3D）。
 // 場面ごとの基準の画角は、ページから preset(場面) で受け取る（画角を決める部品 CameraTuner で登録した値）。
-//   overview  何も選んでいない時：マップ全体（dist が 0 ならマップが入る距離を自動で）
+//   overview  何も選んでいない時：マップ全体。マップの四隅を実際に映して測り、ページの飾り（create の frame()＝{ l, r, t, b } px）をよけ、余白をそろえて収める
+//   follow・top  行動中のキャラを追う（Board3D の follow：立つ高さも含めて画面の真ん中。登る・飛び降りる間も）
 //   ring      行動の輪を開いている時：キャラに寄って、ゆっくり回る（side＝キャラの横位置、spin＝回る速さ）
 //   skill     技能表を開いている時：同上
 //   move      移動を選んでいる時：全体の画角のまま、手番のキャラを中心にして少し寄る（zoom＝寄る倍率だけ）
@@ -17,13 +18,14 @@
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
 (function(){
-  var VERSION = '3.7.1';
+  var VERSION = '3.8.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
     safe: { l:.28, r:.16, t:.16, b:.22 },   // attack：画面の内側とみなす範囲（端からの割合）
     head: 1.6,                              // 頭の高さ（マス）
-    fit: 1.0,                               // overview の自動の距離の余白
+    fit: 1.0,                               // overview の自動の距離の余白（frame が無い時）
+    margin: 14,                             // overview：マップのまわりの余白（px。上下左右そろえる）
     shoulder: { tilt:14, ahead:.55, side:.9, back:2.2, lookY:1 },   // 肩越し：見下ろす角度・相手までの何割の所を見るか・横へずらす（撃つ人が左に）・後ろへ引く・見る高さ
     above: 89.5, aboveYaw: 0,               // 真上から見る時の角度・向き（マップがまっすぐ映る向き）
     keep: .55,                              // move：寄せてもキャラが画面の内側（真ん中からこの割合まで）に残るように
@@ -49,7 +51,27 @@
 
     function doOverview(v){
       stopOrbit(); mode = 'overview';
-      B.focus((cols-1)/2, (rows-1)/2); look(Object.assign({}, v, { dist:overDist(v) }));
+      var f = fitMap(v); B.focus(f.c, f.r, 0); look(Object.assign({}, v, { dist:f.d }));
+    }
+    // 全体：マップの見える範囲（各マスの上面の四隅）を実際に映して測り、ページの飾り（o.frame の px）をよけた枠に、上下左右の余白をそろえて収める
+    function fitMap(v){
+      var c = (cols-1)/2, r = (rows-1)/2, d = overDist(Object.assign({}, v, { dist:0 }));
+      if (!B.mapBounds) return { c:c, r:r, d:overDist(v) };
+      var cv = B.renderer.domElement, w = cv.clientWidth || 1, h = cv.clientHeight || 1, m = D.margin, fr = Object.assign({ l:0, r:0, t:0, b:0 }, (o.frame && o.frame()) || {});
+      var X0 = -1 + 2*(fr.l + m)/w, X1 = 1 - 2*(fr.r + m)/w, Y0 = -1 + 2*(fr.b + m)/h, Y1 = 1 - 2*(fr.t + m)/h;
+      if (X1 - X0 < .2 || Y1 - Y0 < .2){ X0 = -1; X1 = 1; Y0 = -1; Y1 = 1; }
+      var yaw = v.yaw != null ? v.yaw : B.yaw(), y = yaw*Math.PI/180, t = Math.max(10, v.tilt || 60)*Math.PI/180, tan = Math.tan(B.camera.fov*Math.PI/360), a = aspect();
+      var Rx = Math.cos(y), Rz = -Math.sin(y), Fx = -Math.sin(y), Fz = -Math.cos(y);   // 画面の右向き・奥向き（マス）
+      function pose(){ return { c:c, r:r, tilt:v.tilt, yaw:yaw, dist:d, lookY:v.lookY || 0 }; }
+      for (var i=0;i<8;i++){
+        var b = B.mapBounds(pose());
+        d *= Math.max((b.x1 - b.x0)/(X1 - X0), (b.y1 - b.y0)/(Y1 - Y0));   // 大きさを枠に合わせる
+        b = B.mapBounds(pose());
+        var dx = (X0 + X1)/2 - (b.x0 + b.x1)/2, dy = (Y0 + Y1)/2 - (b.y0 + b.y1)/2;   // 枠の真ん中へずらす
+        var sa = -dx*d*tan*a, sb = -dy*d*tan/Math.sin(t);
+        c += sa*Rx + sb*Fx; r += sa*Rz + sb*Fz;
+      }
+      return { c:c, r:r, d:d };
     }
     function overDist(v){
       if (v.dist) return v.dist;
@@ -83,7 +105,7 @@
       var d = overDist(ov) / Math.max(1, zoom || 1), f = { c:u.c, r:u.r },   // 手番はキャラを必ず真ん中へ（マップの端でも寄せる）
       yaw = (ov.yaw || 0)*Math.PI/180;
       var sh = (.5 - (xc == null ? .5 : xc))*2*d*Math.tan(B.camera.fov*Math.PI/360)*aspect();
-      B.focus(f.c + Math.cos(yaw)*sh, f.r - Math.sin(yaw)*sh); look(Object.assign({}, ov, { dist:d })); }
+      B.follow(u.id, Math.cos(yaw)*sh, -Math.sin(yaw)*sh); look(Object.assign({}, ov, { dist:d })); }   // 行動中のキャラを追う（登る・飛び降りるも、立つ高さまで画面の真ん中に）
     // 肩越し：撃つ人の後ろの低い所から相手を見る（撃つ人は画面の左寄り）
     function doShoulder(a, t){ stopOrbit(); mode = 'shoulder'; var S2 = D.shoulder;
       var dc = t.c - a.c, dr = t.r - a.r, d = Math.hypot(dc, dr) || 1, yaw = Math.atan2(dc, dr)*180/Math.PI + 180, y = yaw*Math.PI/180;
@@ -92,7 +114,7 @@
     // 移動：全体の画角（角度・向き・高さ）のまま、キャラを中心に zoom 倍だけ寄る
     function doTop(u, v){ stopOrbit(); mode = 'top'; var ov = P('overview');
       var d = overDist(ov) / Math.max(1, v.zoom || 1);   // 移動もキャラを真ん中へ（マップの端でも寄せる）
-      B.focus(u.c, u.r); look(Object.assign({}, ov, { dist:d })); }
+      B.follow(u.id); look(Object.assign({}, ov, { dist:d })); }   // 歩く間も追う（高さも）
     // 見る所をマップの内側へ寄せる：画面の右向き・奥向きのそれぞれで、映る幅の半分がマップの端からはみ出さないように
     function clampFocus(c, r, d, v){
       var y = (v.yaw || 0)*Math.PI/180, t = Math.max(10, v.tilt || 60)*Math.PI/180, tan = Math.tan(B.camera.fov*Math.PI/360);
