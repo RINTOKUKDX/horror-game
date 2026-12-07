@@ -59,7 +59,7 @@ import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.35.0';
+var VERSION = '0.36.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -533,10 +533,12 @@ function create(opt){
     var dx = c - U.c, dz = r - U.r; if (dx || dz) U.dir = Math.atan2(dz, dx)*180/Math.PI;
     var n = Math.max(1, Math.max(Math.abs(dx), Math.abs(dz)));
     var y1 = stand(c, r), lvs = Math.abs(y1 - U.y)/DEFAULTS.lv, cl = lvs >= .9 ? (y1 > U.y ? 'up' : (opt && opt.climbDown ? 'down' : null)) : null, CL = DEFAULTS.climb;
-    if (U.k3){ if (cl && U.k3.pose){ U.k3.play('idle'); U.k3.pose(cl === 'up' ? 'reach' : 'pull'); } else U.k3.play(anim || 'walk'); }
+    var clip = null;   // 登り降りの動きがモデルに入っていれば、それを使う（1段はひょいと乗り越える、2段以上はよじ登る）
+    if (cl && U.k3 && U.k3.clipOf){ var cn = cl === 'up' ? (lvs < 1.5 ? 'vault' : 'climbUp') : 'climbDown'; var cc = U.k3.clipOf(cn) || (cn === 'vault' ? U.k3.clipOf('climbUp') : null); if (cc) clip = { name:cc === U.k3.clipOf(cn) ? cn : 'climbUp', d:cc.duration }; }
+    if (U.k3){ if (clip) U.k3.play(clip.name, { stay:true, pinY:true }); else if (cl && U.k3.pose){ U.k3.play('idle'); U.k3.pose(cl === 'up' ? 'reach' : 'pull'); } else U.k3.play(anim || 'walk'); }
     return new Promise(function(ok){
-      U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), y0:U.y, y1:y1, t:0, cl:cl, ok:ok,
-        d:(cl ? CL.base + CL.per*Math.round(lvs) : (sec!=null ? sec : DEFAULTS.walk*n)) };
+      U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), y0:U.y, y1:y1, t:0, cl:cl, ok:ok, clip:!!clip,
+        d:(clip ? clip.d : cl ? CL.base + CL.per*Math.round(lvs) : (sec!=null ? sec : DEFAULTS.walk*n)) };
       U.c = c; U.r = r;
     });
   }
@@ -699,9 +701,9 @@ function create(opt){
         hk = hk*hk*(3-2*hk); U.x = m.x0 + (m.x1-m.x0)*hk; U.z = m.z0 + (m.z1-m.z0)*hk;
         var vk = Math.max(0, Math.min(1, (k-a)/(b-a))); vk = vk*vk*(3-2*vk);   // 縦：体が上下する間だけ
         U.y = m.y0 + (m.y1 - m.y0)*vk; U.g.position.y = U.y;
-        if (U.k3 && U.k3.pose){ var ph = k < a ? 0 : k < b ? 1 : 2;
+        if (U.k3 && U.k3.pose && !m.clip){ var ph = k < a ? 0 : k < b ? 1 : 2;
           if (ph !== m.ph){ m.ph = ph; U.k3.pose(ph === 2 ? null : (up ? (ph === 0 ? 'reach' : 'pull') : (ph === 0 ? 'pull' : 'reach'))); } }
-        if (k>=1){ U.mv = null; U.y = m.y1; U.g.position.y = U.y; if (U.k3 && U.k3.pose) U.k3.pose(null); m.ok(); } }
+        if (k>=1){ U.mv = null; U.y = m.y1; U.g.position.y = U.y; if (U.k3 && U.k3.pose && !m.clip) U.k3.pose(null); if (U.k3 && m.clip) U.k3.play('idle'); m.ok(); } }
       if (U.mv){ var m = U.mv; m.t += dt; var k = Math.min(1, m.t/m.d), s = k*k*(3-2*k);
         U.x = m.x0 + (m.x1-m.x0)*s; U.z = m.z0 + (m.z1-m.z0)*s;
         // 高さ：登る・降りる時は弧をえがく（降りる時は飛び降りるように）

@@ -37,7 +37,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import { retargetClips } from './retarget.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.14.0';
+var VERSION = '1.15.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -74,20 +74,28 @@ var DEFAULTS = {
 };
 
 // 動きの呼び名 → モデルの中の名前（なければ順に探す）
-var ALIAS = {
-  idle:   ['idle', 'depressed'],
-  walk:   ['walk'],
-  run:    ['run'],
-  slash:  ['slash', 'chop'],          // 無いモデル（狂信者）は振り下ろしで代わりに
-  chop:   ['chop'],
-  fire:   ['fire', 'cast_a_spell'],   // 銃の動きが無いモデルは、腕を突き出す動きで代わりに
+var ALIAS = {   // 前から順に探す（Meshy などで書き出した名前も入れてある）
+  idle:   ['idle', 'Idle_10', 'Idle_5', 'depressed'],
+  walk:   ['walk', 'Walking'],
+  run:    ['run', 'Running'],
+  slash:  ['slash', 'Attack', 'chop'],          // 無いモデル（狂信者）は振り下ろしで代わりに
+  chop:   ['chop', 'Heavy_Hammer_Swing'],
+  fire:   ['fire', 'Side_Shot', 'cast_a_spell'],   // 銃の動きが無いモデルは、腕を突き出す動きで代わりに
   hit:    ['hit_to_head', 'hit'],
   afraid: ['afraid'],
   fall:   ['fall'],
-  defeat: ['defeat_03', 'defeat'],
-  kick:   ['front_kick_02', 'kick'],
+  defeat: ['defeat_03', 'defeat', 'Dead'],
+  kick:   ['front_kick_02', 'kick', 'Roundhouse_Kick'],
+  punch:  ['Right_Jab_from_Guard'],
+  throw:  ['throw', 'baseball_pitching'],
   dance:  ['dance_05', 'dance'],
-  cast:   ['cast_a_spell', 'cast']
+  cast:   ['cast_a_spell', 'cast', 'Skill_01'],
+  climbUp:   ['climbing_up_wall'],              // よじ登る（2段以上）
+  climbDown: ['climbing_down_wall'],            // よじ降りる
+  vault:     ['Jump_Over_Obstacle_1_inplace'],  // 1段の段差を乗り越える
+  climbFail: ['Climb_Attempt_and_Fall_5'],      // 登りそこねて落ちる
+  jumpDown:  ['Jumping_Down'],                  // 飛び降りる
+  jump:      ['Basic_Jump']
 };
 var LOOP = { idle:1, walk:1, run:1, afraid:1, dance:1, depressed:1 };
 var STAY = { fall:1, defeat:1 };   // 終わってもそのまま（倒れたまま）
@@ -449,6 +457,7 @@ Inst.prototype.clipOf = function(name){
 // 動きを再生する。opt.after＝一回だけの動きが終わったあとの動き（既定は待機）
 Inst.prototype.play = function(name, opt){
   opt = opt || {};
+  this.pinY = !!opt.pinY; this.hipY0 = null;   // pinY＝腰の上下も打ち消す（登る動きなど。体を上げるのは盤の側）
   this.want = name; this.after = opt.after || null; this.stay = !!opt.stay || opt.holdAt != null; this.holdAt = opt.holdAt != null ? opt.holdAt : null;
   if (!this.ready) return;
   if (name === this.curName && LOOP[name] && !opt.restart) return;
@@ -530,6 +539,7 @@ Inst.prototype.draw = function(dt){
     var m = this.model; m.position.x = this.mx0; m.position.z = this.mz0; m.updateMatrixWorld(true);
     var hp = this.hip.getWorldPosition(_hp); this.holder.worldToLocal(hp);
     m.position.x = this.mx0 - hp.x; m.position.z = this.mz0 - hp.z;
+    if (this.pinY){ var hy = hp.y - m.position.y; if (this.hipY0 == null) this.hipY0 = hy; this.hipDY = hy - this.hipY0; } else this.hipDY = 0;
   }
   var idle = this.curName === 'idle', imBase = window.IdleMoves ? this.idleBase() : null;
   this.idleDrop = 0;
@@ -585,7 +595,7 @@ Inst.prototype.draw = function(dt){
   if (this.mz00 == null) this.mz00 = this.model.position.z;
   if (!this.hip) this.model.position.z = this.mz00 - prw*PR.back*this.hgt;
   else this.model.position.z -= prw*PR.back*this.hgt;
-  if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop + this.idleDrop)*this.hgt + prw*PR.lift*this.hgt;
+  if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop + this.idleDrop)*this.hgt + prw*PR.lift*this.hgt - (this.hipDY || 0);
   if (this.parent) return;   // 盤の中に立っているときは、描くのは盤の側
   this.holder.rotation.y = this.azim*Math.PI/180;
   // 画面上の見た目の大きさに合わせて canvas の大きさを決める（縦横比は映す範囲と同じ）
