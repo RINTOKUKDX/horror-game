@@ -37,7 +37,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import { retargetClips } from './retarget.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.15.0';
+var VERSION = '1.16.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -102,6 +102,20 @@ var STAY = { fall:1, defeat:1 };   // 終わってもそのまま（倒れたま
 
 var cache = {};
 var loader = new GLTFLoader();
+// 書庫の動きをこのモデル用にする。骨が同じ種類（Mixamo）ならそのまま（腰の位置だけ体の大きさに合わせる）、違えば移し替える
+var libCache = {};
+function libClips(tg, sg, key){
+  if (libCache[key]) return libCache[key];
+  function hipOf(g){ var h = null; g.scene.traverse(function(o){ if (!h && o.isBone && /hips$/i.test(o.name)) h = o; }); return h; }
+  var th = hipOf(tg), sh = hipOf(sg), out;
+  if (th && sh){   // 同じ Mixamo の骨
+    var k = sh.position.y ? th.position.y / sh.position.y : 1;
+    out = sg.animations.map(function(c){ var cc = c.clone();
+      cc.tracks.forEach(function(t){ if (t.name === sh.name + '.position'){ t.name = th.name + '.position'; for (var i=0;i<t.values.length;i++) t.values[i] *= k; } });
+      return cc; });
+  } else out = retargetClips(tg, sg, key) || [];
+  return (libCache[key] = out);
+}
 function preload(url){
   if (!cache[url]) cache[url] = new Promise(function(ok, ng){
     loader.load(url, function(g){
@@ -355,7 +369,9 @@ function Inst(opt){
   this.sun = new THREE.DirectionalLight(0xfff2dd, DEFAULTS.sun); this.sun.position.set(-1.5, 3, 2); this.scene.add(this.sun);
   this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
   this.holder = new THREE.Group(); (this.parent || this.scene).add(this.holder);
-  Promise.all([preload(opt.url), opt.clipsFrom ? preload(opt.clipsFrom) : null, opt.motionFrom ? preload(opt.motionFrom) : null]).then(function(gs){
+  var libU = (window.MotionLibrary && opt.library !== false) ? window.MotionLibrary.urls().filter(function(u){ return new URL(u, location.href).href !== new URL(opt.url, location.href).href; }) : [];   // 動きの書庫（部品 MotionLibrary）
+  Promise.all([preload(opt.url), opt.clipsFrom ? preload(opt.clipsFrom) : null, opt.motionFrom ? preload(opt.motionFrom) : null,
+    Promise.all(libU.map(function(u){ return preload(u).catch(function(){ return null; }); }))]).then(function(gs){
     var g = gs[0], lend = gs[1], moved = gs[2] ? retargetClips(g, gs[2], opt.url + '|' + opt.motionFrom) : null;
     if (self.dead) return;
     var m = SkeletonUtils.clone(g.scene);
@@ -376,6 +392,8 @@ function Inst(opt){
     g.animations.forEach(function(c){ self.clips[c.name] = c; self.from[c.name] = 'own'; });
     if (moved) moved.forEach(function(c){ if (!self.clips[c.name]){ self.clips[c.name] = c; self.from[c.name] = 'moved'; } });   // 移し替えた動き
     if (lend) lend.animations.forEach(function(c){ if (!self.clips[c.name]){ self.clips[c.name] = c; self.from[c.name] = 'lend'; } });   // 足りない動きは借りる
+    gs[3].forEach(function(lg, i){ if (!lg) return;   // 書庫：まだ無い動きだけ足す
+      libClips(g, lg, opt.url + '|lib|' + libU[i]).forEach(function(c){ if (!self.clips[c.name]){ self.clips[c.name] = c; self.from[c.name] = 'lib'; } }); });
     self.spine = bone(m, 'Spine2'); self.head = bone(m, 'Head');
     self.B = {}; ['Hips','Spine','Spine1','Spine2','Neck','Head','LeftShoulder','RightShoulder','LeftHand','RightHand','LeftArm','LeftForeArm','RightArm','RightForeArm','LeftUpLeg','LeftLeg','RightUpLeg','RightLeg','LeftFoot','RightFoot'].forEach(function(n){ self.B[n] = boneExact(m, n); });
     self.idleT = findIdle(self, g);
@@ -439,7 +457,7 @@ function loadAdded(self){
   });
 }
 Inst.prototype.refreshMotions = function(){ return loadAdded(this); };
-// その動きがどこから来たか：'added'＝棚で足した・'own'＝モデルに入っている・'moved'＝移し替えた・'lend'＝借りた・'pose'＝骨を曲げて作る・null＝無い
+// その動きがどこから来たか：'added'＝棚で足した・'own'＝モデルに入っている・'moved'＝移し替えた・'lend'＝借りた・'lib'＝動きの書庫・'pose'＝骨を曲げて作る・null＝無い
 Inst.prototype.sourceOf = function(name){
   if (name === 'crouch' || name === 'prone') return 'pose';
   if (this.added && this.added[name]) return 'added';
