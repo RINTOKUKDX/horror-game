@@ -37,6 +37,7 @@
 //   setStage に levels:{ key:段 } を付けると、段の地形になる（1段の高さは DEFAULTS.lv マス）。キャラは段の上に立ち、登り降りする
 //   b.level(c, r) → そのマスの段（地面だけ）
 //   置き物に climb:1 を付けると、通れない物ではなく登れる物になる（高さ÷lv を四捨五入した段、最低1）。キャラはその上に立つ
+//   b.limit({ yaw:[左,右], tilt:[低,高] })  指で動かせる角度をしぼる（ズームもしない）。b.limit(null) で元どおり
 //   b.height(c, r) → そのマスに立った時の段（地面＋登れる置き物）
 //   b.aimLook(横の角度, 縦の角度)  今の画角のまま、カメラをその場で右・上へ向ける（度。照準のミニゲーム用。すぐ効く）。b.aimLook(null) でゆっくり戻す
 //   b.focusSee([id…], 透かさないキャラのid)  狙う時：このキャラたち（敵）をしっかり見せる。隠す物は低くても透かし、隠すキャラ（味方など）も透かす（3Dキャラの ghost）。b.focusSee(null) で戻す
@@ -63,7 +64,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.39.0';
+var VERSION = '0.40.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -873,12 +874,13 @@ function create(opt){
     var c = Math.floor(hit.x + stage.cols/2), r = Math.floor(hit.z + stage.rows/2);
     return (c>=0 && r>=0 && c<stage.cols && r<stage.rows) ? { c:c, r:r } : null;
   }
-  var P = {}, moved = 0, pinch0 = 0, dist0 = 0;
+  var P = {}, moved = 0, pinch0 = 0, dist0 = 0, lim = null;   // lim：指で動かせる範囲（{ yaw:[左,右], tilt:[低,高] }。ある間はズームしない）
+  function limit(o){ lim = o || null; }
   function pts(){ return Object.keys(P).map(function(k){ return P[k]; }); }
   cv.style.touchAction = 'none';
   cv.addEventListener('pointerdown', function(e){
     P[e.pointerId] = { x:e.clientX, y:e.clientY, x0:e.clientX, y0:e.clientY }; cv.setPointerCapture(e.pointerId);
-    var a = pts(); if (a.length===1) moved = 0; if (a.length===2){ pinch0 = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y); dist0 = cam.gd; moved = 99; }
+    var a = pts(); if (a.length===1) moved = 0; if (a.length===2 && !lim){ pinch0 = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y); dist0 = cam.gd; moved = 99; }
   });
   cv.addEventListener('pointermove', function(e){
     var p = P[e.pointerId]; if (!p) return; var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
@@ -889,8 +891,9 @@ function create(opt){
         var nt = cam.gt + dy*DEFAULTS.dragTilt;
         if (dy < 0 && nt < C.minTilt){ cam.gpi = Math.min(C.maxPitch, cam.gpi - dy*DEFAULTS.dragPitch); nt = C.minTilt; }
         else if (dy > 0 && cam.gpi > 0){ cam.gpi = Math.max(0, cam.gpi - dy*DEFAULTS.dragPitch); nt = cam.gt; }
-        cam.gt = Math.max(C.minTilt, Math.min(C.maxTilt, nt)); } }
-    else if (a.length===2 && pinch0){ var d = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
+        cam.gt = Math.max(C.minTilt, Math.min(C.maxTilt, nt));
+        if (lim){ cam.gpi = 0; cam.gy = Math.max(lim.yaw[0], Math.min(lim.yaw[1], cam.gy)); cam.gt = Math.max(lim.tilt[0], Math.min(lim.tilt[1], cam.gt)); } } }
+    else if (a.length===2 && pinch0 && !lim){ var d = Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y);
       cam.gd = Math.max(C.minDist, Math.min(C.maxDist, dist0 * pinch0 / Math.max(20, d))); }
   });
   function up(e){
@@ -903,7 +906,7 @@ function create(opt){
     if (pts().length < 2) pinch0 = 0;
   }
   cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', function(e){ delete P[e.pointerId]; pinch0 = 0; moved = 99; });
-  cv.addEventListener('wheel', function(e){ e.preventDefault(); cam.gd = Math.max(C.minDist, Math.min(C.maxDist, cam.gd * (e.deltaY>0 ? 1.1 : .9))); }, { passive:false });
+  cv.addEventListener('wheel', function(e){ e.preventDefault(); if (lim) return; cam.gd = Math.max(C.minDist, Math.min(C.maxDist, cam.gd * (e.deltaY>0 ? 1.1 : .9))); }, { passive:false });
 
   function dispose(){ alive = false; cancelAnimationFrame(raf); ro.disconnect(); clearWorld(); R.dispose(); }
 
@@ -925,7 +928,7 @@ function create(opt){
   }
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, focus:focus, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
+    follow:follow, focus:focus, limit:limit, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
     level:level, height:height, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
