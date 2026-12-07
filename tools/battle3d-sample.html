@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.101.1">
+<meta name="page-ver" content="1.102.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -98,10 +98,10 @@
 <script src="../assets/battle/aim-tune-panel.js?v=1.75.0"></script>
 <script type="importmap">{"imports":{"three":"../assets/lib/three/build/three.module.min.js"}}</script>
 <script src="../assets/model3d/motion-shelf.js?v=1.82.0"></script>
-<script src="../assets/model3d/motion-library.js?v=1.88.0"></script>
+<script src="../assets/model3d/motion-library.js?v=1.102.0"></script>
 <script src="../assets/model3d/idle-moves.js?v=1.83.1"></script>
 <script src="../assets/model3d/motion-lab.js?v=1.87.0"></script>
-<script type="module" src="../assets/model3d/chara3d.js?v=1.93.1"></script>
+<script type="module" src="../assets/model3d/chara3d.js?v=1.102.0"></script>
 <script type="module" src="../assets/model3d/weapon-hold.js?v=1.92.0"></script>
 <script type="module" src="../assets/board3d/board3d.js?v=1.98.1"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
@@ -533,6 +533,7 @@
   function arm(u, what, n){ if (!window.WeaponHold){ if ((n|0) < 50) setTimeout(function(){ arm(u, what, (n|0)+1); }, 300); return; }
     var k = chara(u); if (!k){ if ((n|0) < 50) setTimeout(function(){ arm(u, what, (n|0)+1); }, 300); return; }
     u.weapon = what; WeaponHold.hold(k, what); }
+  function faceProne(u){ var f = nearestFoe(u); if (f) B.faceUnit(u.id, dirTo(u, f)); else if (u.pc != null) B.faceUnit(u.id, Math.atan2(u.r - u.pr, u.c - u.pc)*180/Math.PI); }   // 伏せた人の頭を一番近い相手へ
   function dirTo(a, b){ return Math.atan2(b.r-a.r, b.c-a.c)*180/Math.PI; }
   // 銃を構えるのは撃つ時だけ：技能表で銃を選んだ時に構え、撃ち終えるか戻ったら下ろす。ふだんは銃を持ったまま下ろしている（戦闘の構えにしない）
   function raiseGun(u, sk){ if (sk.id.indexOf('shoot_') === 0 && u.weapon !== sk.id.slice(6)) arm(u, sk.id.slice(6)); var k = chara(u); if (k && k.curName !== 'fire') k.play('fire', { holdAt:GUN.aim }); }
@@ -786,7 +787,7 @@
     // 構えの見せ方：隠れる＝しゃがむ、庇う＝まわり3×3に青い板、頭上に印
     stance: function(u, k){
       var c3 = chara(u); if (c3 && c3.crouch) c3.crouch(k==='hide');
-      if (k==='prone'){ var fc = feetCell(u); if (fc){ u.pc = fc[0]; u.pr = fc[1]; B.faceUnit(u.id, Math.atan2(u.r - fc[1], u.c - fc[0])*180/Math.PI); } }   // 頭は足と反対（相手の方）へ
+      if (k==='prone'){ var fc = feetCell(u); if (fc){ u.pc = fc[0]; u.pr = fc[1]; faceProne(u); } }   // 頭は一番近い相手の方へ（足はその反対のマス）
       else { u.pc = u.pr = null; }
       if (c3 && c3.prone) c3.prone(k==='prone');
       if (k==='cover'){ var z = []; for (var dy=-1;dy<=1;dy++) for (var dx=-1;dx<=1;dx++) z.push([u.c+dx, u.r+dy]); B.zone('cover_'+u.id, z, 0x5a9cff); }
@@ -811,6 +812,7 @@
       }
       var k = chara(u); if (k) k.play('idle');
       var f = nearestFoe(u); if (f) B.faceUnit(u.id, dirTo(u, f));   // 止まったら一番近い相手の方を向く
+      UNITS.forEach(function(o){ if (o.side !== u.side && o.stance === 'prone' && o.hp > 0) faceProne(o); });   // 伏せている相手側は、頭を一番近い相手へ向け直す
       return { refund:refund };
     },
     face: function(u, t){ B.faceUnit(u.id, dirTo(u, t));
