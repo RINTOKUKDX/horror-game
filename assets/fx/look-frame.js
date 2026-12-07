@@ -3,16 +3,17 @@
 // ときどき「ザザッ」と映像が乱れる（細かい砂嵐と横の帯がさっと出て消える。邪魔にならない薄さ）。その時に onStatic(秒) を呼ぶので、ページが音を鳴らす。
 // 濃さ（0〜1）はページが設定から渡す。0 なら何もしない。
 //
-//   var lf = LookFrame.create({ canvas:cv, parent:stage, onStatic:function(sec){ snd.static(sec); } });
+//   var lf = LookFrame.create({ canvas:cv, parent:stage, onStatic:function(sec, vol){ snd.static(sec, vol); } });
 //   lf.show(true/false)   見渡し始め・終わり
 //   lf.level(.7)          濃さ（見渡している間に変えてもその場で変わる）
 //   lf.el                 上に重ねる幕（ページがアイコンを消す時に残すため）
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var DEFAULTS = { fade:.45, level:.7,
     gray:.9, sepia:.3, hue:55, contrast:.18, bright:-.08,   // 濃さ 1 の時の色の変え方
     lines:.28, vignette:.8,                                 // 濃さ 1 の時の走査線と四隅の暗さ
-    every:[4, 10], len:[.22, .5], noise:.22, band:.35 };    // ザザッ：次までの秒（最短〜最長）・長さの秒・砂嵐の濃さ・横の帯の濃さ                               // 濃さ 1 の時の走査線と四隅の暗さ
+    every:[8, 18], noise:.22, band:.35,                    // ザザッ：次までの秒（最短〜最長）・砂嵐の濃さ・横の帯の濃さ
+    kinds:[ { len:[.3, .5], vol:1 }, { len:[.12, .22], vol:.8 }, { len:[.04, .09], vol:.6 } ] };   // ザザッの種類（長い・短い・もっと短い）。毎回どれかを選び、長さもその幅で決める                               // 濃さ 1 の時の走査線と四隅の暗さ
   var css = '.lfCover{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity var(--lf-fade) ease;z-index:5}'
     + '.lfCover .ln{position:absolute;inset:0;background:repeating-linear-gradient(0deg,rgba(0,0,0,var(--lf-ln)) 0 1px,transparent 1px 3px)}'
     + '.lfCover canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;image-rendering:pixelated;mix-blend-mode:screen}'
@@ -38,12 +39,12 @@
     // ザザッ：始めと終わりは素早くフェード
     function burst(){
       if (!on || k <= 0) return;
-      var len = rr(D.len), t0 = performance.now(); if (o.onStatic) o.onStatic(len);
+      var kd = D.kinds[Math.floor(Math.random()*D.kinds.length)], len = rr(kd.len), t0 = performance.now(); if (o.onStatic) o.onStatic(len, kd.vol);
       var im = nx.createImageData(160, 90), by = Math.random()*80;
       cancelAnimationFrame(raf);
       (function f(now){
         var p = (now - t0) / (len*1000); if (p >= 1 || !on){ nz.style.opacity = 0; bd.style.opacity = 0; if (cv) cv.style.transform = ''; return; }
-        var env = Math.min(1, p / .15, (1 - p) / .25);
+        var env = Math.min(1, p / .15, (1 - p) / .25) * (kd.vol || 1);
         for (var i = 0; i < im.data.length; i += 4){ var v = Math.random()*255; im.data[i] = v*.85; im.data[i+1] = v; im.data[i+2] = v*.85; im.data[i+3] = 255; }
         nx.putImageData(im, 0, 0);
         nz.style.opacity = (D.noise * k * env).toFixed(3);
