@@ -105,7 +105,8 @@
     function clampRate(v){ return Math.max(1, Math.min(99, Math.round(v))); }
     function wait(ms){ return new Promise(function(ok){ setTimeout(ok, ms); }); }
     function dexOf(u){ return u.dex || (u.side==='ally' ? R.allyDex : R.enemyDex); }
-    function ptsOf(u){ return Math.floor((dexOf(u) + R.ptsBase) / R.ptsDiv); }
+    function ptsOf(u){ if (u.pts != null) return u.pts;   // pts を書いたキャラはその値（動きの確認用など）
+      return Math.floor((dexOf(u) + R.ptsBase) / R.ptsDiv); }
     function alive(u){ return u.hp > 0; }
     function sideAlive(sd){ return units.some(function(u){ return u.side===sd && alive(u); }); }
     function dist(a, b){ return Math.max(Math.abs(a.c-b.c), Math.abs(a.r-b.r)); }
