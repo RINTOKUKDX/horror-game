@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.91.0">
+<meta name="page-ver" content="1.92.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -81,7 +81,7 @@
 <script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
 <script src="../assets/board3d/battle-camera.js?v=1.85.0"></script>
-<script src="../assets/board3d/cam-switch.js?v=1.76.0"></script>
+<script src="../assets/board3d/cam-switch.js?v=1.92.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.73.0"></script>
 <script src="../assets/manifest.js?v=1.73.0"></script>
 <script src="../assets/sound/bgm-shelf.js?v=1.73.0"></script>
@@ -540,8 +540,7 @@
   function clearBadges(){ Object.keys(badgeEls).forEach(function(k){ badgeEls[k].remove(); }); badgeEls = {}; }
 
   // ===== 手番の目印（設定で選ぶ。A足元の輪・B頭の上の▼・Cスポットライト・D足元のマス＋HP欄）=====
-  var MARKS = { ring:'A：足元の光る輪', arrow:'B：頭の上の▼', spot:'C：スポットライト', tile:'D：足元のマス＋HP欄' };
-  var marks = { ring:true }; try{ var mj = JSON.parse(localStorage.getItem('battle3dMarks') || 'null'); if (mj) marks = mj; }catch(_){}
+  var marks = { ring:true };   // 手番の目印は足元の光る輪に決めた（切り替えは無し）
   var markUnit = null;
   function showMark(u){
     markUnit = u || null; if (!B) return;
@@ -549,7 +548,6 @@
     $('spotDim').classList.toggle('on', !!(u && marks.spot));
     renderHP();
   }
-  function markLabel(k){ return MARKS[k] + '：' + (marks[k] ? 'あり' : 'なし'); }
   (function placeSpot(){   // スポットライトの時は、手番のキャラのまわりを少し暗く
     var el = $('spotDim');
     if (B && markUnit && el.classList.contains('on')){ var p = B.screenPos(markUnit.id, .9);
@@ -586,7 +584,7 @@
     camScene = 'skill';
     var W = stage.clientWidth, D = SkillTable.DEFAULTS || {}, panel = Math.min(D.width || 420, W - (D.margin || 12)*2) + (D.margin || 12)*2, m = 12;
     var size = (SP && SP.get('skillMap')) || SKILL_MAP, fit = Math.min(size, (W - panel - m*2) / W);   // 横位置の基準は技能表にかぶらない大きさで決める
-    var ox = (SP && SP.get('skillMapX')) || 0, oy = (SP && SP.get('skillMapY')) || 0;   // 上下左右のずらし（画面に対する割合）
+    var ox = 0, oy = 0;
     if (CSW) CSW.place((panel + 6) + 'px');   // 切り替えボタンは技能表の左へ
     var xc = (m + fit*W/2) / W + ox, vm = CSW ? CSW.mode() : 'all';
     if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), (W - panel)/2/W + ox);   // 手番：キャラを技能表の左の空いた所の真ん中に
@@ -602,6 +600,10 @@
     var l = Math.max(hp.width ? hp.right - sr.left : 0, rp.x + rp.rad*1.3), t = CSW && CSW.el ? CSW.el.getBoundingClientRect().bottom - sr.top : 0;
     return { l:l, r:0, t:Math.max(0, t), b:0 };
   }
+  // マップごとの最初の見え方（手番／全体／真上）。マップを変えた時・最初からの時にこれに戻す。端末に覚える
+  var MAPCAM_NAME = { turn:'手番', all:'全体', above:'真上' };
+  function mapCam(){ var v = null; try{ v = localStorage.getItem('battle3dMapCam_' + mapId); }catch(_){} return MAPCAM_NAME[v] ? v : ((MAPS[mapId] && MAPS[mapId].cam) || 'turn'); }
+  function mapCamLabel(){ return 'このマップの最初の見え方：' + MAPCAM_NAME[mapCam()] + '（押すと切り替え）'; }
   function camHome(){ if (!CAM) return; if (CSW && CSW.mode() === 'above') CAM.overview(BattleCamera.DEFAULTS.above); else CAM.overview(); }
   function camRing(){ if (!CAM) return; var vm = CSW ? CSW.mode() : 'all'; if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), .5); else camHome(); }   // 手番：行動中のキャラを画面の真ん中に
   function camApply(){ if (camScene === 'ring') camRing(); else if (camScene === 'skill') miniMap(true); else camHome(); }
@@ -973,6 +975,7 @@
     // 画角は埠頭が基準。ほかのマップは登録していない場面は埠頭の値を使う。埠頭で登録したら、ほかのマップのその場面も埠頭に合わせる
     CT = CameraTuner.create({ key:'battle3dCamV1_' + id, base:'battle3dCamV1_dock', board:B, scenes:SCENES,
       onSave:function(sc){ if (id!=='dock') return; MAP_ORDER.forEach(function(m){ if (m!=='dock') CameraTuner.clear('battle3dCamV1_' + m, sc); }); } });
+    if (CSW) CSW.set(mapCam()); if (SP) SP.setLabel('mapCam', mapCamLabel());
     if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, frame:camFrame, preset:function(id){ return id==='move' ? { zoom:(SP && SP.get('moveZoom')) || moveZoom } : CT && CT.get(id); } }); camHome();   // 最初はマップ全体
     stockAll();
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
@@ -1010,7 +1013,7 @@
     window.board3d = B;   // 確認用
     loadMap(mapId); setupSettings();
     (function(){ var g = document.querySelector('.spBtn'), r = g ? Math.round(innerWidth - g.getBoundingClientRect().left + 6) : 96;
-      CSW = CamSwitch.create({ parent:document.body, right:r + 'px', top:'8px', sound:function(){ SND.ui('switch', true); if (window.Haptic) Haptic.tick(); }, onChange:camApply }); })();
+      CSW = CamSwitch.create({ parent:document.body, right:r + 'px', top:'8px', sound:function(){ SND.ui('switch', true); if (window.Haptic) Haptic.tick(); }, onChange:camApply }); if (mapId) CSW.set(mapCam()); })();
     // 見た目（「見た目の見本」で選んだ空と天気・質感・フィルムノイズ）。部品 LookSettings が当てる
     $('vig').style.display = 'none';   // 四隅の暗さは画面効果の方で出す
     FX = ScreenFX.create({ root:stage }); FX.el.style.zIndex = '2';
@@ -1062,26 +1065,24 @@
     var D = Board3D.DEFAULTS;
     SP = SettingsPanel.create({ key:'battle3dSettings', button:{ right:'8px', top:'8px' },
       sections:[
-        { id:'play', title:'見本', items:[
+        { id:'play', title:'遊ぶ', items:[
           { type:'button', key:'map', label:'マップ' }, { type:'button', key:'again', label:'最初から' },
-          { type:'button', key:'look', label:'見た目を変える（見た目の見本へ）' }, { type:'button', key:'snd', label:'音：あり' }, { type:'button', key:'bgm', label:'BGM：仮の曲' }, { type:'button', key:'aimStyle', label:aimLabel() } ] },
-        { id:'cam', title:'場面ごとの画角', items:Object.keys(SCENES).map(function(id){ return { type:'button', key:'cam_'+id, label:SCENES[id].name }; })
+          { type:'button', key:'snd', label:'音：あり' }, { type:'button', key:'bgm', label:'BGM：仮の曲' } ] },
+        { id:'cam', title:'カメラ', items:[
+          { type:'button', key:'mapCam', label:mapCamLabel() },
+          { key:'ringZoom', label:'手番の時の寄り（大きいほど寄る）', min:1, max:4, step:.05, value:RING_ZOOM },
+          { key:'moveZoom', label:'移動の時のズーム（大きいほど寄る）', min:1, max:3, step:.05, value:BattleCamera.DEFAULTS.presets.move.zoom },
+          { key:'skillMap', label:'技能表の時のマップの大きさ', min:.2, max:1.4, step:.01, value:SKILL_MAP } ]
+          .concat(Object.keys(SCENES).map(function(id){ return { type:'button', key:'cam_'+id, label:'画角：' + SCENES[id].name }; }))
           .concat([{ type:'button', key:'camReset', label:'画角をすべて初めに戻す' }]) },
-        { id:'mark', title:'手番の目印', items:Object.keys(MARKS).map(function(k){ return { type:'button', key:'mark_'+k, label:markLabel(k) }; }) },
-        { id:'rules', title:'移動', items:[ { key:'moveZoom', label:'移動の時のズーム（大きいほど寄る）', min:1, max:3, step:.05, value:BattleCamera.DEFAULTS.presets.move.zoom },
+        { id:'battle', title:'戦闘', items:[ { type:'button', key:'aimStyle', label:aimLabel() },
+          { key:'shootSens', label:'狙う感度（左手でなぞる速さ）', min:.3, max:2.5, step:.05, value:.9 }, { type:'button', key:'aimTune', label:'照準・反動の調整' },
           { type:'button', key:'moveRules', label:'移動時のダメージ計算' } ] },
-        { id:'chara', title:'キャラの動き', items:[ { type:'button', key:'motionLab', label:'モーション確認（動きを見る・追加する）' } ] },
-        { id:'aim', title:'照準', items:[ { key:'shootSens', label:'狙う感度（左手でなぞる速さ）', min:.3, max:2.5, step:.05, value:.9 }, { type:'button', key:'aimTune', label:'照準・反動の調整' } ] },
-        { id:'skillMap', title:'技能表', items:[ { key:'skillMap', label:'技能表の時のマップの大きさ', min:.2, max:1.4, step:.01, value:SKILL_MAP },
-          { key:'skillMapX', label:'左右の位置（－左・＋右）', min:-.5, max:.5, step:.01, value:0 },
-          { key:'skillMapY', label:'上下の位置（－上・＋下）', min:-.5, max:.5, step:.01, value:0 } ] },
-        { id:'move', title:'カメラの動き', items:[
-          { key:'ringZoom', label:'手番の時の寄り（リング・技能表。大きいほど寄る）', min:1, max:4, step:.05, value:RING_ZOOM },
-          { key:'follow', label:'見る所が移る速さ', min:.5, max:12, step:.5, value:D.cam.follow },
-          { key:'ease', label:'角度・距離が変わる速さ', min:.5, max:12, step:.5, value:D.cam.ease } ] }
+        { id:'look', title:'見た目', items:[ { type:'button', key:'look', label:'見た目を変える（見た目の見本へ）' } ] },
+        { id:'chara', title:'キャラ', items:[ { type:'button', key:'motionLab', label:'モーション確認（動きを見る・追加する）' } ] }
       ],
       onClose:function(){ if (miniPrev){ miniPrev = false; camScene = null; camHome(); } },
-      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='moveZoom'){ moveZoom = v; return; } if (k==='ringZoom'){ camApply(); return; } if (k==='skillMap' || k==='skillMapX' || k==='skillMapY'){ previewMiniMap(); return; } B.tune(k, v); },
+      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='moveZoom'){ moveZoom = v; return; } if (k==='ringZoom'){ camApply(); return; } if (k==='skillMap'){ previewMiniMap(); return; } B.tune(k, v); },
       onAction:function(k){
         if (k==='map'){ loadMap(MAP_ORDER[(MAP_ORDER.indexOf(mapId) + 1) % MAP_ORDER.length]); return; }
         if (k==='motionLab'){ var seen = {}, ms = [];   // 今のマップのキャラ（同じモデルは1つ）
@@ -1096,8 +1097,8 @@
         if (k==='look'){ location.href = 'look-sample.html?v=' + PAGE_VER.slice(1); return true; }
         if (k==='camReset'){ CT.resetAll(); CAM.hold(false); say('画角を初めに戻した'); return; }
         if (k.indexOf('cam_')===0){ tune(k.slice(4)); return true; }
-        if (k.indexOf('mark_')===0){ var mk = k.slice(5); marks[mk] = !marks[mk]; try{ localStorage.setItem('battle3dMarks', JSON.stringify(marks)); }catch(_){}
-          SP.setLabel(k, markLabel(mk)); var st = BT && BT.state(); showMark(st && st.cur); return; }
+        if (k==='mapCam'){ var M2 = ['turn', 'all', 'above'], nx = M2[(M2.indexOf(mapCam()) + 1) % 3]; try{ localStorage.setItem('battle3dMapCam_' + mapId, nx); }catch(_){}
+          SP.setLabel('mapCam', mapCamLabel()); if (CSW){ CSW.set(nx); camApply(); } return; }
       } });
     SP.setLabel('map', 'マップ：' + MAPS[mapId].name + '（押すと切り替え）'); bgmLabel();
   }
