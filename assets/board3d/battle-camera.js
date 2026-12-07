@@ -22,7 +22,7 @@
 //   場面 ghost＝移動の下見（半透明のキャラが基準）   cam.ghost({ c, r })
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.10.0';
+  var VERSION = '3.11.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -31,7 +31,7 @@
     fit: 1.0,                               // overview の自動の距離の余白（frame が無い時）
     margin: 14,                             // overview：マップのまわりの余白（px。上下左右そろえる）
     shoulder: { tilt:14, ahead:.55, side:.9, back:2.2, lookY:1 },
-    shoulderProne: { tilt:32, side:1.1, back:3, lookY:.5 },   // 撃つ人が伏せている時の肩越し（低いと床や体にめり込むので、少し上から）
+    shoulderProne: { tilt:24, side:1.1, back:3, lookY:.6 },   // 撃つ人が伏せている時の肩越し（低いと床や体にめり込むので、少し上から）
     aimFree: { yaw:20, up:22, down:4 },   // 構えるボタンが出ている間に指で変えてよい角度（左右・上へ・下へ。度）   // 肩越し：見下ろす角度・相手までの何割の所を見るか・横へずらす（撃つ人が左に）・後ろへ引く・見る高さ
     above: 89.5, aboveYaw: 0,               // 真上から見る時の角度・向き（マップがまっすぐ映る向き）
     keep: .55,                              // move：寄せてもキャラが画面の内側（真ん中からこの割合まで）に残るように
@@ -128,8 +128,10 @@
     // 肩越し：撃つ人の後ろの低い所から相手を見る（撃つ人は画面の左寄り）
     function doShoulder(a, t){ stopOrbit(); mode = 'shoulder'; var S2 = a.stance === 'prone' ? Object.assign({}, D.shoulder, D.shoulderProne) : D.shoulder;
       var dc = t.c - a.c, dr = t.r - a.r, d = Math.hypot(dc, dr) || 1, yaw = Math.atan2(dc, dr)*180/Math.PI + 180, y = yaw*Math.PI/180;
-      var aj = A('aim'), v = { tilt:S2.tilt, yaw:yaw }, s = shift(aj, d*S2.ahead + S2.back, v);   // 肩越しは向きが決まっているので、位置と大きさだけ
-      B.focus(a.c + dc*S2.ahead + Math.cos(y)*S2.side + s.dc, a.r + dr*S2.ahead - Math.sin(y)*S2.side + s.dr);
+      A('aim');   // 肩越しは敵が画面から外れないように、カメラの調整（位置・大きさ）は使わない
+      var lv = (window.Board3D && Board3D.DEFAULTS.lv) || .5, h = B.height ? B.height(t.c, t.r)*lv : 0;
+      B.focus(t.c + Math.cos(y)*S2.side, t.r - Math.sin(y)*S2.side, h);   // 見る所は相手（指で角度を変えても相手を中心に回る）。撃つ人は左手前
+      var s = { d:d + S2.back };
       B.view({ tilt:S2.tilt, yaw:yaw, dist:s.d, lookY:S2.lookY, pitch:0 });
       var F = D.aimFree; if (B.limit) B.limit({ yaw:[yaw - F.yaw, yaw + F.yaw], tilt:[S2.tilt - F.down, S2.tilt + F.up] }); }   // 狙いの間は角度だけ少し変えられる（ズームなし）
     // 移動の下見：半透明のキャラ（行き先）を基準に、移動と同じ寄りで映す
