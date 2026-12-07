@@ -45,7 +45,7 @@
 //   b.follow(id, ox, oz)  キャラを追う（立つ高さも含めて画面の中心へ）。ox・oz＝見る所をキャラからずらす（マス）。null でやめる
 //   b.mapBounds({ c, r, tilt, yaw, dist, lookY }) → その画角でマップ全体が映る範囲 { x0, x1, y0, y1 }（-1〜1）
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
-//   b.turnMark(id|null, { ring, arrow, beam, tile })  手番の目印（足元の光る輪・頭の上の▼・上からの光・足元のマス）。フェードで出入り。null で消す
+//   b.turnMark(id|null, { ring, arrow, beam, tile, color })  手番の目印（足元の光る輪・頭の上の▼・上からの光・足元のマス）。color＝'ally'（金）／'enemy'（赤）。フェードで出入り。null で消す
 //
 //   b.setSky({ top, horizon, fog:[近,遠], hemi:[空,地面,強さ], sun:[色,強さ], el, az, exposure, water, mist, mistH, glow })
 //     mist＝地を這う霧の濃さ、mistH＝その厚み、glow＝日の方の霧が光る強さ（霧は部品 mist-fog.js）  空と天気の上書き（通常の明るさの時だけ効く）。null で元へ（部品 SkyWeather が渡す）
@@ -61,7 +61,7 @@ import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.37.0';
+var VERSION = '0.38.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -614,15 +614,16 @@ function create(opt){
     Z.goal = 1;
   }
   // ===== 手番の目印（ring＝足元の光る輪、arrow＝頭の上の▼、beam＝上からの光、tile＝足元のマス）=====
-  var TM = { id:null, on:{}, parts:{}, k:{} };
+  var TM = { id:null, on:{}, parts:{}, k:{}, col:'ally' };
+  var TM_COL = { ally:{ main:0xffd36a, beam:0xfff2c8 }, enemy:{ main:0xff4a3a, beam:0xffc8c0 } };   // 手番の目印の色（味方は金・敵は赤）
   function tex(draw){ var c2 = document.createElement('canvas'); c2.width = c2.height = 128; draw(c2.getContext('2d')); var t = new THREE.CanvasTexture(c2); t.colorSpace = THREE.SRGBColorSpace; return t; }
   function tmPart(n){
     if (TM.parts[n]) return TM.parts[n];
     var m, add = { transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending, fog:false };
     if (n==='ring'){
       m = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial(Object.assign({ map:tex(function(x){
-        x.strokeStyle = '#ffd36a'; x.lineWidth = 7; x.setLineDash([22, 10]); x.beginPath(); x.arc(64, 64, 54, 0, Math.PI*2); x.stroke();
-        x.setLineDash([]); x.globalAlpha = .25; x.fillStyle = '#ffd36a'; x.beginPath(); x.arc(64, 64, 46, 0, Math.PI*2); x.fill(); }) }, add)));
+        x.strokeStyle = '#ffffff'; x.lineWidth = 7; x.setLineDash([22, 10]); x.beginPath(); x.arc(64, 64, 54, 0, Math.PI*2); x.stroke();
+        x.setLineDash([]); x.globalAlpha = .25; x.fillStyle = '#ffffff'; x.beginPath(); x.arc(64, 64, 46, 0, Math.PI*2); x.fill(); }) }, add)));
       m.rotation.x = -Math.PI/2;
     } else if (n==='arrow'){
       m = new THREE.Mesh(new THREE.ConeGeometry(.17, .3, 3), new THREE.MeshBasicMaterial({ color:0xffd36a, transparent:true, opacity:0, fog:false }));
@@ -641,7 +642,10 @@ function create(opt){
     }
     m.renderOrder = 4; m.visible = false; scene.add(m); TM.parts[n] = m; TM.k[n] = 0; return m;
   }
-  function turnMark(id, on){ TM.id = id || null; if (on) TM.on = Object.assign({}, on); ['ring', 'arrow', 'beam', 'tile'].forEach(function(n){ if (TM.on[n]) tmPart(n); }); }
+  function turnMark(id, on){ TM.id = id || null; if (on) TM.on = Object.assign({}, on); if (on && on.color) TM.col = on.color;
+    var C2 = TM_COL[TM.col] || TM_COL.ally;
+    ['ring', 'arrow', 'beam', 'tile'].forEach(function(n){ if (!TM.on[n]) return; var m = tmPart(n);
+      (m.isGroup ? m.children : [m]).forEach(function(o){ o.material.color.setHex(n === 'beam' ? C2.beam : C2.main); }); }); }
   function stepTurnMark(dt){
     var U = TM.id && units[TM.id], t = performance.now()/1000;
     Object.keys(TM.parts).forEach(function(n){

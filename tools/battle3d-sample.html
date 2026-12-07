@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.89.0">
+<meta name="page-ver" content="1.89.1">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -512,7 +512,7 @@
   var markUnit = null;
   function showMark(u){
     markUnit = u || null; if (!B) return;
-    B.turnMark(u ? u.id : null, { ring:!!marks.ring, arrow:!!marks.arrow, beam:!!marks.spot, tile:!!marks.tile });
+    B.turnMark(u ? u.id : null, { ring:!!marks.ring, arrow:!!marks.arrow, beam:!!marks.spot, tile:!!marks.tile, color:u ? (u.side === 'enemy' ? 'enemy' : 'ally') : null });   // 敵の手番は赤い目印
     $('spotDim').classList.toggle('on', !!(u && marks.spot));
     renderHP();
   }
@@ -631,7 +631,7 @@
     say: say,
     // カメラは部品 BattleCamera：見えていれば動かさない。動かす時は関わる人をまとめて1つの画面に
     // カメラは部品 BattleCamera：何も選んでいない時は全体、選んでいる時は寄って回る、移動は真上
-    turn: function(u, round){ turnMaxP = null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); camU = u; if (CSW && CSW.mode() === 'turn') CAM.follow(u, ringZoom(), .5); else camHome();   // 手番の時は敵も含めて行動中のキャラを真ん中に showMark(u); renderHP();
+    turn: function(u, round){ turnMaxP = null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); camU = u; if (CSW && CSW.mode() === 'turn') CAM.follow(u, ringZoom(), .5); else camHome(); showMark(u); renderHP();   // 手番の時は敵も含めて行動中のキャラを真ん中に
       var A = MAPS[mapId].approach; if (A && round > 1 && round !== lastRound){ approachZ = Math.min(A.near, approachZ + A.step); B.moveProp(A.id, MAPS[mapId].prop.x, approachZ, A.sec); }   // 新しい巡になったら巨体が1歩
       lastRound = round; },
     bar: function(m){ var st = BT && BT.state(); $('turnBar').classList.remove('on'); $('bCancel').style.display = 'none';
