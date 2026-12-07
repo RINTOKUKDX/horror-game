@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.97.1">
+<meta name="page-ver" content="1.98.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -101,7 +101,7 @@
 <script src="../assets/model3d/motion-lab.js?v=1.87.0"></script>
 <script type="module" src="../assets/model3d/chara3d.js?v=1.93.1"></script>
 <script type="module" src="../assets/model3d/weapon-hold.js?v=1.92.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.97.1"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.98.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/move-preview.js?v=1.91.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
@@ -1129,7 +1129,8 @@
       sections:[
         { id:'play', title:'遊ぶ', items:[
           { type:'button', key:'map', label:'マップ' }, { type:'button', key:'again', label:'最初から' },
-          { type:'button', key:'snd', label:'音：あり' }, { type:'button', key:'bgm', label:'BGM：仮の曲' } ] },
+          { type:'button', key:'snd', label:'音：あり' }, { type:'button', key:'bgm', label:'BGM：仮の曲' },
+          { key:'moveSpeed', label:'キャラの移動の速さ（倍）', min:.5, max:3, step:.1, value:1 } ] },
         { id:'cam', title:'カメラ', items:[
           { type:'button', key:'camAdjust', label:'今の画面のカメラを調整する' },
           { type:'button', key:'ghostCam', label:ghostLabel() },
@@ -1141,7 +1142,7 @@
           { key:'lookFrame', label:'🎥見渡す画面の濃さ（監視カメラ風・0でなし）', min:0, max:1, step:.05, value:.7 } ] },
         { id:'chara', title:'キャラ', items:[ { type:'button', key:'motionLab', label:'モーション確認（動きを見る・追加する）' } ] }
       ],
-      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='lookFrame'){ if (LF) LF.level(v); return; } B.tune(k, v); },
+      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='lookFrame'){ if (LF) LF.level(v); return; } if (k==='moveSpeed'){ B.tune('walk', .32 / Math.max(.1, v)); return; } B.tune(k, v); },
       onAction:function(k){
         spActAt = performance.now();
         if (k==='map'){ loadMap(MAP_ORDER[(MAP_ORDER.indexOf(mapId) + 1) % MAP_ORDER.length]); return; }
