@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.94.1">
+<meta name="page-ver" content="1.95.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -52,6 +52,7 @@
   #start b { font-size:20px; font-weight:normal; } #start span { color:var(--dim); font-size:13px; }
   #rot { display:none; }
   @media (orientation:portrait){ #rot { display:flex; } }
+.lookHide{opacity:0 !important;pointer-events:none !important;transition:opacity .3s ease !important}
 </style>
 </head>
 <body>
@@ -80,13 +81,14 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.94.1"></script>
-<script src="../assets/board3d/cam-switch.js?v=1.92.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.95.0"></script>
+<script src="../assets/board3d/cam-switch.js?v=1.95.0"></script>
+<script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.73.0"></script>
 <script src="../assets/manifest.js?v=1.73.0"></script>
 <script src="../assets/sound/bgm-shelf.js?v=1.73.0"></script>
 <script src="../assets/settings/settings-panel.js?v=1.73.0"></script>
-<script src="../assets/board3d/camera-tuner.js?v=1.93.0"></script>
+<script src="../assets/board3d/camera-tuner.js?v=1.95.0"></script>
 <script src="../assets/battle/move-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/move-rules-panel.js?v=1.77.0"></script>
 <script src="../assets/battle/aim-trial.js?v=1.74.0"></script>   <!-- 試し打ち：この行と部品を消しても本体は変わらない -->
@@ -98,7 +100,7 @@
 <script src="../assets/model3d/motion-lab.js?v=1.87.0"></script>
 <script type="module" src="../assets/model3d/chara3d.js?v=1.93.1"></script>
 <script type="module" src="../assets/model3d/weapon-hold.js?v=1.92.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.94.0"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.95.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/move-preview.js?v=1.91.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
@@ -333,7 +335,7 @@
   var RANGE_COLOR = 0x9a4ad8;   // 敵の動ける範囲（紫）
   function stockAll(){ UNITS.forEach(function(u){ if (u.side==='ally'){ ['stone', 'bottle', 'knife', 'flare'].forEach(function(id){ BAG.add(u.id, id, BAG.qty(u.id, id) ? 0 : ({ stone:3, bottle:2, knife:2, flare:1 })[id]); }); } }); }
   var B = null, BT = null, CAM = null, DICE = null, mapId = 'dock', UNITS = [], S = null, started = false;
-  function say(t){ FloatText.caption(stage, t); }
+  function say(t){ if (LOOK && t) return; FloatText.caption(stage, t); }   // 見渡している間は字幕を出さない
   function unitById(id){ return UNITS.filter(function(u){ return u.id===id; })[0] || null; }
   function unitAt(c, r){ return UNITS.filter(function(u){ return (u.c===c && u.r===r) || (u.stance==='prone' && u.pc===c && u.pr===r && u.hp > 0); })[0] || null; }   // 伏せている人は足のマスもふさぐ
   function inside(c, r){ return c>=0 && r>=0 && c<S.cols && r<S.rows; }
@@ -434,18 +436,18 @@
   function movePreview(u, path, cost, pts, go, opt){
     if (!B || !window.MovePreview) return;
     if (!MP) MP = MovePreview.create({ board:B, parent:stage, sound:function(k){ SND.ui(k === 'mode' ? 'switch' : UI_SE.ring, k === 'go'); if (window.Haptic) Haptic[k === 'go' ? 'click' : 'tick'](); } });
-    if (!u){ MP.hide(); if (MPU && CAM && CSW && CSW.mode() === 'turn') CAM.follow(MPU, ringZoom(), .5); MPU = null; return; }   // 敵の下見のあとは、また敵を追う
+    if (!u){ MP.hide(); if (MPU && CAM) camGo('enemy', { u:MPU }); MPU = null; return; }   // 敵の下見のあとは、また敵を追う
     var end = path[path.length-1], at = { c:end[0], r:end[1], side:u.side, id:u.id }, prev = path.length > 1 ? path[path.length-2] : [u.c, u.r];
     var foes = UNITS.filter(function(e){ return e.side !== u.side && e.hp > 0; }), aims = { shoot:null, throw:null };
     if (u.side === 'ally'){ aims.shoot = foes.map(function(e){ return previewTarget(at, e, false, SHOOT_RATE); }); if (hasThrow(u)) aims.throw = foes.map(function(e){ return previewTarget(at, e, true, rateOf('throw')); }); }
     else if (u.ranged) aims.shoot = foes.map(function(e){ return previewTarget(at, e, false, 0, true); });
-    if (opt && opt.auto && CSW && CSW.mode() === 'turn'){ MPU = u; CAM.show([u, at], true); }   // 敵の下見：今いる所と行き先が両方入るように
+    if (opt && opt.auto && camBase('enemy') === 'chara'){ MPU = u; CAM.show([u, at], true); }   // 敵の下見：今いる所と行き先が両方入るように
     var auto = !!(opt && opt.auto);
-    if (!auto && CAM) CAM.ghost(at);   // 味方の下見：半透明のキャラを基準に映す（カメラの調整の場面「移動の下見」）
+    if (!auto) camGo('ghost', { u:u, at:at });   // 味方の下見（画面「移動の下見」。基準は選べる）
     MP.show({ unit:u, to:at, path:path, left:pts - cost, melee:1, reach:u.reach || 1, aims:aims, buttons:!auto,
       dir:Math.atan2(end[1] - prev[1], end[0] - prev[0])*180/Math.PI,
-      go:go && function(){ if (CAM) CAM.top(u); go(); },   // 移動する：本物のキャラへカメラを戻して歩く
-      cancel:function(){ if (CAM) CAM.top(u); say('どこへ動く？（残り'+pts+'P）'); } });
+      go:go && function(){ if (CAM) CAM.top(u); go(); },   // 歩く間は本物のキャラを追う   // 移動する：本物のキャラへカメラを戻して歩く
+      cancel:function(){ camGo('move', { u:u }); say('どこへ動く？（残り'+pts+'P）'); } });
     say('');
   }
   // 行動Pで行けるマス
@@ -571,7 +573,10 @@
   // ===== HP の表示 =====
   function renderHP(){
     var box = $('hp'); box.innerHTML = ''; var st = BT && BT.state(), cur = st && st.cur;
+    if (!HB && window.HpBars && B) HB = HpBars.create({ parent:stage, pos:function(id, h){ return B.screenPos(id, h); }, head:function(u){ return u.stance === 'prone' ? AIMGAME.prone : u.stance === 'hide' ? AIMGAME.crouch : AIMGAME.stand; } });
+    if (HB) HB.sync(UNITS);   // 敵のHPは頭の上のバー（部品 HpBars）
     UNITS.forEach(function(u){
+      if (u.side === 'enemy') return;   // 左の列は味方だけ
       var d = document.createElement('div'); d.className = 'hpRow ' + u.side + (u.hp<=0 ? ' dead' : '') + (cur===u ? ' cur' : '');
       d.innerHTML = '<span class="nm"></span><span class="bar"><i></i></span><span class="v"></span>';
       d.querySelector('.nm').textContent = (cur===u && marks.tile ? '▶ ' : '') + u.name; d.querySelector('i').style.width = Math.max(0, u.hp/u.hpMax*100) + '%';
@@ -581,24 +586,24 @@
   }
 
   // ===== 手番の流れ（部品 BattleTurns）に渡す見せ方 =====
-  var ringOpen = null;
+  var ringOpen = null, HB = null;
   function ringPos(){ var rad = Math.min(100, stage.clientHeight*.24); return { x:rad + 30, y:stage.clientHeight - rad - 16, rad:rad }; }   // 行動の輪は左下に固定
   // 技能表を開いている時のマップ：画面は全体のまま、カメラが引いて横にずれ、マップが左に小さく映る（なめらかに動く）
   //   大きさ＝画面の幅に対する割合（設定「技能表の時のマップの大きさ」）。技能表にはかぶらない大きさまで
   var SKILL_MAP = .45;
   function miniMap(on){
-    if (!on){ camScene = null; if (CSW) CSW.place(null); camHome(); return; }
-    camScene = 'skill';
+    if (!on){ if (CSW) CSW.place(null); camGo('ring'); return; }
     var W = stage.clientWidth, D = SkillTable.DEFAULTS || {}, panel = Math.min(D.width || 420, W - (D.margin || 12)*2) + (D.margin || 12)*2, m = 12;
     var size = SKILL_MAP, fit = Math.min(size, (W - panel - m*2) / W);   // 横位置の基準は技能表にかぶらない大きさで決める
     var ox = 0, oy = 0;
     if (CSW) CSW.place((panel + 6) + 'px');   // 切り替えボタンは技能表の左へ
-    var xc = (m + fit*W/2) / W + ox, vm = CSW ? CSW.mode() : 'all';
-    if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), (W - panel)/2/W + ox);   // 手番：キャラを技能表の左の空いた所の真ん中に
-    else CAM.aside(size, xc, .5 + oy, vm === 'above' ? BattleCamera.DEFAULTS.above : 0);
+    var xc = (m + fit*W/2) / W + ox;
+    SKILLCAM = { follow:(W - panel)/2/W + ox, size:size, xc:xc, yc:.5 + oy };
+    camGo('skill');
   }
+  var SKILLCAM = null;
   // カメラの切り替え（部品 CamSwitch）：手番 → 全体 → 真上。リングと技能表の時に効く。全体・真上は何もしていない時にも効く
-  var CSW = null, camU = null, camScene = null;
+  var CSW = null, camU = null;
   function ringZoom(){ return RING_ZOOM; }   // 寄り具合の調整はカメラの調整（部品 CameraTuner）で
   var RING_ZOOM = 2.2;
   // 全体の時に画面の飾り（左のHPの列・行動の輪、右上のボタン）をよける枠（px）
@@ -607,13 +612,35 @@
     var l = Math.max(hp.width ? hp.right - sr.left : 0, rp.x + rp.rad*1.3), t = CSW && CSW.el ? CSW.el.getBoundingClientRect().bottom - sr.top : 0;
     return { l:l, r:0, t:Math.max(0, t), b:0 };
   }
-  // マップごとの最初の見え方（手番／全体／真上）。マップを変えた時・最初からの時にこれに戻す。端末に覚える
-  var MAPCAM_NAME = { turn:'手番', all:'全体', above:'真上' };
-  function mapCam(){ var v = null; try{ v = localStorage.getItem('battle3dMapCam_' + mapId); }catch(_){} return MAPCAM_NAME[v] ? v : ((MAPS[mapId] && MAPS[mapId].cam) || 'turn'); }
-  function mapCamLabel(){ return 'このマップの最初の見え方：' + MAPCAM_NAME[mapCam()] + '（押すと切り替え）'; }
-  function camHome(){ if (!CAM) return; if (CSW && CSW.mode() === 'above') CAM.overview(BattleCamera.DEFAULTS.above); else CAM.overview(); }
-  function camRing(){ if (!CAM) return; var vm = CSW ? CSW.mode() : 'all'; if (vm === 'turn' && camU) CAM.follow(camU, ringZoom(), .5); else camHome(); }   // 手番：行動中のキャラを画面の真ん中に
-  function camApply(){ if (camScene === 'ring') camRing(); else if (camScene === 'skill') miniMap(true); else camHome(); }
+  // 画面ごとのカメラ：画面（SCREEN）ごとに基準（マップ／キャラ／半透明のキャラ／なし）を選べる。位置・大きさ・角度はカメラの調整（部品 CameraTuner）で
+  var SCREEN = 'idle', SCREEN_O = null, CAMSC = null, LOOK = false;
+  var SCREEN_BASES = {
+    idle:{ list:['map', 'none'], def:'map' }, turnStart:{ list:['chara', 'map', 'none'], def:'chara' }, ring:{ list:['chara', 'map', 'none'], def:'chara' },
+    skill:{ list:['chara', 'map', 'none'], def:'chara' }, move:{ list:['chara', 'map', 'none'], def:'chara' }, ghost:{ list:['ghost', 'chara', 'map', 'none'], def:'ghost' },
+    target:{ list:['map', 'chara', 'none'], def:'map' }, enemy:{ list:['chara', 'map', 'none'], def:'chara' } };
+  function camBase(sc){ var b = CT && CT.base(sc); return b || (SCREEN_BASES[sc] || {}).def || 'map'; }
+  function camGo(sc, o){
+    SCREEN = sc; SCREEN_O = o || null; if (!CAM || LOOK) return;
+    var b = camBase(sc), u = (o && o.u) || camU, at = o && o.at; CAMSC = sc;
+    if (b === 'chara' && u){ if (sc === 'move' || sc === 'ghost') CAM.top(u); else if (sc === 'skill') CAM.follow(u, RING_ZOOM, SKILLCAM ? SKILLCAM.follow : .5); else CAM.follow(u, RING_ZOOM, .5); }
+    else if (b === 'ghost' && at) CAM.ghost(at);
+    else if (b === 'none') CAM.fixed();
+    else if (sc === 'skill' && SKILLCAM) CAM.aside(SKILLCAM.size, SKILLCAM.xc, SKILLCAM.yc, 0);
+    else CAM.overview();
+    CAMSC = null;
+  }
+  function camNow(){ camGo(SCREEN, SCREEN_O); }
+  function camHome(){ camGo('idle'); }
+  // 見渡す（部品 CamSwitch の 🎥）：一時的に真上からマップ全体。アイコンを全部消して、1本指で動かす・2本指で寄る。もう一度押すか次の手番で戻る
+  var lookHidden = [];
+  function setLook(on){
+    on = !!on; if (on === LOOK) return; LOOK = on; if (CSW) CSW.set(on);
+    if (on){ var cv = B.renderer.domElement, keep = CSW && CSW.el; lookHidden = [];
+      for (var n = cv; n && n !== document.body; n = n.parentElement){ var par = n.parentElement; if (!par) break;
+        Array.prototype.forEach.call(par.children, function(c){ if (c === n || c === keep || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') return; c.classList.add('lookHide'); lookHidden.push(c); }); }
+      if (CAM) CAM.lookAround(true); say('');
+    } else { lookHidden.forEach(function(c){ c.classList.remove('lookHide'); }); lookHidden = []; if (CAM) CAM.lookAround(false); }
+  }
   // 飛び降りた：確率でダメージ（部品 MoveRules）。倒れたら true
   // 飛び降りる：溜めて跳ぶ → 空中でゆっくり止まってダイス → 続きを落ちて着地。失敗はグキッと赤く、成功はスタッ。倒れたら true
   var JUMP_ZOOM = 1.9;   // 飛び降りる時にキャラへ寄る倍率（大きいほど寄る）
@@ -673,7 +700,7 @@
     say: say,
     // カメラは部品 BattleCamera：見えていれば動かさない。動かす時は関わる人をまとめて1つの画面に
     // カメラは部品 BattleCamera：何も選んでいない時は全体、選んでいる時は寄って回る、移動は真上
-    turn: function(u, round){ turnMaxP = null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); camU = u; if (CSW && CSW.mode() === 'turn') CAM.follow(u, ringZoom(), .5); else camHome(); showMark(u); renderHP();   // 手番の時は敵も含めて行動中のキャラを真ん中に
+    turn: function(u, round){ turnMaxP = null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); camU = u; setLook(false); camGo(u.side === 'enemy' ? 'enemy' : 'turnStart', { u:u }); showMark(u); renderHP();   // 手番の時は敵も含めて行動中のキャラを真ん中に
       var A = MAPS[mapId].approach; if (A && round > 1 && round !== lastRound){ approachZ = Math.min(A.near, approachZ + A.step); B.moveProp(A.id, MAPS[mapId].prop.x, approachZ, A.sec); }   // 新しい巡になったら巨体が1歩
       lastRound = round; },
     bar: function(m){ var st = BT && BT.state(); $('turnBar').classList.remove('on'); $('bCancel').style.display = 'none';
@@ -684,19 +711,19 @@
       renderHP(); },
     grid: function(on){
       var st = BT && BT.state(), u = st && st.cur;
-      if (on && st.mode==='move'){ B.markCells(reach(u, st.pts - (u.stance==='prone' ? GuardRules.DEFAULTS.rise : 0))); CAM.top(u); }   // 動けるマスを光らせ、全体の画角のままキャラを中心に少し寄る
+      if (on && st.mode==='move'){ B.markCells(reach(u, st.pts - (u.stance==='prone' ? GuardRules.DEFAULTS.rise : 0))); camGo('move', { u:u }); }   // 動けるマスを光らせ、全体の画角のままキャラを中心に少し寄る
       else { B.markCells(null); B.showGrid(on); }
       if (!on && AIM) AIM.hide();   // 狙い終わったら射線の目印を消す
     },
     // 狙う時は、手番のキャラと敵が全員入るように（入っていれば動かさない）
     cam: function(m){ var st = BT && BT.state(), u = st && st.cur; if (!u) return;
       if (m==='turn') lowerGun(u);   // 技能表や狙いから戻った・撃ち終えた：銃を下ろす
-      if (m==='target'){ camHome(); if (st.shoot || st.arc) showAim(u, st.arc); } },
+      if (m==='target'){ camGo('target', { u:u }); if (st.shoot || st.arc) showAim(u, st.arc); } },
     openRing: function(u, items, pts, pick, close){
       renderHP(); var p = ringPos();
-      camU = u; camScene = 'ring'; camRing();   // 行動の輪：切り替えボタンが「手番」ならキャラへ寄る
+      camU = u; camGo('ring', { u:u });   // 行動の輪
       if (turnMaxP == null || pts > turnMaxP) turnMaxP = pts;
-      return (curRing = ActionRing.open({ parent:stage, x:p.x, y:p.y, items:items, points:pts, max:turnMaxP, opt:{ radius:p.rad }, sound:function(k){ SND.ui(UI_SE.ring, k === 'pick'); if (window.Haptic) Haptic[k === 'pick' ? 'click' : k === 'off' ? 'warn' : 'tick'](); }, pick:function(){ curRing = null; camScene = null; return pick.apply(this, arguments); }, close:function(){ curRing = null; camScene = null; camHome(); close(); } }));
+      return (curRing = ActionRing.open({ parent:stage, x:p.x, y:p.y, items:items, points:pts, max:turnMaxP, opt:{ radius:p.rad }, sound:function(k){ SND.ui(UI_SE.ring, k === 'pick'); if (window.Haptic) Haptic[k === 'pick' ? 'click' : k === 'off' ? 'warn' : 'tick'](); }, pick:function(){ curRing = null;  return pick.apply(this, arguments); }, close:function(){ curRing = null;  camHome(); close(); } }));
     },
     openSkills: function(u, skills, pts, pick, close, reload){
       camU = u; miniMap(true);   // 全体の画角のままカメラを引いて、マップを左に小さく（技能表にかぶらない）
@@ -983,9 +1010,9 @@
     UNITS.forEach(function(u){ B.addUnit(Object.assign({ light:'none' }, u)); });
     UNITS.forEach(function(u){ if (u.weapon) arm(u, u.weapon); });   // 武器を手に持つ（部品 WeaponHold）
     // カメラの調整はマップごと（自分の値が無い場面はデフォルトの値）
-    if (!CT) CT = CameraTuner.create({ key:'battle3dCamAdj', names:CAM_NAMES }); CT.setMap(id);
-    if (CSW) CSW.set(mapCam()); if (SP) SP.setLabel('mapCam', mapCamLabel());
-    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, frame:camFrame, adjust:function(sc){ return CT && CT.get(sc); } }); camHome();   // 最初はマップ全体
+    if (!CT) CT = CameraTuner.create({ key:'battle3dCamAdj', names:CAM_NAMES, bases:function(sc){ return SCREEN_BASES[sc] || null; } }); CT.setMap(id);
+    setLook(false);
+    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, frame:camFrame, adjust:function(sc){ return CT && CT.get(sc); }, screen:function(){ return CAMSC; } }); camHome();   // 最初はマップ全体
     stockAll();
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
     window.battleTurns = BT; window.battleUnits = UNITS; window.board3d = B;   // 確認用
@@ -1003,7 +1030,7 @@
 
   // 押した所：移動を選んでいる時は床のマスを優先（キャラの頭の向こうのマスも選べる）、それ以外は体に重なったキャラを優先
   function tapped(c, r, id){
-    if (!BT || (CT && CT.editing())) return;   // 画角を決めている間は戦闘の操作をしない
+    if (!BT || LOOK || (CT && CT.editing())) return;   // 画角を決めている間・見渡している間は戦闘の操作をしない
     var st = BT.state(), gu = unitAt(c, r), hu = id ? unitById(id) : null;
     var t = (st && st.mode==='move') ? (gu || (blocked(c, r) ? hu : null)) : (hu || gu);
     if (t && (t.c!==c || t.r!==r)){ c = t.c; r = t.r; }
@@ -1022,7 +1049,7 @@
     window.board3d = B;   // 確認用
     loadMap(mapId); setupSettings();
     (function(){ var g = document.querySelector('.spBtn'), r = g ? Math.round(innerWidth - g.getBoundingClientRect().left + 6) : 96;
-      CSW = CamSwitch.create({ parent:document.body, right:r + 'px', top:'8px', sound:function(){ SND.ui('switch', true); if (window.Haptic) Haptic.tick(); }, onChange:camApply }); if (mapId) CSW.set(mapCam()); })();
+      CSW = CamSwitch.create({ parent:document.body, right:r + 'px', top:'8px', sound:function(){ SND.ui('switch', true); if (window.Haptic) Haptic.tick(); }, onChange:setLook }); })();
     // 見た目（「見た目の見本」で選んだ空と天気・質感・フィルムノイズ）。部品 LookSettings が当てる
     $('vig').style.display = 'none';   // 四隅の暗さは画面効果の方で出す
     FX = ScreenFX.create({ root:stage }); FX.el.style.zIndex = '2';
@@ -1057,14 +1084,20 @@
     onStart:function(){ var D = diceBox(); if (D && D.rattle) D.rattle(QuickDice.DEFAULTS.spin); else SND.se(DICE_SE.spin[0], DICE_SE.spin[1]); },   // 転がる音は味方のダイスと同じ
     onStop:function(){ SND.se(DICE_SE.stop[0], DICE_SE.stop[1]); } }, o); }   // 敵が構えた時の暗さ（味方の狙いより明るめ）・照準が絞れてからダイスまでの間（ミリ秒）   // 銃の動き：aim＝構え終わる秒（ここで止めてダイス）、lower＝撃ち終わって下ろすまでのミリ秒
   var lastRound = 0, approachZ = 0, FX = null, HF = null, BF = null, QD = null, TF = null, SP = null, CT = null;
-  var CAM_NAMES = { all:'全体', above:'真上', turn:'手番', skill:'技能表（手番）', aside:'技能表（全体・真上）', move:'移動', ghost:'移動の下見', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
+  var CAM_NAMES = { idle:'何もしていない時', turnStart:'出番が来た時', ring:'リング', skill:'技能表', move:'移動を押した時', ghost:'移動の下見（半透明）', target:'相手を選ぶ時', enemy:'敵の手番',
+    all:'全体', above:'真上', turn:'手番', aside:'技能表', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
   // カメラの調整：設定を閉じて、今の画面のまま指で位置・大きさ・角度を決める（部品 CameraTuner）
   function adjustCam(){
     if (!CAM || !CT || CT.editing()) return;
-    var sc = CAM.scene() || 'all'; CAM.hold(true);
-    CT.edit(sc, { refresh:function(){ CAM.refresh(); }, view:function(){ return B.getView(); },
-      done:function(v, on){ CAM.hold(false); say('「' + (CAM_NAMES[sc] || sc) + '」のカメラを' + (on ? 'デフォルトに設定した' : 'このマップに覚えた')); },
-      cancel:function(){ CAM.hold(false); } });
+    var st = BT && BT.state(), sc = CAM.scene() || 'idle';
+    if (LOOK){ FloatText.caption(stage, '見渡している間は調整できない（🎥で戻る）'); return; }
+    if (st && st.cur && (st.cur.side === 'enemy' || st.mode === 'busy')){ say('キャラが動いている間は調整できない'); return; }   // 自動で動いている時以外はいつでも
+    if (sc === 'aim'){ say('狙っている間は、なぞると角度だけ変えられる'); return; }
+    var mine = !!SCREEN_BASES[sc];   // 画面ごとの場面なら、基準を変えたら撮り直す
+    function re(){ if (mine) camNow(); else CAM.refresh(); }
+    CT.edit(sc, { refresh:re, view:function(){ return B.getView(); },
+      done:function(v, on){ re(); say('「' + (CAM_NAMES[sc] || sc) + '」のカメラを' + (on ? 'デフォルトに設定した' : 'このマップに覚えた')); },
+      cancel:function(){ re(); } });
   }
   function setupSettings(){
     var D = Board3D.DEFAULTS;
@@ -1075,7 +1108,6 @@
           { type:'button', key:'snd', label:'音：あり' }, { type:'button', key:'bgm', label:'BGM：仮の曲' } ] },
         { id:'cam', title:'カメラ', items:[
           { type:'button', key:'camAdjust', label:'今の画面のカメラを調整する' },
-          { type:'button', key:'mapCam', label:mapCamLabel() },
           { type:'button', key:'camReset', label:'このマップのカメラの調整を消す' } ] },
         { id:'battle', title:'戦闘', items:[ { type:'button', key:'aimStyle', label:aimLabel() },
           { key:'shootSens', label:'狙う感度（左手でなぞる速さ）', min:.3, max:2.5, step:.05, value:.9 }, { type:'button', key:'aimTune', label:'照準・反動の調整' },
@@ -1098,8 +1130,6 @@
         if (k==='look'){ location.href = 'look-sample.html?v=' + PAGE_VER.slice(1); return true; }
         if (k==='camReset'){ CT.resetMap(); CAM.refresh(); say('このマップのカメラの調整を消した'); return; }
         if (k==='camAdjust'){ setTimeout(adjustCam, 300); return true; }
-        if (k==='mapCam'){ var M2 = ['turn', 'all', 'above'], nx = M2[(M2.indexOf(mapCam()) + 1) % 3]; try{ localStorage.setItem('battle3dMapCam_' + mapId, nx); }catch(_){}
-          SP.setLabel('mapCam', mapCamLabel()); if (CSW){ CSW.set(nx); camApply(); } return; }
       } });
     SP.setLabel('map', 'マップ：' + MAPS[mapId].name + '（押すと切り替え）'); bgmLabel();
   }

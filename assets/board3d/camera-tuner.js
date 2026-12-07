@@ -8,9 +8,11 @@
 //   ct.setMap('dock')                 今のマップ
 //   ct.get('turn') → 値（このマップの値 → デフォルト → null）
 //   ct.edit('turn', { refresh:function(){ 今の値で映し直す }, view:function(){ return { tilt, yaw }; 今の角度 }, done, cancel })
+//   create の bases(場面) → { list:['map','chara','ghost','none'], def:'chara' } を渡すと、帯に「基準」の切り替えが出る（値の base に覚える）
+//   ct.base('ring') → 今の基準（覚えた値 → def）
 //   ct.editing()  ct.resetMap()（このマップの値をすべて消す）  ct.resetAll()
 (function(){
-  var VERSION = '2.0.0';
+  var VERSION = '2.1.0';
   var DEFAULTS = {
     fade:.25,
     k:[.35, 4],          // 大きさの範囲
@@ -50,6 +52,9 @@
     function own(sc){ var m = data.maps[map]; return m && m[sc] || null; }
     function def(sc){ return data.def[sc] || null; }
     var ed = null;   // 調整中 { sc, w, on }
+    var BASE_NAME = { map:'マップ', chara:'キャラ', ghost:'半透明', none:'なし' };
+    function bases(sc){ return (o.bases && o.bases(sc)) || null; }
+    function base(sc){ var b = bases(sc), v = get(sc); if (!b) return null; return v && v.base && b.list.indexOf(v.base) >= 0 ? v.base : b.def; }
 
     function get(sc){
       if (ed && ed.sc === sc) return ed.w || (def(sc) && def(sc).map !== map ? def(sc).v : null);
@@ -65,7 +70,12 @@
       var bar = document.createElement('div'); bar.className = 'ctBar';
       bar.innerHTML = '<div class="ctRow"><div class="ctTitle"></div><button class="ctBtn" data-k="reset">元に戻す</button><button class="ctBtn" data-k="no">やめる</button><button class="ctBtn main" data-k="ok">決定</button></div>'
         + '<div class="ctRow"><div class="ctTabs"><button class="ctTab on" data-t="pos">位置・大きさ</button><button class="ctTab" data-t="ang">角度</button></div><span class="ctVal"></span>'
-        + '<label class="ctSw"><i></i>デフォルトに設定</label></div>';
+        + '<label class="ctSw"><i></i>デフォルトに設定</label></div>'
+        + '<div class="ctRow ctBaseRow"><span class="ctVal" style="min-width:0">基準</span><div class="ctTabs ctBases"></div></div>';
+      var bl = bases(sc), bRow = bar.querySelector('.ctBaseRow'), bBox = bar.querySelector('.ctBases');
+      if (!bl) bRow.style.display = 'none';
+      else bl.list.forEach(function(k){ var b = document.createElement('button'); b.className = 'ctTab'; b.dataset.b = k; b.textContent = BASE_NAME[k] || k;
+        b.onclick = function(){ var w = work(); w.base = k; w.x = 0; w.y = 0; changed(); }; bBox.appendChild(b); });
       var title = bar.querySelector('.ctTitle'), val = bar.querySelector('.ctVal'), sw = bar.querySelector('.ctSw');
       function hint(){ return tab === 'pos' ? '指で動かす＝位置　2本指でつまむ＝大きさ' : '左右になぞる＝回す　上下になぞる＝傾ける'; }
       function paint(){
@@ -74,7 +84,8 @@
         var w = get(sc) || {};
         val.textContent = tab === 'pos' ? '大きさ ×' + (w.k || 1).toFixed(2) : (w.tilt != null ? '傾き ' + Math.round(w.tilt) + '°　向き ' + Math.round(w.yaw || 0) + '°' : '角度：いつもどおり');
         sw.classList.toggle('on', ed.on);
-        bar.querySelectorAll('.ctTab').forEach(function(b){ b.classList.toggle('on', b.dataset.t === tab); });
+        bar.querySelectorAll('.ctTab[data-t]').forEach(function(b){ b.classList.toggle('on', b.dataset.t === tab); });
+        var bs = base(sc); bar.querySelectorAll('.ctTab[data-b]').forEach(function(b){ b.classList.toggle('on', b.dataset.b === bs); });
       }
       function work(){ if (!ed.w) ed.w = copy(get(sc)) || {}; ed.dirty = true; return ed.w; }
       function changed(){ paint(); if (cb.refresh) cb.refresh(); }
@@ -99,7 +110,7 @@
       function up(e){ delete pts[e.pointerId]; last = snap(); }
       cover.addEventListener('pointerup', up); cover.addEventListener('pointercancel', up);
 
-      bar.querySelectorAll('.ctTab').forEach(function(b){ b.onclick = function(){ tab = b.dataset.t; paint(); }; });
+      bar.querySelectorAll('.ctTab[data-t]').forEach(function(b){ b.onclick = function(){ tab = b.dataset.t; paint(); }; });
       sw.onclick = function(e){ e.preventDefault(); ed.on = !ed.on; ed.dirty = true; if (ed.on && !ed.w) ed.w = copy(get(sc)) || {}; changed(); };
       bar.querySelector('[data-k="reset"]').onclick = function(){
         if (tab === 'ang'){ var w = work(); delete w.tilt; delete w.yaw; }   // 角度タブ：角度だけ戻す
@@ -126,7 +137,7 @@
       requestAnimationFrame(function(){ bar.classList.add('on'); });
     }
 
-    return { get:get, edit:edit, editing:function(){ return !!ed; },
+    return { get:get, edit:edit, base:base, editing:function(){ return !!ed; },
       setMap:function(m){ map = m; },
       isDefault:function(sc){ var d = def(sc); return !!(d && d.map === map); },
       resetMap:function(){ var M = data.maps[map] || {}; Object.keys(data.def).forEach(function(sc){ if (data.def[sc].map === map) delete data.def[sc]; }); delete data.maps[map]; save(); return Object.keys(M).length; },

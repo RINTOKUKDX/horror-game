@@ -20,9 +20,11 @@
 //   調整（部品 CameraTuner）：create の adjust(場面) が返す { x, y, k, tilt, yaw } を、どの場面にも上乗せする
 //     場面：all＝全体 above＝真上（マップの真ん中が基準） turn＝手番 skill＝技能表（手番） aside＝技能表（全体・真上） move＝移動 show＝攻撃・敵の動き aim＝肩越し（キャラが基準）
 //   場面 ghost＝移動の下見（半透明のキャラが基準）   cam.ghost({ c, r })
+//   create の screen() があれば、場面の名前はそれを使う（ページの今の画面：出番・リング・移動…）
+//   cam.fixed()  基準なし：マップの真ん中から決まった距離で映す（飾りに合わせない）   cam.lookAround(true/false)  見渡す（真上・指で動かす）
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.11.0';
+  var VERSION = '3.12.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -55,7 +57,8 @@
     function aspect(){ var cv = B.renderer.domElement; return (cv.clientWidth || 1) / (cv.clientHeight || 1); }
     // 調整：角度（角度タブで決めた時だけ）を上書き
     var cur = '';
-    function A(sc){ cur = sc; return (o.adjust && o.adjust(sc)) || {}; }
+    var scr = null;   // 指示を受けた時の、ページの今の画面
+    function A(sc){ cur = scr || sc; return (o.adjust && o.adjust(cur)) || {}; }   // 場面の名前はページの今の画面（screen）が優先
     function ang(v, a){ if (a.tilt != null) v.tilt = a.tilt; if (a.yaw != null) v.yaw = a.yaw; return v; }
     // 調整：寄る（d を k で割る）・ずらす（基準の点が画面の x・y の割合だけ右・上に映るように、見る所を動かす）
     function shift(a, d, v){
@@ -66,10 +69,10 @@
     }
     function look(v, extra){ B.view(Object.assign({ tilt:v.tilt, dist:v.dist, lookY:v.lookY || 0, pitch:v.pitch || 0 }, v.yaw != null ? { yaw:v.yaw } : {}, extra || {})); }
 
-    function doOverview(v, sc){
+    function doOverview(v, sc, fixed){
       stopOrbit(); mode = 'overview';
       var a = A(sc || 'all'); ang(v, a);
-      var f = fitMap(v), s = shift(a, f.d, v); B.focus(f.c + s.dc, f.r + s.dr, 0); look(Object.assign({}, v, { dist:s.d }));
+      var f = fixed ? { c:(cols-1)/2, r:(rows-1)/2, d:overDist(Object.assign({}, v, { dist:0 })) } : fitMap(v), s = shift(a, f.d, v);   // fixed＝基準なし：飾りに合わせて収めず、決まった距離から B.focus(f.c + s.dc, f.r + s.dr, 0); look(Object.assign({}, v, { dist:s.d }));
     }
     // 全体：マップの見える範囲（各マスの上面の四隅）を実際に映して測り、ページの飾り（o.frame の px）をよけた枠に、上下左右の余白をそろえて収める
     function fitMap(v){
@@ -171,10 +174,16 @@
       B.focus((c0 + c1)/2 + s.dc, (r0 + r1)/2 + s.dr);
     }
     // 戦闘の流れからの指示（決めている間は覚えておくだけ）
-    function cmd(fn){ last = fn; if (B.limit) B.limit(null); if (!held) fn(); }
+    function cmd(fn){ var sv = (o.screen && o.screen()) || null; last = function(){ scr = sv; fn(); }; if (B.limit) B.limit(null); if (!held) last(); }
 
     return {
       overview:function(tilt){ cmd(function(){ var v = P('overview'); if (tilt) up(v, tilt); doOverview(v, tilt ? 'above' : 'all'); }); },
+      fixed:function(){ cmd(function(){ doOverview(P('overview'), 'all', true); }); },
+      // 見渡す：戦闘の流れからの指示を止めて真上からマップ全体。1本指で動かす・2本指で寄る（3D盤の pan）。false で最後の指示に戻る
+      lookAround:function(on){
+        if (on){ held = true; stopOrbit(); if (B.limit) B.limit(null); var v = up(P('overview'), D.above); scr = 'look'; doOverview(v, 'look', false); if (B.pan) B.pan(true); mode = 'look'; }
+        else { if (B.pan) B.pan(false); held = false; mode = ''; if (last) last(); }
+      },
       follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
       closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },
       top:function(u){ cmd(function(){ doTop(u, P('move')); }); },

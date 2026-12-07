@@ -37,6 +37,7 @@
 //   setStage に levels:{ key:段 } を付けると、段の地形になる（1段の高さは DEFAULTS.lv マス）。キャラは段の上に立ち、登り降りする
 //   b.level(c, r) → そのマスの段（地面だけ）
 //   置き物に climb:1 を付けると、通れない物ではなく登れる物になる（高さ÷lv を四捨五入した段、最低1）。キャラはその上に立つ
+//   b.pan(true/false)  見渡す：1本指で見る所を動かす（回さない）
 //   b.limit({ yaw:[左,右], tilt:[低,高] })  指で動かせる角度をしぼる（ズームもしない）。b.limit(null) で元どおり
 //   b.height(c, r) → そのマスに立った時の段（地面＋登れる置き物）
 //   b.aimLook(横の角度, 縦の角度)  今の画角のまま、カメラをその場で右・上へ向ける（度。照準のミニゲーム用。すぐ効く）。b.aimLook(null) でゆっくり戻す
@@ -64,7 +65,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.40.0';
+var VERSION = '0.41.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -876,6 +877,8 @@ function create(opt){
   }
   var P = {}, moved = 0, pinch0 = 0, dist0 = 0, lim = null;   // lim：指で動かせる範囲（{ yaw:[左,右], tilt:[低,高] }。ある間はズームしない）
   function limit(o){ lim = o || null; }
+  var panOn = false;   // 見渡す：1本指でなぞると見る所が動く（回さない）。2本指で寄る・引く
+  function pan(on){ panOn = !!on; }
   function pts(){ return Object.keys(P).map(function(k){ return P[k]; }); }
   cv.style.touchAction = 'none';
   cv.addEventListener('pointerdown', function(e){
@@ -886,7 +889,11 @@ function create(opt){
     var p = P[e.pointerId]; if (!p) return; var dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
     var a = pts();
     if (a.length===1){ moved += Math.abs(dx) + Math.abs(dy);
-      if (moved > 8){ cam.gy -= dx*DEFAULTS.dragYaw;
+      if (moved > 8 && panOn){ followId = null; var k = 2*cam.gd*Math.tan(camera.fov*Math.PI/360)/(cv.clientHeight || 1), y = cam.gy*Math.PI/180, st = Math.max(.3, Math.sin(cam.gt*Math.PI/180));
+        var sx = -dx*k, sf = dy*k/st;   // 画面の右へ sx、奥へ sf だけ見る所を動かす
+        cam.gx += sx*Math.cos(y) - sf*Math.sin(y); cam.gz += -sx*Math.sin(y) - sf*Math.cos(y);
+        var hx = stage.cols/2 + 2, hz = stage.rows/2 + 2; cam.gx = Math.max(-hx, Math.min(hx, cam.gx)); cam.gz = Math.max(-hz, Math.min(hz, cam.gz)); }
+      else if (moved > 8){ cam.gy -= dx*DEFAULTS.dragYaw;
         // 上になぞる：まず角度を寝かせ、いちばん寝かせたら見る高さを上げて見上げる（下になぞると逆の順で戻る）
         var nt = cam.gt + dy*DEFAULTS.dragTilt;
         if (dy < 0 && nt < C.minTilt){ cam.gpi = Math.min(C.maxPitch, cam.gpi - dy*DEFAULTS.dragPitch); nt = C.minTilt; }
@@ -928,7 +935,7 @@ function create(opt){
   }
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, focus:focus, limit:limit, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
+    follow:follow, focus:focus, limit:limit, pan:pan, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
     level:level, height:height, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
