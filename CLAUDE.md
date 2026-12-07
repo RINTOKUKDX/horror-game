@@ -42,7 +42,7 @@
 - `assets/board3d/scenery.js` 背景の建物（クレーン・倉庫・街灯・陸地を形の組み合わせで作る。3D盤の addScenery から使う）
 - `assets/board3d/battle-camera.js` 戦闘のカメラ（場面ごと：全体・行動の輪・技能表・移動・攻撃。画角は CameraTuner で登録した値を使う。行動中のキャラは高さ込みで追って画面の真ん中（技能表の時は空いた所の真ん中）。全体・真上はマップの四隅を映して測り、ページの飾り frame をよけて余白をそろえて収める）
 - `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える。type:'button' の項目も置ける）
-- `assets/board3d/cam-switch.js` カメラの切り替え（右上の小さなボタン。押すたびに 手番→全体→真上 と回る。選んだものは端末に覚える。カメラを動かすのはページ側で BattleCamera.follow／overview(tilt)）
+- `assets/board3d/cam-switch.js` カメラの切り替え（右上の小さなボタン。押すたびに 手番→全体→真上 と回る。選んだものは端末に覚える。set でページがマップごとの最初の見え方に戻す。カメラを動かすのはページ側で BattleCamera.follow／overview(tilt)）
 - `assets/board3d/camera-tuner.js` 画角を決める（場面ごとの基準の画角を指で決めて登録。上の帯のつまみで見る高さ・横位置・回る速さ。端末に覚える）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
 - `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。ボタンの音 ui（knock＝木のコッ・switch＝カチッ、決定は強め）。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）

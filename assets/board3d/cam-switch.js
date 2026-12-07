@@ -5,9 +5,10 @@
 //   var cs = CamSwitch.create({ parent:stage, right:'96px', top:'8px', onChange:function(mode){ … } });
 //   cs.mode()          'turn' | 'all' | 'above'
 //   cs.show(on)        ボタンを出す・隠す（フェード）
+//   cs.set(mode)       見え方を決める（ページがマップごとの最初の見え方に戻す時。onChange は呼ばない）
 //   cs.place(right)    右からの位置を変える（null で初めの位置）。技能表などにかぶらないように
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     key: 'battle3dCamView',
     order: ['turn', 'all', 'above'],
@@ -29,7 +30,8 @@
     };
     label(); (o.parent || document.body).appendChild(b);
     var home = b.style.right;
-    return { mode:function(){ return cur; }, show:function(on){ b.classList.toggle('off', !on); }, place:function(r){ b.style.right = r == null ? home : r; }, el:b };
+    function set(m){ if (D.order.indexOf(m) < 0) return; cur = m; label(); try{ localStorage.setItem(D.key, cur); }catch(_){} }
+    return { set:set, mode:function(){ return cur; }, show:function(on){ b.classList.toggle('off', !on); }, place:function(r){ b.style.right = r == null ? home : r; }, el:b };
   }
   window.CamSwitch = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
 })();
