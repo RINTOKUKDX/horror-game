@@ -57,8 +57,9 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
+import * as XrayOutline from './xray-outline.js';   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.34.0';
+var VERSION = '0.35.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -87,7 +88,7 @@ var DEFAULTS = {
   jump: { wind:.38, g:14, high:.25, land:.55, stop:.45, slowAt:.05, slow:1, resume:.08 },   // 飛び降り：溜め（秒）、重力（マス/秒²・大きいほど速く落ちる）、跳び上がる高さ（マス）、着地の形のまま待つ（秒）。横は同じ速さで進む（本物の放物線）
                          // stop＝頂点から落ち始めて、落ちる時間のこの割合の所で止まってダイス、slowAt＝止まる何秒手前（動きの時間）からスローにするか、slow＝スローの速さ（1＝スローなし）、resume＝動き出して元の速さに戻るまで（秒）
   focus: { alpha:.12, pts:[.15, .8, 1.3, 1.7], r:.38, h:1.85 },   // 狙う時（focusSee）：味方などを透かす濃さ・敵のどこへ線を引くか（高さ）・キャラの当たりの太さと高さ
-  see: { alpha:.1, speed:5, every:.15, step:2, hold:7, low:.6, cells:false },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止、low＝見たい点よりこれ以上高い物だけ透かす＝低い木箱などは透かさない、cells＝動けるマスを隠す物も透かすか（false＝キャラを隠す物だけ））
+  see: { fade:false, alpha:.1, speed:5, every:.15, step:2, hold:7, low:.6, cells:false },   // 手前の物がキャラや動けるマスを隠したら薄くする（alpha＝薄さ、every＝調べる間隔（秒）、step＝調べるマスの間隔、hold＝隠さなくなってから戻すまでの回数＝ちらつき防止、low＝見たい点よりこれ以上高い物だけ透かす＝低い木箱などは透かさない、cells＝動けるマスを隠す物も透かすか（false＝キャラを隠す物だけ）、fade＝手前の物を薄くするか（false＝消さずに、隠れたキャラの輪郭を光らせる））
   grid: { color:0xf0e2c0, opacity:.42, glow:.45, base:.15, fade:5 },   // 歩けるマスの線（色・濃さ）と歩ける床のほのかな明るさ。base＝線が無い時も床をうっすら明るく（海と見分ける）。線は showGrid(true) の時だけフェードで出る
   rim: { color:0xc8d6f0, power:.12, pow:4 },
   blob: { size:1.15, opacity:.75 },  // 足元の影（地面に立っているように見せる）   ※上の rim はキャラの輪郭の光（色・強さ・細さ）
@@ -731,7 +732,7 @@ function create(opt){
     });
     if (waterMat){ waterMat.normalMap.offset.x = now*OUTDOOR.wave*.6; waterMat.normalMap.offset.y = now*OUTDOOR.wave; }
     scen.forEach(function(f){ f(now); });
-    seeTick(dt);
+    xrayTick(); seeTick(dt);
     stepMarks(dt);
     if (mark && markK !== markGoal){ markK += (markGoal - markK) * (1 - Math.exp(-DEFAULTS.mark.fade*dt)); if (Math.abs(markK - markGoal) < .01) markK = markGoal;
       mark.visible = markK > 0; mark.children[0].material.opacity = markK*DEFAULTS.mark.dark; mark.children[1].material.opacity = markK*DEFAULTS.mark.glow; mark.children[2].material.opacity = markK*DEFAULTS.mark.glow*DEFAULTS.mark.topGlow; }
@@ -762,6 +763,10 @@ function create(opt){
   function focusSee(ids, keep){ focusIds = ids && ids.length ? ids.slice() : null; focusKeep = keep ? [].concat(keep) : []; seeT = 0;   // keep＝透かさないキャラ（行動しているキャラ。何が起きているか分かるように）
     if (!focusIds) Object.keys(ghosted).forEach(function(id){ var U = units[id]; if (U && U.k3 && U.k3.ghost) U.k3.ghost(1); delete ghosted[id]; }); }
   var gBox = new THREE.Box3(), gMin = new THREE.Vector3(), gMax = new THREE.Vector3();
+  function xrayTick(){   // キャラの3Dモデルが読み終わったら、透けて見える輪郭を付ける（味方は青・敵は赤）
+    Object.keys(units).forEach(function(id){ var U = units[id]; if (U.xr || !U.k3 || !U.k3.ready || !U.k3.model) return;
+      U.xr = XrayOutline.attach(THREE, U.k3.model, U.side === 'ally' ? 'ally' : 'enemy'); });
+  }
   function seeTick(dt){
     var S = DEFAULTS.see, FO = DEFAULTS.focus;
     if ((fades.length || focusIds) && (seeT -= dt) <= 0){
@@ -789,7 +794,7 @@ function create(opt){
           if (sRay.intersectBox(f.box, sh) && camera.position.distanceTo(sh) < d - .3) f.hit = true; });
       });
       fades.forEach(function(f){   // 隠したらすぐ薄く、隠さなくなってもしばらく待ってから戻す（ちらつき防止）
-        if (f.hit){ f.miss = 0; f.goal = S.alpha; } else if ((f.miss = (f.miss||0) + 1) >= S.hold) f.goal = 1; });
+        if (!S.fade){ f.goal = 1; } else if (f.hit){ f.miss = 0; f.goal = S.alpha; } else if ((f.miss = (f.miss||0) + 1) >= S.hold) f.goal = 1; });
     }
     fades.forEach(function(f){
       if (Math.abs(f.cur - f.goal) < .003) return;
