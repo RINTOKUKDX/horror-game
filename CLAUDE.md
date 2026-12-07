@@ -28,6 +28,7 @@
 - `assets/model3d/retarget.js` 動きの移し替え（計算だけ。Mixamo の骨の動きを Tripo の骨へ。最初の姿勢からの回り方を写す。向きも自動でそろえる。骨の対応は DEFAULTS.map）
 - `assets/model3d/idle-moves.js` 待機の動き（ファイル不要。骨の曲げ具合を時間の式で作る。ふだんの待機7種（呼吸・重心移動・戦闘の構え・警戒・怯え・負傷・疲れ）＋ときどきのクセ5種（見回す・振り返る・首を回す・手元を見る・身震い）。モデルごとに選んだ待機を端末に覚える。曲げるのは Chara3D（setIdle・quirk、待機の動きが無いモデルは自動で重心移動／戦闘中は構え））
 - `assets/model3d/motion-library.js` 動きの書庫（動き入りGLBを「動きの持ち主」として並べるだけ。全キャラが自分に無い動きをここから借りる。同じMixamoの骨ならそのまま（腰の高さだけ合わせる）、Tripoの骨なら移し替え。優先：入っている→motionFrom→clipsFrom→書庫。増やす時は GLB を置いて SOURCES に1行足す。group＝common（全員）／human（人間の動き）／creature（クリーチャー）、キャラ側は body）
+- `assets/model3d/weapon-hold.js` 武器を持つ（武器のGLBを右手の骨にくっつけるだけ。向きは指の骨から自動（人差し指→小指＝握り、手首→中指＝銃口）。ItemList の銃の kind（hand・auto・rifle・shot）でモデルを選ぶ。モデルは assets/model3d/weapons（メッシーで作成・銃口が −X）。増やす時は GLB を置いて DEFAULTS.models に1行。ページは WeaponHold.hold(k3, 'handgun')、UNITS の weapon で最初から持つ）
 - `assets/model3d/motion-shelf.js` 動きの棚（スマホから読み込んだ動き入りGLBを端末にしまい、モデルごとに動きの枠（待機・歩く…）への割り当てを覚えるだけ。当てるのは Chara3D）
 - `assets/model3d/motion-lab.js` モーション確認（キャラを選び動きを1つずつ再生・出どころ（入っている／移した／借りた／追加）を表示・「追加」で棚のGLBの動きを割り当て。見本 tools/motion-lab.html、戦闘の見本の⚙「キャラの動き」から開く）
 - `assets/board/view-control.js` 盤の画角操作（¤ボタン：移動・大きさ／角度・回転、画角ボタン：登録した画角の切り替え）
