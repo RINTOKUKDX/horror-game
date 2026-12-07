@@ -17,7 +17,7 @@
     { id:'fall', name:'倒れる' }, { id:'defeat', name:'やられる' }, { id:'dance', name:'踊る', loop:true },
     { id:'crouch', name:'しゃがむ', pose:true }, { id:'prone', name:'伏せる', pose:true }
   ];
-  var FROM = { added:['追加', '#ffcf6b'], own:['入っている', '#9fd18b'], moved:['移した', '#8bc3d1'], lend:['借りた', '#b6a3d8'], pose:['骨で作る', '#928b82'] };
+  var FROM = { added:['追加', '#ffcf6b'], own:['入っている', '#9fd18b'], moved:['移した', '#8bc3d1'], lend:['借りた', '#b6a3d8'], lib:['書庫', '#d8a3b6'], pose:['骨で作る', '#928b82'] };
   var css = ''
     + '.ml-back{position:fixed;inset:0;z-index:150;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .3s ease;}'
     + '.ml-back.on{opacity:1;}'
