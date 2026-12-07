@@ -37,7 +37,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import { retargetClips } from './retarget.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.16.0';
+var VERSION = '1.17.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -60,7 +60,7 @@ var DEFAULTS = {
   sun: 2.0,         // 上からの光
   maxPx: 560,       // canvas の最大の大きさ（重さ対策）
   squat: { thigh:85, knee:115, lean:28, head:-18, drop:.3, speed:5 },
-  prone: { tilt:88, head:-65, lean:-12, arm:100, fore:62, lift:.1, back:.45, speed:4 },   // 伏せる：体を倒す角度・顔を上げる・背中を反らす・腕を前へ（度）・浮かす・足の側へずらす（背の高さに対する割合）・速さ   // しゃがむ：太もも・ひざ・前かがみ・顔を上げる（度）・腰を下げる（背の高さに対する割合）・速さ
+  prone: { tilt:88, head:-65, lean:-12, arm:100, fore:62, lift:.1, back:.45, speed:4, skin:.06, legs:.9 },   // 伏せる：体を倒す角度・顔を上げる・背中を反らす・腕を前へ（度）・浮かす・足の側へずらす（背の高さに対する割合）・速さ   // しゃがむ：太もも・ひざ・前かがみ・顔を上げる（度）・腰を下げる（背の高さに対する割合）・速さ
   // 跳ぶ時の形（k.pose(名前)）。数値は度。armF＝腕を前へ上げる（＋で上、－で後ろ）、armO＝腕を外へ開く、fore＝肘を曲げる
   //   左右で違う所は L・R を付ける。drop＝腰を下げる割合。腕は戦闘の構え（腕が少し前）からの角度
   poses: {
@@ -283,6 +283,7 @@ function makeStand(self, rest){
   self.model.updateMatrixWorld(true);
   self.hinge = { L:calcHinge(self, 'L'), R:calcHinge(self, 'R') };
   self.elb = { L:0, R:0 }; bendElbow(self, 'L', DEFAULTS.standElbow); bendElbow(self, 'R', DEFAULTS.standElbow); self.elb = { L:0, R:0 };
+  self.legRest = ['LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot'].filter(function(n){ return B[n]; }).map(function(n){ return [B[n], B[n].quaternion.clone()]; });   // 伏せる時に脚をまっすぐへ戻す元の形
   var tr = [];
   self.model.traverse(function(o){ if (o.isBone) tr.push(new THREE.QuaternionKeyframeTrack(o.name + '.quaternion', [0], o.quaternion.toArray())); });
   if (self.hip) tr.push(new THREE.VectorKeyframeTrack(self.hip.name + '.position', [0], self.hip.position.toArray()));
@@ -607,6 +608,7 @@ Inst.prototype.draw = function(dt){
     rotM(this, B2.Head, 'x', PR.head*prw); rotM(this, B2.Spine, 'x', PR.lean*prw);
     rotM(this, B2.LeftArm, 'x', -PR.arm*prw); rotM(this, B2.RightArm, 'x', -PR.arm*prw);
     if (PR.fore){ bendElbow(this, 'L', PR.fore*prw); bendElbow(this, 'R', PR.fore*prw); }
+    if (PR.legs && this.legRest) this.legRest.forEach(function(e){ e[0].quaternion.slerp(e[1], PR.legs*prw); });   // 脚はまっすぐ伸ばす（構えのひざ曲げで床にめり込まないように）
   }
   if (this.saved && DEFAULTS.guard) guardArms(this);   // 骨を曲げた回だけ、腕のめり込みを直す
   if (this.rx0 == null) this.rx0 = this.model.rotation.x;
@@ -615,6 +617,7 @@ Inst.prototype.draw = function(dt){
   if (!this.hip) this.model.position.z = this.mz00 - prw*PR.back*this.hgt;
   else this.model.position.z -= prw*PR.back*this.hgt;
   if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop + this.idleDrop)*this.hgt + prw*PR.lift*this.hgt - (this.hipDY || 0);
+  if (prw && this.my0 != null) floorLift(this, prw);   // 伏せた時：体のどこかが床より下に出たら、その分だけ持ち上げる（めり込み対策）
   if (this.parent) return;   // 盤の中に立っているときは、描くのは盤の側
   this.holder.rotation.y = this.azim*Math.PI/180;
   // 画面上の見た目の大きさに合わせて canvas の大きさを決める（縦横比は映す範囲と同じ）
@@ -634,6 +637,18 @@ Inst.prototype.draw = function(dt){
   this.ctx.clearRect(0, 0, W, H);
   this.ctx.drawImage(g.domElement, 0, 0, W, H);
 };
+
+// 伏せる間、いちばん低い骨（足先・ひざ・手など）が床（holder の高さ0）＋体の厚みより下なら、体ごと持ち上げる
+var flV = null;
+function floorLift(self, w){
+  if (!flV) flV = new THREE.Vector3();
+  if (!self.allBones){ self.allBones = []; self.model.traverse(function(o){ if (o.isBone) self.allBones.push(o); }); }
+  self.model.updateMatrixWorld(true);
+  var lo = 1e9, hl = self.holder;
+  for (var i=0;i<self.allBones.length;i++){ flV.setFromMatrixPosition(self.allBones[i].matrixWorld); hl.worldToLocal(flV); if (flV.y < lo) lo = flV.y; }
+  var need = DEFAULTS.prone.skin*self.hgt - lo;
+  if (need > 0) self.model.position.y += need;
+}
 
 var frozen = false;   // Chara3D.freeze(true) で全部のキャラの動きを止める
 function loop(){
