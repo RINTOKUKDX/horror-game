@@ -181,7 +181,7 @@
       T.mode = 'ring'; call('bar', null); call('grid', false);
       T.ring = call('openRing', T.cur, actionsFor(T.cur), T.pts,
         function(it){ T.ring = null; doAction(it); },
-        function(){ T.ring = null; if (T.mode === 'undo') return; T.mode = 'idle'; call('bar', 'ring'); call('say', 'キャラを押すか「行動の輪」で、もう一度開く'); refreshUndo(); });
+        function(){ T.ring = null; if (T.mode === 'undo') return; T.mode = 'idle'; call('bar', 'ring'); call('say', '');   // 案内の文は出さない（いらないと言われた） refreshUndo(); });
       refreshUndo();
     }
     function backToRing(msg){
