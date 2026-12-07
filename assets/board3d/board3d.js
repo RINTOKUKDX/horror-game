@@ -65,7 +65,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.41.0';
+var VERSION = '0.42.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -268,13 +268,13 @@ function create(opt){
 
   var waterMat = null, props = [], scen = [], fades = [], gridLine = null, gridMats = [], gridK = 0, gridGoal = 0;
   // 隠すと薄くなる物として登録（倉庫・家具など）。中の材質は自分専用にしておく
-  function seeThrough(root){
+  function seeThrough(root, bg){   // bg＝背景の建物：隠したら薄くではなく完全に消す（手前を薄くする設定に関係なく）
     var mats = [];
     root.traverse(function(o){ if (!o.isMesh || !o.material) return;
       o.material = Array.isArray(o.material) ? o.material.map(function(m){ return m.clone(); }) : o.material.clone();
       [].concat(o.material).forEach(function(m){ m.userData.op = m.opacity; m.userData.tr = m.transparent; mats.push(m); }); });
     root.updateMatrixWorld(true);
-    fades.push({ root:root, box:new THREE.Box3().setFromObject(root), mats:mats, cur:1, goal:1 });
+    fades.push({ root:root, box:new THREE.Box3().setFromObject(root), mats:mats, cur:1, goal:1, bg:!!bg });
   }
   // ===== 段の地形 =====
   function level(c, r){ return stage.levels[r*100+c] || 0; }
@@ -379,7 +379,7 @@ function create(opt){
   function addScenery(o){
     var b = Scenery.build(THREE, o); if (!b) return;
     b.obj.position.set((o.c||0) - stage.cols/2, o.y || 0, (o.r||0) - stage.rows/2); b.obj.rotation.y = (o.rotY||0)*Math.PI/180;
-    world.add(b.obj); if (b.tick) scen.push(b.tick); if (o.type!=='land') seeThrough(b.obj);
+    world.add(b.obj); if (b.tick) scen.push(b.tick); if (o.type!=='land') seeThrough(b.obj, true);
   }
   // 盤の外の大きな置き物（骨のないモデル）。ゆっくり揺れる（sway＝揺れの大きさ）
   var gl = new GLTFLoader();
@@ -833,6 +833,8 @@ function create(opt){
           if (hide[id]){ if (!ghosted[id]){ ghosted[id] = 1; U.k3.ghost(FO.alpha); } }
           else if (ghosted[id]){ delete ghosted[id]; U.k3.ghost(1); } });
       }
+      if (GH.g && GH.goal > 0) pts.push([GH.g.position.x, GH.g.position.y + .2, GH.g.position.z], [GH.g.position.x, GH.g.position.y + 1.3, GH.g.position.z]);   // 移動の下見の半透明のキャラも隠させない
+      pts.push([cam.tx, cam.fy + .2, cam.tz]);   // 画面の真ん中（見ている所）も
       if (DEFAULTS.see.cells && markGoal > 0 && markList) markList.forEach(function(q){ pts.push([cx(q[0]), stand(q[0], q[1]) + .05, cz(q[1])]); });   // see.cells:true の時だけ、動けるマスを隠す物も透かす
       fades.forEach(function(f){ f.hit = false; });
       pts.forEach(function(p){
@@ -842,12 +844,13 @@ function create(opt){
           if (sRay.intersectBox(f.box, sh) && camera.position.distanceTo(sh) < d - .3) f.hit = true; });
       });
       fades.forEach(function(f){   // 隠したらすぐ薄く、隠さなくなってもしばらく待ってから戻す（ちらつき防止）
-        if (!S.fade){ f.goal = 1; } else if (f.hit){ f.miss = 0; f.goal = S.alpha; } else if ((f.miss = (f.miss||0) + 1) >= S.hold) f.goal = 1; });
+        if (!S.fade && !f.bg){ f.goal = 1; } else if (f.hit){ f.miss = 0; f.goal = f.bg ? 0 : S.alpha; } else if ((f.miss = (f.miss||0) + 1) >= S.hold) f.goal = 1; });
     }
     fades.forEach(function(f){
       if (Math.abs(f.cur - f.goal) < .003) return;
       f.cur += (f.goal - f.cur) * (1 - Math.exp(-S.speed*dt)); if (Math.abs(f.cur - f.goal) < .003) f.cur = f.goal;
       var see = f.cur < .99, flip = see !== !!f.see; f.see = see;
+      f.root.visible = f.cur > .01;   // 背景は消えきったら描かない（影も消える）
       f.mats.forEach(function(m){ m.opacity = m.userData.op * f.cur;
         if (flip){ m.transparent = see || m.userData.tr; m.depthWrite = !see; m.needsUpdate = true; } });
     });
