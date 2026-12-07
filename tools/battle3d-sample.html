@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.100.0">
+<meta name="page-ver" content="1.101.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -81,10 +81,11 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.100.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.101.0"></script>
+<script src="../assets/board3d/unit-marks.js?v=1.101.0"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
 <script src="../assets/fx/look-frame.js?v=1.96.1"></script>
-<script src="../assets/battle/target-cycle.js?v=1.100.0"></script>
+<script src="../assets/battle/target-cycle.js?v=1.101.0"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.96.0"></script>
 <script src="../assets/manifest.js?v=1.73.0"></script>
@@ -586,7 +587,10 @@
 
   // ===== 手番の目印（設定で選ぶ。A足元の輪・B頭の上の▼・Cスポットライト・D足元のマス＋HP欄）=====
   var marks = { ring:true };   // 手番の目印は足元の光る輪に決めた（切り替えは無し）
-  var markUnit = null;
+  var markUnit = null, UM = null;
+  function marksAlways(){ try{ return localStorage.getItem('battle3dMarks') === 'always'; }catch(_){ return false; } }
+  function marksLabel(){ return 'キャラの目印：' + (marksAlways() ? 'いつも出す' : '見渡す時だけ') + '（押すと切り替え）'; }
+  function marksApply(){ if (UM) UM.show(LOOK || marksAlways()); }
   function showMark(u){
     markUnit = u || null; if (!B) return;
     B.turnMark(u ? u.id : null, { ring:!!marks.ring, arrow:!!marks.arrow, beam:!!marks.spot, tile:!!marks.tile, color:u ? (u.side === 'enemy' ? 'enemy' : 'ally') : null });   // 敵の手番は赤い目印
@@ -604,6 +608,7 @@
   function renderHP(){
     var box = $('hp'); box.innerHTML = ''; var st = BT && BT.state(), cur = st && st.cur;
     if (!HB && window.HpBars && B) HB = HpBars.create({ parent:stage, pos:function(id, h){ return B.screenPos(id, h); }, head:function(u){ return u.stance === 'prone' ? AIMGAME.prone : u.stance === 'hide' ? AIMGAME.crouch : AIMGAME.stand; } });
+    if (UM) UM.set(UNITS, cur);   // 敵・味方・今のターンの目印（部品 UnitMarks）
     if (HB) HB.sync(UNITS);   // 敵のHPは頭の上のバー（部品 HpBars）
     UNITS.forEach(function(u){
       if (u.side === 'enemy') return;   // 左の列は味方だけ
@@ -664,7 +669,7 @@
   // 見渡す（部品 CamSwitch の 🎥）：一時的に真上からマップ全体。アイコンを全部消して、1本指で動かす・2本指で寄る。もう一度押すか次の手番で戻る
   var lookHidden = [];
   function setLook(on){
-    on = !!on; if (on === LOOK) return; LOOK = on; if (CSW) CSW.set(on);
+    on = !!on; if (on === LOOK) return; LOOK = on; if (CSW) CSW.set(on); marksApply();
     var gear = document.querySelector('.spBtn');
     if (on){ var cv = B.renderer.domElement, keep = [CSW && CSW.el, gear, document.querySelector('.spWrap'), LF && LF.el]; lookHidden = [];   // ⚙設定（今は調整に要る）と幕は残す
       for (var n = cv; n && n !== document.body; n = n.parentElement){ var par = n.parentElement; if (!par) break;
@@ -1057,6 +1062,7 @@
     // カメラの調整はマップごと（自分の値が無い場面はデフォルトの値）
     if (!CT) CT = CameraTuner.create({ key:'battle3dCamAdj', names:CAM_NAMES, bases:function(sc){ return SCREEN_BASES[sc] || null; } }); CT.setMap(id);
     setLook(false);
+    if (UM) UM.dispose(); UM = window.UnitMarks ? UnitMarks.create({ board:B }) : null; marksApply();
     if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, frame:camFrame, adjust:function(sc){ return CT && CT.get(sc); }, screen:function(){ return CAMSC; } }); CAM.ghostStyle(ghostCam()); camHome();   // 最初はマップ全体
     stockAll();
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
@@ -1172,6 +1178,7 @@
           { type:'button', key:'camAdjust', label:'今の画面のカメラを調整する' },
           { type:'button', key:'ghostCam', label:ghostLabel() },
           { type:'button', key:'ringStyle', label:ringLabel() },
+          { type:'button', key:'unitMarks', label:marksLabel() },
           { key:'ringSpin', label:'リングの時にキャラの周りを回る速さ（0で止まる）', min:0, max:30, step:1, value:6 },
           { type:'button', key:'camReset', label:'このマップのカメラの調整を消す' } ] },
         { id:'battle', title:'戦闘', items:[ { type:'button', key:'aimStyle', label:aimLabel() },
@@ -1195,6 +1202,7 @@
         if (k==='snd'){ var m = !SND.muted(); SND.mute(m); SP.setLabel('snd', '音：' + (m ? 'なし' : 'あり')); return; }
         if (k==='bgm'){ openShelf(); return true; }
         if (k==='look'){ location.href = 'look-sample.html?v=' + PAGE_VER.slice(1); return true; }
+        if (k==='unitMarks'){ try{ localStorage.setItem('battle3dMarks', marksAlways() ? 'look' : 'always'); }catch(_){} SP.setLabel('unitMarks', marksLabel()); marksApply(); return; }
         if (k==='ringStyle'){ var o = ['right','left','sway'], n = o[(o.indexOf(ringStyle()) + 1) % 3]; try{ localStorage.setItem('battle3dRingStyle', n); }catch(_){} SP.setLabel('ringStyle', ringLabel()); if (CAM && SCREEN === 'ring' && !LOOK) camNow(); return; }
         if (k==='ghostCam'){ try{ localStorage.setItem('battle3dGhostCam', ghostCam() === 'turn' ? 'fixed' : 'turn'); }catch(_){} SP.setLabel('ghostCam', ghostLabel()); if (CAM){ CAM.ghostStyle(ghostCam()); CAM.refresh(); } return; }
         if (k==='camReset'){ CT.resetMap(); CAM.refresh(); say('このマップのカメラの調整を消した'); return; }
