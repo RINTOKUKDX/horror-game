@@ -16,7 +16,7 @@
 //   k.prone(true)        その場に伏せる（体ごと前へ倒して寝そべり、顔を上げて腕を前へ。false で立つ）
 //   k.pose('wind'|'air'|'land'|'reach'|'pull'|null)  跳ぶ・よじ登る時の形（溜め・空中のバンザイ・忍者の着地・縁へ手を伸ばす・体を引き上げる）。なめらかに切り替わる
 //   k.flash(0xff2020, .45)  体が一瞬その色に光って、フェードで戻る（ダメージを受けた時）
-//   k.handPos() → {x,y,z}  右手の3Dの位置（銃口の光など）
+//   k.handPos() → {x,y,z}  右手の3Dの位置（銃口の光など）。k.handBone() 右手の骨（武器を持たせる部品 WeaponHold 用）
 //   k.ghost(.12)            体をフェードで透かす（狙う時に手前の味方が敵を隠さないように）。k.ghost(1) で戻す
 //   k.dispose()          消す
 //   k.setIdle('scared')  待機の種類を決める（部品 IdleMoves。覚えない。null で元へ）。k.quirk('behind') クセを今すぐ1回
@@ -511,6 +511,7 @@ Inst.prototype.setRim = function(k){ this.rimK = k; if (!this.model) return;
   this.model.traverse(function(o){ if (o.isMesh) [].concat(o.material).forEach(function(m){ if (m.userData.rimU) m.userData.rimU.value.copy(m.userData.rimBase).multiplyScalar(k); }); }); };
 // 一瞬光る：初めて呼ばれた時に自分だけの材質に写し（同じモデルの他のキャラは光らない）、emissive をフェードで戻す
 // 右手（銃を持つ手）の3Dの位置 → {x,y,z}（骨が無ければ null）。銃口の光などに使う
+Inst.prototype.handBone = function(){ if (!this.model) return null; if (this._hand === undefined) this._hand = bone(this.model, 'RightHand') || null; return this._hand; };   // 右手の骨（武器を持たせる部品 WeaponHold が使う）
 Inst.prototype.handPos = function(){
   if (!this.model) return null; if (this._hand === undefined) this._hand = bone(this.model, 'RightHand') || null;
   if (!this._hand) return null; var v = new THREE.Vector3(); this._hand.getWorldPosition(v); return { x:v.x, y:v.y, z:v.z };
