@@ -369,7 +369,7 @@ function Inst(opt){
   this.sun = new THREE.DirectionalLight(0xfff2dd, DEFAULTS.sun); this.sun.position.set(-1.5, 3, 2); this.scene.add(this.sun);
   this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
   this.holder = new THREE.Group(); (this.parent || this.scene).add(this.holder);
-  var libU = (window.MotionLibrary && opt.library !== false) ? window.MotionLibrary.urls().filter(function(u){ return new URL(u, location.href).href !== new URL(opt.url, location.href).href; }) : [];   // 動きの書庫（部品 MotionLibrary）
+  var libU = (window.MotionLibrary && opt.library !== false) ? window.MotionLibrary.urls(opt.body).filter(function(u){ return new URL(u, location.href).href !== new URL(opt.url, location.href).href; }) : [];   // 動きの書庫（部品 MotionLibrary）
   Promise.all([preload(opt.url), opt.clipsFrom ? preload(opt.clipsFrom) : null, opt.motionFrom ? preload(opt.motionFrom) : null,
     Promise.all(libU.map(function(u){ return preload(u).catch(function(){ return null; }); }))]).then(function(gs){
     var g = gs[0], lend = gs[1], moved = gs[2] ? retargetClips(g, gs[2], opt.url + '|' + opt.motionFrom) : null;

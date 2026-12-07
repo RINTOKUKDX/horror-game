@@ -15,6 +15,11 @@
 - エフェクト（光・暗転・ノイズなど）は、特に指定が無ければ突然出さず、フェードで入れてフェードで消す。
 - 効果音は、その動きが終わるころに自然にフェードして消す（間延びさせない）。新しく効果音を付ける時も同じにする。
 
+## 3Dモデルを足す時
+- 新しいキャラのモデルを入れる時は、持ち主が言っていなければ「人間の動き」か「クリーチャー」かを必ず尋ねる（UNITS の body：'human'／'creature'）。
+- 動き入りGLBを書庫（motion-library.js）に足す時も、共通・人間・クリーチャーのどれにするか尋ねる。
+- 今はチンピラSDだけが人間、ほかは全員クリーチャー。
+
 ## 今ある部品
 - `assets/sheet/investigator-sheet.js` 探索者シート
 - `assets/picker/asset-picker.js` 素材えらび（効果音・背景・BGM）
@@ -22,7 +27,7 @@
 - `assets/model3d/chara3d.js` 3Dキャラ（骨入りGLBを小さな画面に映して動かす。crouch しゃがむ・prone 伏せる（骨を曲げて体ごと倒す・ひじをついて腕を前へ）。ひじは上腕の中の軸で曲げ 0〜145度に制限、腕のねじり（roll）も上腕の軸で。腕が胴にめり込んだら外へ開く（guard）。parent を渡すと3D盤の中に直接立つ。clipsFrom で同じ骨のモデルから動きを借りる（グール←狂信者）。motionFrom で骨の種類が違うモデル（Tripo）へ Mixamo の動きを移す（大学生←探索者）。動き入りモデル（チンピラSD）は ALIAS で名前を引き当て、登り降りは climbUp・climbDown・vault（1段）の動きを3D盤が使う（pinY で腰の上下を打ち消し、体を上げるのは盤）。three.js は assets/lib/three に同梱）
 - `assets/model3d/retarget.js` 動きの移し替え（計算だけ。Mixamo の骨の動きを Tripo の骨へ。最初の姿勢からの回り方を写す。向きも自動でそろえる。骨の対応は DEFAULTS.map）
 - `assets/model3d/idle-moves.js` 待機の動き（ファイル不要。骨の曲げ具合を時間の式で作る。ふだんの待機7種（呼吸・重心移動・戦闘の構え・警戒・怯え・負傷・疲れ）＋ときどきのクセ5種（見回す・振り返る・首を回す・手元を見る・身震い）。モデルごとに選んだ待機を端末に覚える。曲げるのは Chara3D（setIdle・quirk、待機の動きが無いモデルは自動で重心移動／戦闘中は構え））
-- `assets/model3d/motion-library.js` 動きの書庫（動き入りGLBを「動きの持ち主」として並べるだけ。全キャラが自分に無い動きをここから借りる。同じMixamoの骨ならそのまま（腰の高さだけ合わせる）、Tripoの骨なら移し替え。優先：入っている→motionFrom→clipsFrom→書庫。増やす時は GLB を置いて SOURCES に1行足す）
+- `assets/model3d/motion-library.js` 動きの書庫（動き入りGLBを「動きの持ち主」として並べるだけ。全キャラが自分に無い動きをここから借りる。同じMixamoの骨ならそのまま（腰の高さだけ合わせる）、Tripoの骨なら移し替え。優先：入っている→motionFrom→clipsFrom→書庫。増やす時は GLB を置いて SOURCES に1行足す。group＝common（全員）／human（人間の動き）／creature（クリーチャー）、キャラ側は body）
 - `assets/model3d/motion-shelf.js` 動きの棚（スマホから読み込んだ動き入りGLBを端末にしまい、モデルごとに動きの枠（待機・歩く…）への割り当てを覚えるだけ。当てるのは Chara3D）
 - `assets/model3d/motion-lab.js` モーション確認（キャラを選び動きを1つずつ再生・出どころ（入っている／移した／借りた／追加）を表示・「追加」で棚のGLBの動きを割り当て。見本 tools/motion-lab.html、戦闘の見本の⚙「キャラの動き」から開く）
 - `assets/board/view-control.js` 盤の画角操作（¤ボタン：移動・大きさ／角度・回転、画角ボタン：登録した画角の切り替え）
