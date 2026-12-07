@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.98.0">
+<meta name="page-ver" content="1.98.1">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -101,7 +101,7 @@
 <script src="../assets/model3d/motion-lab.js?v=1.87.0"></script>
 <script type="module" src="../assets/model3d/chara3d.js?v=1.93.1"></script>
 <script type="module" src="../assets/model3d/weapon-hold.js?v=1.92.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.98.0"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.98.1"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/move-preview.js?v=1.91.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
@@ -489,7 +489,7 @@
       var oc = k%100, or = Math.floor(k/100); if (c>=oc && c<oc+(o.fw||1) && r>=or && r<or+(o.fh||1)) n = Math.max(n, o.h); });
     return n;
   }
-  var LOF = LineOfFire.create({ stand:function(c, r){ return lv(c, r)*Board3D.DEFAULTS.lv; },
+  var LOF = LineOfFire.create({ stand:function(c, r){ return B.stand ? B.stand(c, r) : lv(c, r)*Board3D.DEFAULTS.lv; },   // 立つ本当の高さ（樽は .7）
     solid:function(c, r){ return inside(c, r) ? lv(c, r)*Board3D.DEFAULTS.lv + objH(c, r) : 0; } });
   // 射撃は照準のミニゲームで遠さが効くので、距離の成功率の ± は外す（投擲はそのまま）
   function shootMod(L){ var b = window.AimGame && LineOfFire.DEFAULTS.bands[L.band], rate = L.rate, note = L.note;

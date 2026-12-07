@@ -65,7 +65,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.43.0';
+var VERSION = '0.43.1';
 var WALK0 = .32;   // 歩きの動きが合う、もとの1マスの秒数
 
 var DEFAULTS = {
@@ -280,9 +280,9 @@ function create(opt){
   // ===== 段の地形 =====
   function level(c, r){ return stage.levels[r*100+c] || 0; }
   function ground(c, r){ return level(c, r) * DEFAULTS.lv; }
-  var tops = {};   // 登れる置き物の段
+  var tops = {}, topH = {};   // 登れる置き物の段（ルール用の段数）・本当の高さ（立つ高さ用）
   function height(c, r){ return level(c, r) + (tops[r*100+c] || 0); }
-  function stand(c, r){ return height(c, r) * DEFAULTS.lv; }
+  function stand(c, r){ var k = r*100+c; return topH[k] != null ? ground(c, r) + topH[k] : height(c, r) * DEFAULTS.lv; }   // 置き物の上は本当の高さに立つ（樽 .7 を1段 .5 に丸めるとめり込むため）
   function terrain(){   // 段の地形：マスごとに作ると重いので、まとめて少ない形にする（高い段はつながった塊ごとに透ける）
     var L = stage.levels, keys = Object.keys(L).filter(function(k){ return L[k] > 0; }); if (!keys.length) return;
     var top = mat('#888', pattern('stone', '#8a8478')), side = mat('#888', pattern('stone', '#6a6458'));
@@ -310,7 +310,7 @@ function create(opt){
   function setStage(s){
     stage = { cols:s.cols, rows:s.rows, cells:s.cells||{}, obs:s.obs||[], levels:s.levels||{} };
     markGoal = 0;
-    clearWorld(); looked = []; blocked = {}; tops = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
+    clearWorld(); looked = []; blocked = {}; tops = {}; topH = {}; waterMat = null; props = []; scen = []; fades = []; gridLine = null; gridMats = []; gridK = 0;
     var env = curEnv = s.env || {};
     moonLight = null; if (env.moon){ moonLight = new THREE.DirectionalLight(OUTDOOR.moon, env.moon); moonLight.position.set(-8, 14, -12); world.add(moonLight); }
     var sz = Math.max(stage.cols, stage.rows)/2 + 6, sc = sun.shadow.camera; sc.left = sc.bottom = -sz; sc.right = sc.top = sz; sc.near = 1; sc.far = 90; sc.updateProjectionMatrix();
@@ -321,7 +321,7 @@ function create(opt){
       var t = stage.cells[k], c = k%100, r = Math.floor(k/100), o = stage.obs[t]; if (!o) return;
       addBlock(c, r, t);
       for (var y=r;y<r+(o.fh||1);y++) for (var x=c;x<c+(o.fw||1);x++) if (o.h>0){
-        if (o.climb) tops[y*100+x] = Math.max(1, Math.round(o.h / DEFAULTS.lv)); else blocked[y*100+x] = o.h; }
+        if (o.climb){ tops[y*100+x] = Math.max(1, Math.round(o.h / DEFAULTS.lv)); topH[y*100+x] = o.h; } else blocked[y*100+x] = o.h; }
     });
     terrain();
     if (s.floor) walkGrid();
@@ -940,7 +940,7 @@ function create(opt){
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, limit:limit, pan:pan, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    level:level, height:height, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    level:level, height:height, stand:stand, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
