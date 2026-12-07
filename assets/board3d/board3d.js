@@ -41,7 +41,9 @@
 //   b.aimLook(横の角度, 縦の角度)  今の画角のまま、カメラをその場で右・上へ向ける（度。照準のミニゲーム用。すぐ効く）。b.aimLook(null) でゆっくり戻す
 //   b.focusSee([id…], 透かさないキャラのid)  狙う時：このキャラたち（敵）をしっかり見せる。隠す物は低くても透かし、隠すキャラ（味方など）も透かす（3Dキャラの ghost）。b.focusSee(null) で戻す
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
-//   b.focus(c, r)  そのマス（小数も可）を画面の中心へなめらかに（追うのはやめる。follow で戻る）
+//   b.focus(c, r, h)  そのマス（小数も可）・高さ h を画面の中心へなめらかに（追うのはやめる。follow で戻る）
+//   b.follow(id, ox, oz)  キャラを追う（立つ高さも含めて画面の中心へ）。ox・oz＝見る所をキャラからずらす（マス）。null でやめる
+//   b.mapBounds({ c, r, tilt, yaw, dist, lookY }) → その画角でマップ全体が映る範囲 { x0, x1, y0, y1 }（-1〜1）
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
 //   b.turnMark(id|null, { ring, arrow, beam, tile })  手番の目印（足元の光る輪・頭の上の▼・上からの光・足元のマス）。フェードで出入り。null で消す
 //
@@ -59,7 +61,7 @@ import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.36.0';
+var VERSION = '0.37.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -220,7 +222,7 @@ function create(opt){
   var world = new THREE.Group(); scene.add(world);
   var stage = { cols:1, rows:1, cells:{}, obs:[] }, blocked = {};
   var units = {}, followId = null;
-  var cam = { tilt:C.tilt, yaw:C.yaw, dist:C.dist, gt:C.tilt, gy:C.yaw, gd:C.dist, ly:0, gly:0, pi:0, gpi:0, tx:0, tz:0, gx:0, gz:0 };
+  var cam = { tilt:C.tilt, yaw:C.yaw, dist:C.dist, gt:C.tilt, gy:C.yaw, gd:C.dist, ly:0, gly:0, pi:0, gpi:0, tx:0, tz:0, gx:0, gz:0, fy:0, gfy:0, ox:0, oz:0 };   // fy＝見る所の高さ（追うキャラの立つ高さ）、ox・oz＝追う時のずらし
   var shadows = true;
 
   function cx(c){ return c + .5 - stage.cols/2; }
@@ -542,10 +544,10 @@ function create(opt){
       U.c = c; U.r = r;
     });
   }
-  function follow(id){ followId = id; }
+  function follow(id, ox, oz){ followId = id; cam.ox = ox || 0; cam.oz = oz || 0; }   // キャラを追う（立つ高さも）。ox・oz＝見る所をキャラからずらす（マス）
   var aimL = { x:0, y:0, on:false };
   function aimLook(x, y){ if (x == null){ aimL.on = false; return; } aimL.on = true; aimL.x = x; aimL.y = y || 0; }
-  function focus(c, r){ followId = null; cam.gx = cx(c); cam.gz = cz(r); }   // マス（小数も可）を画面の中心へ（追うのはやめる）
+  function focus(c, r, h){ followId = null; cam.gx = cx(c); cam.gz = cz(r); cam.gfy = h || 0; }   // マス（小数も可）を画面の中心へ（追うのはやめる）
   // キャラの画面上の位置（canvas の中の px）。h＝足元からの高さ（マス）
   var sp = new THREE.Vector3();
   function screenPos(id, h){
@@ -553,6 +555,18 @@ function create(opt){
     sp.set(U.x, U.y + (h == null ? DEFAULTS.tapUnit.h : h), U.z).project(camera);
     if (sp.z > 1) return null;
     return { x:(sp.x+1)/2*cv.clientWidth, y:(1-sp.y)/2*cv.clientHeight };
+  }
+  // 仮の画角で、マップの見える範囲（各マスの上面の四隅）が画面のどこに映るか（-1〜1）。pose＝{ c, r, tilt, yaw, dist, lookY }。部品 BattleCamera が全体を画面に収める時に使う
+  var pcam = null, pv = new THREE.Vector3();
+  function mapBounds(pose){
+    if (!pcam) pcam = camera.clone(); pcam.aspect = camera.aspect; pcam.fov = camera.fov; pcam.updateProjectionMatrix();
+    var tr = pose.tilt*Math.PI/180, yr = (pose.yaw || 0)*Math.PI/180, hd = Math.cos(tr)*pose.dist, tx = cx(pose.c), tz = cz(pose.r);
+    pcam.position.set(tx + Math.sin(yr)*hd, Math.sin(tr)*pose.dist, tz + Math.cos(yr)*hd); pcam.lookAt(tx, .4 + (pose.lookY || 0), tz); pcam.updateMatrixWorld(true);
+    var b = { x0:1e9, x1:-1e9, y0:1e9, y1:-1e9 };
+    for (var r=0;r<stage.rows;r++) for (var c=0;c<stage.cols;c++){ var y = stand(c, r);
+      for (var k=0;k<4;k++){ pv.set(cx(c) + (k&1 ? .5 : -.5), y, cz(r) + (k&2 ? .5 : -.5)).project(pcam);
+        b.x0 = Math.min(b.x0, pv.x); b.x1 = Math.max(b.x1, pv.x); b.y0 = Math.min(b.y0, pv.y); b.y1 = Math.max(b.y1, pv.y); } }
+    return b;
   }
   function cellScreen(c, r, h){
     sp.set(cx(c), (h || 0) + stand(Math.round(c), Math.round(r)), cz(r)).project(camera);
@@ -745,14 +759,14 @@ function create(opt){
       var W = p.walk, bob = 0; if (W){ W.t += dt; var k = Math.min(1, W.t/W.d), e = k*k*(3-2*k); p.g.position.x = W.x0 + (W.x1-W.x0)*e; p.g.position.z = W.z0 + (W.z1-W.z0)*e; bob = -Math.sin(k*Math.PI)*2.5; if (k >= 1) p.walk = null; }
       p.g.position.y = p.y + Math.sin(a)*.25*p.sway + bob; p.g.rotation.z = Math.sin(a*.7)*.012*p.sway; p.g.rotation.x = Math.cos(a*.5)*.01*p.sway; });
     var F = followId && units[followId];
-    if (F){ cam.gx = F.x; cam.gz = F.z; }
-    cam.tx = ease(cam.tx, cam.gx, C.follow, dt); cam.tz = ease(cam.tz, cam.gz, C.follow, dt);
+    if (F){ cam.gx = F.x + cam.ox; cam.gz = F.z + cam.oz; cam.gfy = F.y; }
+    cam.tx = ease(cam.tx, cam.gx, C.follow, dt); cam.tz = ease(cam.tz, cam.gz, C.follow, dt); cam.fy = ease(cam.fy, cam.gfy, C.follow, dt);
     cam.tilt = ease(cam.tilt, cam.gt, C.ease, dt); cam.dist = ease(cam.dist, cam.gd, C.ease, dt);
     cam.yaw += angDiff(cam.yaw, cam.gy) * (1 - Math.exp(-C.ease*dt));
     var tr = cam.tilt*Math.PI/180, yr = cam.yaw*Math.PI/180, hd = Math.cos(tr)*cam.dist;
-    camera.position.set(cam.tx + Math.sin(yr)*hd, Math.sin(tr)*cam.dist, cam.tz + Math.cos(yr)*hd);
+    camera.position.set(cam.tx + Math.sin(yr)*hd, Math.sin(tr)*cam.dist + cam.fy, cam.tz + Math.cos(yr)*hd);
     cam.ly = ease(cam.ly, cam.gly, C.ease, dt);
-    camera.lookAt(cam.tx, .4 + cam.ly, cam.tz);
+    camera.lookAt(cam.tx, .4 + cam.ly + cam.fy, cam.tz);
     cam.pi = ease(cam.pi, cam.gpi, C.ease, dt); if (cam.pi > .01) camera.rotateX(cam.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
     if (!aimL.on){ aimL.x = ease(aimL.x, 0, C.ease, dt); aimL.y = ease(aimL.y, 0, C.ease, dt); }
     if (Math.abs(aimL.x) > .001 || Math.abs(aimL.y) > .001){ camera.rotateY(-aimL.x*Math.PI/180); camera.rotateX(aimL.y*Math.PI/180); }   // 照準のミニゲーム：その場で向きを変える
@@ -881,7 +895,7 @@ function create(opt){
   }
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
-    follow:follow, focus:focus, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
+    follow:follow, focus:focus, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
     level:level, height:height, jumpUnit:jumpUnit, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
