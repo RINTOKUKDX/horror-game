@@ -17,8 +17,11 @@
 //   cam.aside(大きさ, 横位置, 縦位置)  全体の画角のまま引いてずらし、マップを画面の横位置（0＝左端〜1＝右端）・縦位置（0＝上〜1＝下）に映す（技能表を開いている時など）
 //   cam.preview(id, u, 値)   その場面の画角を、渡した値ですぐ見せる（画角を決めている時）
 //   cam.hold(true/false)     決めている間は、戦闘の流れからのカメラの指示を止める（false で最後の指示に戻る）
+//   調整（部品 CameraTuner）：create の adjust(場面) が返す { x, y, k, tilt, yaw } を、どの場面にも上乗せする
+//     場面：all＝全体 above＝真上（マップの真ん中が基準） turn＝手番 skill＝技能表（手番） aside＝技能表（全体・真上） move＝移動 show＝攻撃・敵の動き aim＝肩越し（キャラが基準）
+//   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.8.0';
+  var VERSION = '3.9.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -47,11 +50,23 @@
     function up(v, tilt){ v.tilt = tilt; v.yaw = D.aboveYaw; v.lookY = 0; v.pitch = 0; return v; }   // 真上：向きもまっすぐ
     function stopOrbit(){ orbit = null; cancelAnimationFrame(raf); }
     function aspect(){ var cv = B.renderer.domElement; return (cv.clientWidth || 1) / (cv.clientHeight || 1); }
+    // 調整：角度（角度タブで決めた時だけ）を上書き
+    var cur = '';
+    function A(sc){ cur = sc; return (o.adjust && o.adjust(sc)) || {}; }
+    function ang(v, a){ if (a.tilt != null) v.tilt = a.tilt; if (a.yaw != null) v.yaw = a.yaw; return v; }
+    // 調整：寄る（d を k で割る）・ずらす（基準の点が画面の x・y の割合だけ右・上に映るように、見る所を動かす）
+    function shift(a, d, v){
+      d = d / (a.k || 1);
+      var y = (v.yaw != null ? v.yaw : B.yaw())*Math.PI/180, t = Math.max(10, v.tilt || 60)*Math.PI/180, tan = Math.tan(B.camera.fov*Math.PI/360);
+      var W = 2*d*tan*aspect(), H = 2*d*tan/Math.sin(t), sx = (a.x || 0)*W, sy = (a.y || 0)*H;
+      return { d:d, dc:-Math.cos(y)*sx + Math.sin(y)*sy, dr:Math.sin(y)*sx + Math.cos(y)*sy };   // 画面の右＝(cos y, -sin y)、奥＝(-sin y, -cos y)
+    }
     function look(v, extra){ B.view(Object.assign({ tilt:v.tilt, dist:v.dist, lookY:v.lookY || 0, pitch:v.pitch || 0 }, v.yaw != null ? { yaw:v.yaw } : {}, extra || {})); }
 
-    function doOverview(v){
+    function doOverview(v, sc){
       stopOrbit(); mode = 'overview';
-      var f = fitMap(v); B.focus(f.c, f.r, 0); look(Object.assign({}, v, { dist:f.d }));
+      var a = A(sc || 'all'); ang(v, a);
+      var f = fitMap(v), s = shift(a, f.d, v); B.focus(f.c + s.dc, f.r + s.dr, 0); look(Object.assign({}, v, { dist:s.d }));
     }
     // 全体：マップの見える範囲（各マスの上面の四隅）を実際に映して測り、ページの飾り（o.frame の px）をよけた枠に、上下左右の余白をそろえて収める
     function fitMap(v){
@@ -96,25 +111,27 @@
     }
     // 横に寄せる：全体の画角（角度・向き）のまま、カメラを引いて横にずらし、マップが画面の xc（左端0〜右端1）あたりに size 倍の大きさで映るように
     function doAside(size, xc, yc, tilt){ stopOrbit(); mode = 'aside'; if (yc == null) yc = .5;
-      var v = P('overview'); if (tilt) up(v, tilt); var d = overDist(v) / Math.max(.1, size), yaw = (v.yaw != null ? v.yaw : B.yaw())*Math.PI/180;
+      var v = P('overview'); if (tilt) up(v, tilt); var a = A('aside'); ang(v, a); var s = shift(a, overDist(v) / Math.max(.1, size), v), d = s.d, yaw = (v.yaw != null ? v.yaw : B.yaw())*Math.PI/180;
       var tanH = Math.tan(B.camera.fov*Math.PI/360), visW = 2*d*tanH*aspect(), visH = 2*d*tanH / Math.max(.2, Math.sin((v.tilt || 50)*Math.PI/180));
       var sh = (.5 - xc)*visW, sv = (yc - .5)*visH;   // 画面の真ん中から xc・yc までの距離（マス）。sv は奥行き方向（画面の上＝奥）
-      B.focus((cols-1)/2 + Math.cos(yaw)*sh + Math.sin(yaw)*sv*AX.up, (rows-1)/2 - Math.sin(yaw)*sh + Math.cos(yaw)*sv*AX.up); look(Object.assign({}, v, { dist:d })); }
+      B.focus((cols-1)/2 + Math.cos(yaw)*sh + Math.sin(yaw)*sv*AX.up + s.dc, (rows-1)/2 - Math.sin(yaw)*sh + Math.cos(yaw)*sv*AX.up + s.dr); look(Object.assign({}, v, { dist:d })); }
     // 手番のキャラへ寄る：全体の画角のまま zoom 倍。キャラが画面の xc に来るように横へずらす（技能表などをよける）
     function doFollow(u, zoom, xc, tilt){ stopOrbit(); mode = 'follow'; var ov = P('overview'); if (tilt) up(ov, tilt);
-      var d = overDist(ov) / Math.max(1, zoom || 1), f = { c:u.c, r:u.r },   // 手番はキャラを必ず真ん中へ（マップの端でも寄せる）
+      var a = A(xc != null && Math.abs(xc - .5) > .01 ? 'skill' : 'turn'); ang(ov, a);
+      var s = shift(a, overDist(ov) / Math.max(1, zoom || 1), ov), d = s.d,   // 手番はキャラを必ず真ん中へ（マップの端でも寄せる）
       yaw = (ov.yaw || 0)*Math.PI/180;
       var sh = (.5 - (xc == null ? .5 : xc))*2*d*Math.tan(B.camera.fov*Math.PI/360)*aspect();
-      B.follow(u.id, Math.cos(yaw)*sh, -Math.sin(yaw)*sh); look(Object.assign({}, ov, { dist:d })); }   // 行動中のキャラを追う（登る・飛び降りるも、立つ高さまで画面の真ん中に）
+      B.follow(u.id, Math.cos(yaw)*sh + s.dc, -Math.sin(yaw)*sh + s.dr); look(Object.assign({}, ov, { dist:d })); }   // 行動中のキャラを追う（登る・飛び降りるも、立つ高さまで画面の真ん中に）
     // 肩越し：撃つ人の後ろの低い所から相手を見る（撃つ人は画面の左寄り）
     function doShoulder(a, t){ stopOrbit(); mode = 'shoulder'; var S2 = D.shoulder;
       var dc = t.c - a.c, dr = t.r - a.r, d = Math.hypot(dc, dr) || 1, yaw = Math.atan2(dc, dr)*180/Math.PI + 180, y = yaw*Math.PI/180;
-      B.focus(a.c + dc*S2.ahead + Math.cos(y)*S2.side, a.r + dr*S2.ahead - Math.sin(y)*S2.side);
-      B.view({ tilt:S2.tilt, yaw:yaw, dist:d*S2.ahead + S2.back, lookY:S2.lookY, pitch:0 }); }
+      var aj = A('aim'), v = { tilt:S2.tilt, yaw:yaw }, s = shift(aj, d*S2.ahead + S2.back, v);   // 肩越しは向きが決まっているので、位置と大きさだけ
+      B.focus(a.c + dc*S2.ahead + Math.cos(y)*S2.side + s.dc, a.r + dr*S2.ahead - Math.sin(y)*S2.side + s.dr);
+      B.view({ tilt:S2.tilt, yaw:yaw, dist:s.d, lookY:S2.lookY, pitch:0 }); }
     // 移動：全体の画角（角度・向き・高さ）のまま、キャラを中心に zoom 倍だけ寄る
-    function doTop(u, v){ stopOrbit(); mode = 'top'; var ov = P('overview');
-      var d = overDist(ov) / Math.max(1, v.zoom || 1);   // 移動もキャラを真ん中へ（マップの端でも寄せる）
-      B.follow(u.id); look(Object.assign({}, ov, { dist:d })); }   // 歩く間も追う（高さも）
+    function doTop(u, v){ stopOrbit(); mode = 'top'; var ov = P('overview'), a = A('move'); ang(ov, a);
+      var s = shift(a, overDist(ov) / Math.max(1, v.zoom || 1), ov), d = s.d;   // 移動もキャラを真ん中へ（マップの端でも寄せる）
+      B.follow(u.id, s.dc, s.dr); look(Object.assign({}, ov, { dist:d })); }   // 歩く間も追う（高さも）
     // 見る所をマップの内側へ寄せる：画面の右向き・奥向きのそれぞれで、映る幅の半分がマップの端からはみ出さないように
     function clampFocus(c, r, d, v){
       var y = (v.yaw || 0)*Math.PI/180, t = Math.max(10, v.tilt || 60)*Math.PI/180, tan = Math.tan(B.camera.fov*Math.PI/360);
@@ -136,23 +153,26 @@
     }
     function doShow(list, force){
       list = list.filter(Boolean); if (!list.length) return;
-      if (mode !== 'show'){ stopOrbit(); look(P('attack')); mode = 'show'; force = true; }
+      var a = A('show'), v = ang(P('attack'), a), s = shift(a, v.dist, v);
+      if (mode !== 'show'){ stopOrbit(); look(Object.assign({}, v, { dist:s.d })); mode = 'show'; force = true; }
       if (!force && seen(list)) return;
       var c0 = 1e9, c1 = -1e9, r0 = 1e9, r1 = -1e9;
       list.forEach(function(q){ c0 = Math.min(c0, q.c); c1 = Math.max(c1, q.c); r0 = Math.min(r0, q.r); r1 = Math.max(r1, q.r); });
-      B.focus((c0 + c1)/2, (r0 + r1)/2);
+      B.focus((c0 + c1)/2 + s.dc, (r0 + r1)/2 + s.dr);
     }
     // 戦闘の流れからの指示（決めている間は覚えておくだけ）
     function cmd(fn){ last = fn; if (!held) fn(); }
 
     return {
-      overview:function(tilt){ cmd(function(){ var v = P('overview'); if (tilt) up(v, tilt); doOverview(v); }); },
+      overview:function(tilt){ cmd(function(){ var v = P('overview'); if (tilt) up(v, tilt); doOverview(v, tilt ? 'above' : 'all'); }); },
       follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
       closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },
       top:function(u){ cmd(function(){ doTop(u, P('move')); }); },
       shoulder:function(a, t){ cmd(function(){ doShoulder(a, t); }); },
       aside:function(size, xc, yc, tilt){ cmd(function(){ doAside(size, xc, yc, tilt); }); },
       show:function(list, force){ cmd(function(){ doShow(list, force); }); },
+      scene:function(){ return cur; },
+      refresh:function(){ mode = ''; if (last) last(); },
       preview:function(id, u, v){
         v = Object.assign({}, D.presets[id] || {}, v || {});
         if (id === 'overview') doOverview(v);
