@@ -32,6 +32,7 @@
 - `assets/fx/float-text.js` 浮かぶ文字（上の字幕をフェードで出し入れ・頭上のダメージ数字）
 - `assets/skilltable/skill-table.js` 技能表（リロードの行は表を開いたままその場で込める（opt reload）。「よく使う」は最近使った順・人ごとに端末に覚える。長い名前は少し小さく→…で切る→開いた行は横に流れる。行動の輪の「技能」で出す横の表。撃ち方のある銃は弾の絵＋レバーで切替・Pのドラムで選ぶ。押すと枠が下に開き回数を選んで確定。見本 tools/skill-table-sample.html）
 - `assets/board3d/board3d.js` 3D盤（床・壁・家具を three.js で描く。懐中電灯の本物の光と影、なめらかに追うカメラ。見本 tools/board3d-sample.html）
+- `assets/board3d/xray-outline.js` 透けて見える輪郭（物の向こうに隠れたキャラの隠れた部分だけふちを光らせる。味方は青・敵は赤。物は消さない。3D盤が読み込んでキャラに付ける。数値は DEFAULTS）
 - `assets/board3d/scenery.js` 背景の建物（クレーン・倉庫・街灯・陸地を形の組み合わせで作る。3D盤の addScenery から使う）
 - `assets/board3d/battle-camera.js` 戦闘のカメラ（場面ごと：全体・行動の輪・技能表・移動・攻撃。画角は CameraTuner で登録した値を使う）
 - `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える。type:'button' の項目も置ける）
