@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.92.1">
+<meta name="page-ver" content="1.92.2">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -497,6 +497,10 @@
     var k = chara(u); if (!k){ if ((n|0) < 50) setTimeout(function(){ arm(u, what, (n|0)+1); }, 300); return; }
     u.weapon = what; WeaponHold.hold(k, what); }
   function dirTo(a, b){ return Math.atan2(b.r-a.r, b.c-a.c)*180/Math.PI; }
+  // 銃を構えるのは撃つ時だけ：技能表で銃を選んだ時に構え、撃ち終えるか戻ったら下ろす。ふだんは銃を持ったまま下ろしている（戦闘の構えにしない）
+  function raiseGun(u, sk){ if (sk.id.indexOf('shoot_') === 0 && u.weapon !== sk.id.slice(6)) arm(u, sk.id.slice(6)); var k = chara(u); if (k && k.curName !== 'fire') k.play('fire', { holdAt:GUN.aim }); }
+  function lowerGun(u){ var k = chara(u); if (k && k.curName === 'fire') k.play('idle', { fade:.4 }); }
+  function idleMode(u){ return u.weapon ? 'normal' : 'battle'; }   // 銃を持つキャラは、こぶしを上げた構えにしない（銃を向けているように見えるので）
 
   // 障害物の隣か：まわり8マスに、置き物か自分より1段以上高い地面がある
   function nextToCover(u){
@@ -688,6 +692,7 @@
     },
     // 狙う時は、手番のキャラと敵が全員入るように（入っていれば動かさない）
     cam: function(m){ var st = BT && BT.state(), u = st && st.cur; if (!u) return;
+      if (m==='turn') lowerGun(u);   // 技能表や狙いから戻った・撃ち終えた：銃を下ろす
       if (m==='target'){ camHome(); if (st.shoot || st.arc) showAim(u, st.arc); } },
     openRing: function(u, items, pts, pick, close){
       renderHP(); var p = ringPos();
@@ -699,7 +704,7 @@
       camU = u; miniMap(true);   // 全体の画角のままカメラを引いて、マップを左に小さく（技能表にかぶらない）
       var tb = SkillTable.open({ parent:stage, who:u.id, skills:skills, points:pts, sound:function(k){ if (k==='mode') SND.ui('switch', true); },
         reload:reload ? function(sk){ return Promise.resolve(reload(sk)); } : null,   // リロードの行：表を開いたまま込める
-        pick:function(){ miniMap(false); backLater(); return pick.apply(this, arguments); }, close:function(){ miniMap(false); backLater(); return close.apply(this, arguments); } });
+        pick:function(sk){ miniMap(false); backLater(); if (sk && sk.shoot) raiseGun(u, sk); return pick.apply(this, arguments); }, close:function(){ miniMap(false); backLater(); return close.apply(this, arguments); } });
       backBtn(function(){ tb.close(); }); },
     path: findPath, pathCost: pathCost, confirmMove: confirmMove, movePreview: movePreview, routes: routes, blocked: blocked, unitAt: unitAt, canSee: canSee,
     nextToCover: nextToCover, canProne: function(u){ return !!feetCell(u); },
@@ -994,9 +999,9 @@
   // 戦闘の構えにしてから手番を始める（キャラの読み込みを少し待つ）
   function begin(){
     SND.amb(MAPS[mapId].amb, { vol:.6 }); SND.se('戦闘突入音'); playBgm();
-    UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode('battle'); });
+    UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode(idleMode(u)); });
     say('戦闘開始');
-    setTimeout(function(){ UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode('battle'); }); BT.start(); }, 1800);
+    setTimeout(function(){ UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode(idleMode(u)); }); BT.start(); }, 1800);
   }
 
   // 押した所：移動を選んでいる時は床のマスを優先（キャラの頭の向こうのマスも選べる）、それ以外は体に重なったキャラを優先
