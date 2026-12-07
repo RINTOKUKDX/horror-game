@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.93.1">
+<meta name="page-ver" content="1.94.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -80,7 +80,7 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.93.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.94.0"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.92.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.73.0"></script>
 <script src="../assets/manifest.js?v=1.73.0"></script>
@@ -98,7 +98,7 @@
 <script src="../assets/model3d/motion-lab.js?v=1.87.0"></script>
 <script type="module" src="../assets/model3d/chara3d.js?v=1.93.1"></script>
 <script type="module" src="../assets/model3d/weapon-hold.js?v=1.92.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.91.0"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.94.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/move-preview.js?v=1.91.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
@@ -440,8 +440,12 @@
     if (u.side === 'ally'){ aims.shoot = foes.map(function(e){ return previewTarget(at, e, false, SHOOT_RATE); }); if (hasThrow(u)) aims.throw = foes.map(function(e){ return previewTarget(at, e, true, rateOf('throw')); }); }
     else if (u.ranged) aims.shoot = foes.map(function(e){ return previewTarget(at, e, false, 0, true); });
     if (opt && opt.auto && CSW && CSW.mode() === 'turn'){ MPU = u; CAM.show([u, at], true); }   // 敵の下見：今いる所と行き先が両方入るように
-    MP.show({ unit:u, to:at, path:path, left:pts - cost, melee:1, reach:u.reach || 1, aims:aims, buttons:!(opt && opt.auto),
-      dir:Math.atan2(end[1] - prev[1], end[0] - prev[0])*180/Math.PI, go:go, cancel:function(){ say('どこへ動く？（残り'+pts+'P）'); } });
+    var auto = !!(opt && opt.auto);
+    if (!auto && CAM) CAM.ghost(at);   // 味方の下見：半透明のキャラを基準に映す（カメラの調整の場面「移動の下見」）
+    MP.show({ unit:u, to:at, path:path, left:pts - cost, melee:1, reach:u.reach || 1, aims:aims, buttons:!auto,
+      dir:Math.atan2(end[1] - prev[1], end[0] - prev[0])*180/Math.PI,
+      go:go && function(){ if (CAM) CAM.top(u); go(); },   // 移動する：本物のキャラへカメラを戻して歩く
+      cancel:function(){ if (CAM) CAM.top(u); say('どこへ動く？（残り'+pts+'P）'); } });
     say('');
   }
   // 行動Pで行けるマス
@@ -733,7 +737,7 @@
       return { refund:refund };
     },
     face: function(u, t){ B.faceUnit(u.id, dirTo(u, t));
-      if (AIMCAM && AIMCAM.u===u && AIMCAM.t===t){ aimCam(); return; }   // 狙っている最中は狙いの画角のまま（画面を動かしていたら、敵を押した時の画角へ戻す）
+      if (AIMCAM && AIMCAM.u===u && AIMCAM.t===t) return;   // 狙っている最中は狙いの画角のまま（指で少し変えた角度もそのまま射撃へ）
       CAM.show([u, t]); },   // 攻撃は同じ画面のまま、二人が入るように
     anim: function(u, name, opt){ var k = chara(u);
       if (k){ if (name==='fire' && u.side==='ally') k.play('fire', { holdAt:GUN.aim }); else if (name==='throw') k.play('slash', { from:THROW.from, holdAt:THROW.hold }); else k.play(name, opt); }   // 投擲は振りかぶったまま止めてダイスへ   // 味方の銃は構えたまま止めてダイスへ
@@ -1053,7 +1057,7 @@
     onStart:function(){ var D = diceBox(); if (D && D.rattle) D.rattle(QuickDice.DEFAULTS.spin); else SND.se(DICE_SE.spin[0], DICE_SE.spin[1]); },   // 転がる音は味方のダイスと同じ
     onStop:function(){ SND.se(DICE_SE.stop[0], DICE_SE.stop[1]); } }, o); }   // 敵が構えた時の暗さ（味方の狙いより明るめ）・照準が絞れてからダイスまでの間（ミリ秒）   // 銃の動き：aim＝構え終わる秒（ここで止めてダイス）、lower＝撃ち終わって下ろすまでのミリ秒
   var lastRound = 0, approachZ = 0, FX = null, HF = null, BF = null, QD = null, TF = null, SP = null, CT = null;
-  var CAM_NAMES = { all:'全体', above:'真上', turn:'手番', skill:'技能表（手番）', aside:'技能表（全体・真上）', move:'移動', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
+  var CAM_NAMES = { all:'全体', above:'真上', turn:'手番', skill:'技能表（手番）', aside:'技能表（全体・真上）', move:'移動', ghost:'移動の下見', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
   // カメラの調整：設定を閉じて、今の画面のまま指で位置・大きさ・角度を決める（部品 CameraTuner）
   function adjustCam(){
     if (!CAM || !CT || CT.editing()) return;
