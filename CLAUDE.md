@@ -44,7 +44,7 @@
 - `assets/board3d/battle-camera.js` 戦闘のカメラ（場面ごと：全体・行動の輪・技能表・移動・攻撃。画角は CameraTuner で登録した値を使う。行動中のキャラは高さ込みで追って画面の真ん中（技能表の時は空いた所の真ん中）。全体・真上はマップの四隅を映して測り、ページの飾り frame をよけて余白をそろえて収める）
 - `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える。type:'button' の項目も置ける）
 - `assets/board3d/cam-switch.js` カメラの切り替え（右上の小さなボタン。押すたびに 手番→全体→真上 と回る。選んだものは端末に覚える。set でページがマップごとの最初の見え方に戻す。カメラを動かすのはページ側で BattleCamera.follow／overview(tilt)）
-- `assets/board3d/camera-tuner.js` 画角を決める（場面ごとの基準の画角を指で決めて登録。上の帯のつまみで見る高さ・横位置・回る速さ。端末に覚える）
+- `assets/board3d/camera-tuner.js` カメラの調整（⚙の「今の画面のカメラを調整する」で、今の画面のまま指で位置・大きさ、角度タブで角度を決める。キャラが真ん中の場面はキャラ基準、全体・真上はマップの真ん中基準。マップごと・場面ごとに端末に覚える。「デフォルトに設定」は場面ごとに1つだけで、自分の値が無いマップに使う。上乗せするのは BattleCamera の adjust）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
 - `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。ボタンの音 ui（knock＝木のコッ・switch＝カチッ、決定は強め）。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
 - `assets/battle/guard-rules.js` 体勢のルール（行動の輪の「体勢」＝防御・庇う・隠密・伏せるの計算だけ。防御・庇うは手番が終わる・ダメージ半分・庇う3×3。隠密・伏せるはどこでも・手番は終わらず移動で解ける・1段でも射線を切る。伏せるは2マス・立つのに rise P・近くで殴られやすい。数値は DEFAULTS）

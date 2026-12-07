@@ -1,78 +1,137 @@
-// 画角を決める（CameraTuner）
-// 場面ごとの「基準の画角」を、プレイヤーが指で決めて登録する部品。登録した画角はこの端末に覚える。
-// 決めている間は画面の上に細い帯が出る。指でなぞる＝回す・角度、2本指＝寄る・引く（3D盤の操作）。
-// 指では動かせない値（見る高さ・キャラの横位置・回る速さ）は帯の中のつまみで決める。
+// カメラの調整（CameraTuner）
+// 今映っている画面のまま、カメラの位置（上下左右）・大きさ（ズーム）・角度を指で決めて覚える部品。動かすのは戦闘のカメラ（BattleCamera）。
+// 覚え方：キャラが真ん中の場面は「キャラからどれだけずらす・寄る」、全体・真上は「マップの真ん中からどれだけずらす・寄る」。
+// 値は { x, y：画面の幅・高さに対してずらす割合（右・上が＋）, k：寄る倍率, tilt・yaw：角度（角度タブで決めた時だけ） }。
+// マップごと・場面ごとに覚える。「デフォルトに設定」をオンにした値は、自分の値が無いほかのマップのその場面でも使う（デフォルトは場面ごとに1つだけ）。
 //
-//   var ct = CameraTuner.create({ key:'battle3dCam', board:b, scenes:{ overview:{ name:'全体', value:{…}, knobs:[…] }, … } });
-//   ct.get('ring') → 登録した画角（無ければ value）
-//   ct.edit('ring', { show:function(v){ 今の値で画面を見せる }, done:function(v){ 登録した } , cancel })
-//   ct.reset('ring')   ct.resetAll()
-//   base:'別のkey' を渡すと、自分で登録していない場面はそのkeyの登録を使う（例：どのマップも埠頭の画角を基準に）
-//   onSave(id) 登録した・初めに戻した時に呼ばれる   CameraTuner.clear(key, id) そのkeyの場面の登録を消す（基準に戻す）
-//   knobs：[{ key:'lookY', label:'見る高さ', min:0, max:3, step:.05 }, …]
+//   var ct = CameraTuner.create({ key:'battle3dCamAdj', names:{ turn:'手番', … } });
+//   ct.setMap('dock')                 今のマップ
+//   ct.get('turn') → 値（このマップの値 → デフォルト → null）
+//   ct.edit('turn', { refresh:function(){ 今の値で映し直す }, view:function(){ return { tilt, yaw }; 今の角度 }, done, cancel })
+//   ct.editing()  ct.resetMap()（このマップの値をすべて消す）  ct.resetAll()
 (function(){
-  var VERSION = '1.1.0';
-  var DEFAULTS = { fade:.25 };
+  var VERSION = '2.0.0';
+  var DEFAULTS = {
+    fade:.25,
+    k:[.35, 4],          // 大きさの範囲
+    xy:.6,               // ずらせる幅（画面の割合）
+    tilt:[10, 89.5],     // 角度（見下ろす）の範囲
+    yawPerPx:.35, tiltPerPx:.25   // 角度タブ：指1pxで回る・傾く量（度）
+  };
 
   var css = ''
-    + '.ctBar{position:fixed;left:50%;top:8px;transform:translate(-50%,-8px);z-index:70;width:min(720px,calc(100% - 16px));background:rgba(16,13,12,.92);border:1px solid #c7b07c;border-radius:6px;color:#e8e2da;'
-    + 'font-family:"Noto Serif JP","Yu Mincho",serif;padding:6px 10px;opacity:0;transition:opacity .25s ease,transform .25s ease;}'
+    + '.ctBar{position:fixed;left:50%;top:8px;transform:translate(-50%,-8px);z-index:121;width:min(760px,calc(100% - 16px));background:rgba(16,13,12,.9);border:1px solid #c7b07c;border-radius:6px;color:#e8e2da;'
+    + 'font-family:"Noto Serif JP","Yu Mincho",serif;padding:6px 10px;opacity:0;transition:opacity .25s ease,transform .25s ease;box-sizing:border-box;}'
     + '.ctBar.on{opacity:1;transform:translate(-50%,0);}'
-    + '.ctTop{display:flex;align-items:center;gap:8px;}'
-    + '.ctTop b{flex:1;font-weight:normal;font-size:13px;color:#c7b07c;}'
-    + '.ctTop small{display:block;font-size:11px;color:#928b82;}'
+    + '.ctRow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}'
+    + '.ctRow+.ctRow{margin-top:5px;}'
+    + '.ctTitle{flex:1;min-width:140px;font-size:13px;color:#c7b07c;}'
+    + '.ctTitle small{display:block;font-size:11px;color:#928b82;}'
     + '.ctBtn{font:inherit;font-size:13px;padding:6px 12px;background:#1d1712;color:#c7b07c;border:1px solid #6b5a3a;border-radius:4px;white-space:nowrap;}'
     + '.ctBtn.main{background:#3a2a14;color:#f3e3bd;border-color:#c7a35a;}'
-    + '.ctKnobs{display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;}'
-    + '.ctK{flex:1;min-width:140px;font-size:11px;color:#cfc6b8;}'
-    + '.ctK div{display:flex;justify-content:space-between;}'
-    + '.ctK b{font-weight:normal;color:#c7b07c;}'
-    + '.ctK input{width:100%;accent-color:#c7b07c;touch-action:none;margin:0;}';
-  function inject(){ if (document.getElementById('ct-css')) return; var s = document.createElement('style'); s.id = 'ct-css'; s.textContent = css; document.head.appendChild(s); }
+    + '.ctTabs{display:flex;border:1px solid #6b5a3a;border-radius:4px;overflow:hidden;}'
+    + '.ctTab{font:inherit;font-size:12px;padding:5px 12px;background:#1d1712;color:#928b82;border:0;}'
+    + '.ctTab.on{background:#3a2a14;color:#f3e3bd;}'
+    + '.ctSw{display:flex;align-items:center;gap:6px;font-size:12px;color:#cfc6b8;margin-left:auto;}'
+    + '.ctSw i{position:relative;width:38px;height:20px;border-radius:10px;background:#2a221b;border:1px solid #6b5a3a;transition:background .2s;}'
+    + '.ctSw i:after{content:"";position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#928b82;transition:left .2s,background .2s;}'
+    + '.ctSw.on i{background:#5a4320;}'
+    + '.ctSw.on i:after{left:20px;background:#f3d58a;}'
+    + '.ctVal{font-size:11px;color:#928b82;min-width:120px;}'
+    + '.ctCover{position:fixed;inset:0;z-index:120;touch-action:none;}';
+  function inject(){ if (document.getElementById('ct-css2')) return; var s = document.createElement('style'); s.id = 'ct-css2'; s.textContent = css; document.head.appendChild(s); }
+  function clamp(v, a, b){ return Math.max(a, Math.min(b, v)); }
+  function copy(v){ return v ? JSON.parse(JSON.stringify(v)) : null; }
 
   function create(o){
-    var B = o.board, scenes = o.scenes || {}, saved = {};
-    try { saved = JSON.parse(localStorage.getItem(o.key) || '{}') || {}; } catch(_){ saved = {}; }
-    function save(){ try { localStorage.setItem(o.key, JSON.stringify(saved)); } catch(_){} }
-    function load(k){ try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(_){ return {}; } }
-    function get(id){ var S = scenes[id] || {}, bs = o.base && o.base !== o.key ? load(o.base)[id] : null; return Object.assign({}, S.value || {}, bs || {}, saved[id] || {}); }
+    var D = DEFAULTS, names = o.names || {}, map = o.map || '', data = { maps:{}, def:{} };
+    try { data = Object.assign(data, JSON.parse(localStorage.getItem(o.key) || '{}') || {}); } catch(_){}
+    function save(){ try { localStorage.setItem(o.key, JSON.stringify(data)); } catch(_){} }
+    function own(sc){ var m = data.maps[map]; return m && m[sc] || null; }
+    function def(sc){ return data.def[sc] || null; }
+    var ed = null;   // 調整中 { sc, w, on }
 
-    var bar = null;
-    function edit(id, cb){
-      inject(); cb = cb || {}; if (bar) bar.remove();
-      var S = scenes[id] || {}, v = get(id);
-      bar = document.createElement('div'); bar.className = 'ctBar';
-      var top = document.createElement('div'); top.className = 'ctTop';
-      var t = document.createElement('b'); t.textContent = '「' + (S.name || id) + '」の画角';
-      var hint = document.createElement('small'); hint.textContent = 'なぞる＝回す・角度　2本指＝寄る・引く'; t.appendChild(hint);
-      var ok = document.createElement('button'); ok.className = 'ctBtn main'; ok.textContent = '登録';
-      var rs = document.createElement('button'); rs.className = 'ctBtn'; rs.textContent = '元に戻す';
-      var no = document.createElement('button'); no.className = 'ctBtn'; no.textContent = 'やめる';
-      top.appendChild(t); top.appendChild(rs); top.appendChild(no); top.appendChild(ok); bar.appendChild(top);
-      var knobs = document.createElement('div'); knobs.className = 'ctKnobs'; var inps = {};
-      (S.knobs || []).forEach(function(k){
-        var w = document.createElement('label'); w.className = 'ctK';
-        w.innerHTML = '<div><span></span><b></b></div><input type="range">';
-        w.querySelector('span').textContent = k.label;
-        var out = w.querySelector('b'), inp = w.querySelector('input');
-        inp.min = k.min; inp.max = k.max; inp.step = k.step || .05; inp.value = v[k.key] != null ? v[k.key] : 0; out.textContent = (+inp.value).toFixed(2).replace(/\.?0+$/, '') || '0';
-        inp.oninput = function(){ v[k.key] = +inp.value; out.textContent = String(Math.round(v[k.key]*100)/100); var now = Object.assign({}, v, view()); if (cb.show) cb.show(now, true); };
-        inps[k.key] = inp; knobs.appendChild(w);
-      });
-      if ((S.knobs || []).length) bar.appendChild(knobs);
-      document.body.appendChild(bar);
-      requestAnimationFrame(function(){ bar.classList.add('on'); });
-      function view(){ var g = B.getView(), r = {}; (S.take || ['tilt', 'yaw', 'dist', 'pitch']).forEach(function(k){ r[k] = Math.round(g[k]*100)/100; }); return r; }
-      function close(){ var b = bar; bar = null; if (!b) return; b.classList.remove('on'); setTimeout(function(){ b.remove(); }, DEFAULTS.fade*1000 + 50); }
-      ok.onclick = function(){ saved[id] = Object.assign({}, v, view()); save(); close(); if (o.onSave) o.onSave(id); if (cb.done) cb.done(get(id)); };
-      no.onclick = function(){ close(); if (cb.cancel) cb.cancel(); };
-      rs.onclick = function(){ delete saved[id]; save(); if (o.onSave) o.onSave(id); v = get(id); Object.keys(inps).forEach(function(k){ inps[k].value = v[k] != null ? v[k] : 0; inps[k].oninput(); }); if (cb.show) cb.show(v); };
-      if (cb.show) cb.show(v);
+    function get(sc){
+      if (ed && ed.sc === sc) return ed.w || (def(sc) && def(sc).map !== map ? def(sc).v : null);
+      return own(sc) || (def(sc) && def(sc).v) || null;
     }
-    return { get:get, edit:edit, editing:function(){ return !!bar; },
-      reset:function(id){ delete saved[id]; save(); if (o.onSave) o.onSave(id); }, resetAll:function(){ var ks = Object.keys(saved); saved = {}; save(); if (o.onSave) ks.forEach(function(id){ o.onSave(id); }); } };
+
+    function edit(sc, cb){
+      inject(); cb = cb || {}; if (ed) return;
+      var d0 = def(sc), first = copy(own(sc) || (d0 && d0.v)), on0 = !!(d0 && d0.map === map);
+      ed = { sc:sc, w:first, on:on0, dirty:false };
+      var tab = 'pos';
+      var cover = document.createElement('div'); cover.className = 'ctCover';
+      var bar = document.createElement('div'); bar.className = 'ctBar';
+      bar.innerHTML = '<div class="ctRow"><div class="ctTitle"></div><button class="ctBtn" data-k="reset">元に戻す</button><button class="ctBtn" data-k="no">やめる</button><button class="ctBtn main" data-k="ok">決定</button></div>'
+        + '<div class="ctRow"><div class="ctTabs"><button class="ctTab on" data-t="pos">位置・大きさ</button><button class="ctTab" data-t="ang">角度</button></div><span class="ctVal"></span>'
+        + '<label class="ctSw"><i></i>デフォルトに設定</label></div>';
+      var title = bar.querySelector('.ctTitle'), val = bar.querySelector('.ctVal'), sw = bar.querySelector('.ctSw');
+      function hint(){ return tab === 'pos' ? '指で動かす＝位置　2本指でつまむ＝大きさ' : '左右になぞる＝回す　上下になぞる＝傾ける'; }
+      function paint(){
+        title.innerHTML = ''; title.appendChild(document.createTextNode('「' + (names[sc] || sc) + '」のカメラ（このマップ）'));
+        var s = document.createElement('small'); s.textContent = hint(); title.appendChild(s);
+        var w = get(sc) || {};
+        val.textContent = tab === 'pos' ? '大きさ ×' + (w.k || 1).toFixed(2) : (w.tilt != null ? '傾き ' + Math.round(w.tilt) + '°　向き ' + Math.round(w.yaw || 0) + '°' : '角度：いつもどおり');
+        sw.classList.toggle('on', ed.on);
+        bar.querySelectorAll('.ctTab').forEach(function(b){ b.classList.toggle('on', b.dataset.t === tab); });
+      }
+      function work(){ if (!ed.w) ed.w = copy(get(sc)) || {}; ed.dirty = true; return ed.w; }
+      function changed(){ paint(); if (cb.refresh) cb.refresh(); }
+
+      // 指の操作（画面全体を覆って、盤やキャラには触らせない）
+      var pts = {}, last = null;
+      function list(){ return Object.keys(pts).map(function(k){ return pts[k]; }); }
+      function snap(){ var l = list(); if (l.length >= 2) return { n:2, d:Math.hypot(l[0].x - l[1].x, l[0].y - l[1].y), x:(l[0].x + l[1].x)/2, y:(l[0].y + l[1].y)/2 }; if (l.length === 1) return { n:1, x:l[0].x, y:l[0].y }; return null; }
+      cover.addEventListener('pointerdown', function(e){ pts[e.pointerId] = { x:e.clientX, y:e.clientY }; try{ cover.setPointerCapture(e.pointerId); }catch(_){} last = snap(); });
+      cover.addEventListener('pointermove', function(e){
+        if (!pts[e.pointerId]) return; pts[e.pointerId] = { x:e.clientX, y:e.clientY };
+        var s = snap(); if (!s || !last || s.n !== last.n){ last = s; return; }
+        var w = work(), W = window.innerWidth || 1, H = window.innerHeight || 1, dx = s.x - last.x, dy = s.y - last.y;
+        if (s.n === 2 && last.d > 0) w.k = clamp((w.k || 1) * s.d / last.d, D.k[0], D.k[1]);
+        if (tab === 'pos'){ w.x = clamp((w.x || 0) + dx/W, -D.xy, D.xy); w.y = clamp((w.y || 0) - dy/H, -D.xy, D.xy); }
+        else if (s.n === 1){
+          if (w.tilt == null){ var g = (cb.view && cb.view()) || {}; w.tilt = g.tilt != null ? g.tilt : 60; w.yaw = g.yaw || 0; }
+          w.yaw = (w.yaw || 0) - dx*D.yawPerPx; w.tilt = clamp(w.tilt + dy*D.tiltPerPx, D.tilt[0], D.tilt[1]);
+        }
+        last = s; changed();
+      });
+      function up(e){ delete pts[e.pointerId]; last = snap(); }
+      cover.addEventListener('pointerup', up); cover.addEventListener('pointercancel', up);
+
+      bar.querySelectorAll('.ctTab').forEach(function(b){ b.onclick = function(){ tab = b.dataset.t; paint(); }; });
+      sw.onclick = function(e){ e.preventDefault(); ed.on = !ed.on; ed.dirty = true; if (ed.on && !ed.w) ed.w = copy(get(sc)) || {}; changed(); };
+      bar.querySelector('[data-k="reset"]').onclick = function(){
+        if (tab === 'ang'){ var w = work(); delete w.tilt; delete w.yaw; }   // 角度タブ：角度だけ戻す
+        else { ed.w = null; ed.dirty = true; if (ed.on) ed.w = {}; }        // 位置・大きさタブ：このマップの値を消す
+        changed();
+      };
+      function close(){
+        var c = cover, b = bar; ed = null; c.remove(); b.classList.remove('on');
+        setTimeout(function(){ b.remove(); }, D.fade*1000 + 50);
+      }
+      bar.querySelector('[data-k="no"]').onclick = function(){ close(); if (cb.refresh) cb.refresh(); if (cb.cancel) cb.cancel(); };
+      bar.querySelector('[data-k="ok"]').onclick = function(){
+        if (ed.dirty){
+          var w = ed.w, M = data.maps[map] = data.maps[map] || {};
+          if (w) M[sc] = w; else delete M[sc];
+          if (ed.on) data.def[sc] = { map:map, v:copy(w) || {} };          // デフォルトは1つだけ：前にオンだったマップは外れる
+          else if (def(sc) && def(sc).map === map) delete data.def[sc];
+          save();
+        }
+        var on = ed.on; close(); if (cb.done) cb.done(get(sc), on);
+      };
+      document.body.appendChild(cover); document.body.appendChild(bar);
+      paint();
+      requestAnimationFrame(function(){ bar.classList.add('on'); });
+    }
+
+    return { get:get, edit:edit, editing:function(){ return !!ed; },
+      setMap:function(m){ map = m; },
+      isDefault:function(sc){ var d = def(sc); return !!(d && d.map === map); },
+      resetMap:function(){ var M = data.maps[map] || {}; Object.keys(data.def).forEach(function(sc){ if (data.def[sc].map === map) delete data.def[sc]; }); delete data.maps[map]; save(); return Object.keys(M).length; },
+      resetAll:function(){ data = { maps:{}, def:{} }; save(); } };
   }
 
-  function clear(key, id){ try { var s = JSON.parse(localStorage.getItem(key) || '{}') || {}; delete s[id]; localStorage.setItem(key, JSON.stringify(s)); } catch(_){} }
-  window.CameraTuner = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create, clear:clear };
+  window.CameraTuner = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
 })();
