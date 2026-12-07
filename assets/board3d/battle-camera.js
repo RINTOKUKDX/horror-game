@@ -24,7 +24,7 @@
 //   cam.fixed()  基準なし：マップの真ん中から決まった距離で映す（飾りに合わせない）   cam.lookAround(true/false)  見渡す（真上・指で動かす）
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.12.0';
+  var VERSION = '3.12.1';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -72,7 +72,8 @@
     function doOverview(v, sc, fixed){
       stopOrbit(); mode = 'overview';
       var a = A(sc || 'all'); ang(v, a);
-      var f = fixed ? { c:(cols-1)/2, r:(rows-1)/2, d:overDist(Object.assign({}, v, { dist:0 })) } : fitMap(v), s = shift(a, f.d, v);   // fixed＝基準なし：飾りに合わせて収めず、決まった距離から B.focus(f.c + s.dc, f.r + s.dr, 0); look(Object.assign({}, v, { dist:s.d }));
+      var f = fixed ? { c:(cols-1)/2, r:(rows-1)/2, d:overDist(Object.assign({}, v, { dist:0 })) } : fitMap(v), s = shift(a, f.d, v);   // fixed＝基準なし：飾りに合わせて収めず、決まった距離から
+      B.focus(f.c + s.dc, f.r + s.dr, 0); look(Object.assign({}, v, { dist:s.d }));
     }
     // 全体：マップの見える範囲（各マスの上面の四隅）を実際に映して測り、ページの飾り（o.frame の px）をよけた枠に、上下左右の余白をそろえて収める
     function fitMap(v){

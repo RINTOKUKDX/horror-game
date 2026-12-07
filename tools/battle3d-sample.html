@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.96.0">
+<meta name="page-ver" content="1.96.1">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -81,9 +81,9 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.95.0"></script>
-<script src="../assets/board3d/cam-switch.js?v=1.96.0"></script>
-<script src="../assets/fx/look-frame.js?v=1.96.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.96.1"></script>
+<script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
+<script src="../assets/fx/look-frame.js?v=1.96.1"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.96.0"></script>
 <script src="../assets/manifest.js?v=1.73.0"></script>
@@ -645,11 +645,12 @@
     } else { lookObs.disconnect(); lookHidden.forEach(function(c){ c.classList.remove('lookHide'); }); lookHidden = []; if (CAM) CAM.lookAround(false); }
     if (LF) LF.show(on);   // 監視カメラ風の見た目・ときどきザザッ（部品 LookFrame）
     SND.muffle(on);        // BGM を籠った音に（音係）
-    // 見渡す間は「🎥 もどる」を右上の角に、⚙設定はその左へ
-    if (CSW && gear){ if (!gearHome) gearHome = gear.style.right; gear.style.transition = 'right .3s ease';
-      CSW.place(on ? gearHome : null); gear.style.right = on ? Math.round(parseFloat(gearHome) + CSW.el.getBoundingClientRect().width + 6) + 'px' : gearHome; }
+    gearPlace();
   }
-  var LF = null, gearHome = '', spActAt = -1e9;
+  // 🎥 はいつも右上の角、⚙設定はその左（「🎥 もどる」で幅が変わるたびに合わせる）
+  function gearPlace(){ var gear = document.querySelector('.spBtn'); if (!CSW || !gear) return; gear.style.transition = 'right .3s ease';
+    gear.style.right = Math.round(8 + CSW.el.getBoundingClientRect().width + 6) + 'px'; }
+  var LF = null, spActAt = -1e9;
   var lookObs = new MutationObserver(function(ms){ if (!LOOK) return; var cv = B.renderer.domElement;
     ms.forEach(function(m){ Array.prototype.forEach.call(m.addedNodes, function(c){
       if (c.nodeType !== 1 || c.contains(cv) || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.classList.contains('ctCover') || c.classList.contains('ctBar') || c === (LF && LF.el)) return;
@@ -1062,9 +1063,9 @@
     B = Board3D.create({ canvas:$('cv'), onTap:tapped });
     window.board3d = B;   // 確認用
     loadMap(mapId); setupSettings();
-    (function(){ var g = document.querySelector('.spBtn'), r = g ? Math.round(innerWidth - g.getBoundingClientRect().left + 6) : 96;
-      CSW = CamSwitch.create({ parent:document.body, right:r + 'px', top:'8px', sound:function(){ SND.ui('switch', true); if (window.Haptic) Haptic.tick(); }, onChange:setLook }); })();
-    LF = LookFrame.create({ canvas:B.renderer.domElement, parent:stage, onStatic:function(sec){ SND.static(sec); } }); LF.level(SP.get('lookFrame'));
+    (function(){
+      CSW = CamSwitch.create({ parent:document.body, right:'8px', top:'8px', sound:function(){ SND.ui('switch', true); if (window.Haptic) Haptic.tick(); }, onChange:setLook }); gearPlace(); })();
+    LF = LookFrame.create({ canvas:B.renderer.domElement, parent:stage, onStatic:function(sec, vol){ SND.static(sec, vol); } }); LF.level(SP.get('lookFrame'));
     // 見た目（「見た目の見本」で選んだ空と天気・質感・フィルムノイズ）。部品 LookSettings が当てる
     $('vig').style.display = 'none';   // 四隅の暗さは画面効果の方で出す
     FX = ScreenFX.create({ root:stage }); FX.el.style.zIndex = '2';
