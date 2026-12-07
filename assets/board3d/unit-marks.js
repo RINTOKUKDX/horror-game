@@ -10,11 +10,11 @@
 //   um.show(true / false)                      // 出す・消す（フェード）
 // 1マス＝長さ1。数値は DEFAULTS に集約。
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var DEFAULTS = {
     ally: 0x4a9bff, enemy: 0xff3b3b, cur: 0xffd45a,
     size: 1.5,        // 輪の大きさ（マス）
-    glow: .9,         // 敵の光のにじみの強さ
+    glow: 1,         // 敵の光のにじみの強さ
     breath: 1.6,      // 敵の光が息をする速さ
     pulse: 3,         // 今のターンの脈打つ速さ
     fade: 5,          // 出る・消える速さ
@@ -27,9 +27,9 @@
   // 敵：ふわっとした光のにじみ＋ぼかした輪
   function glowTex(T, col){ return tex(T, function(g){
     var gr = g.createRadialGradient(128, 128, 20, 128, 128, 126), c = hex(col);
-    gr.addColorStop(0, 'rgba(255,60,60,0)'); gr.addColorStop(.45, 'rgba(255,60,60,.28)'); gr.addColorStop(.62, 'rgba(255,90,90,.5)'); gr.addColorStop(1, 'rgba(255,60,60,0)');
+    gr.addColorStop(0, 'rgba(230,20,20,0)'); gr.addColorStop(.45, 'rgba(230,20,20,.35)'); gr.addColorStop(.62, 'rgba(240,30,30,.6)'); gr.addColorStop(1, 'rgba(255,60,60,0)');
     g.fillStyle = gr; g.fillRect(0, 0, 256, 256);
-    g.shadowColor = c; g.shadowBlur = 22; g.strokeStyle = '#ff9a9a'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 78, 0, Math.PI*2); g.stroke(); }); }
+    g.shadowColor = c; g.shadowBlur = 22; g.strokeStyle = '#ff2a2a'; g.lineWidth = 12; g.beginPath(); g.arc(128, 128, 78, 0, Math.PI*2); g.stroke(); }); }
   // 今のターン：金の二重輪
   function curTex(T, col){ return tex(T, function(g){ g.strokeStyle = hex(col); g.shadowColor = hex(col); g.shadowBlur = 14;
     g.lineWidth = 14; g.beginPath(); g.arc(128, 128, 78, 0, Math.PI*2); g.stroke();
@@ -51,7 +51,7 @@
       (units || []).forEach(function(u){
         if (u.hp <= 0) return; seen[u.id] = 1;
         var it = items[u.id], kind = u.side === 'enemy' ? 'enemy' : 'ally';
-        if (!it || it.kind !== kind){ if (it) drop(u.id); it = items[u.id] = { kind:kind, main:mk(kind, kind === 'enemy'), cur:null, k:0, goal:1, pos:null }; }
+        if (!it || it.kind !== kind){ if (it) drop(u.id); it = items[u.id] = { kind:kind, main:mk(kind, false), cur:null, k:0, goal:1, pos:null }; }
         it.goal = 1;
       });
       Object.keys(items).forEach(function(id){ if (!seen[id]) items[id].goal = 0; });   // 倒れた・いなくなったらフェードで消す
