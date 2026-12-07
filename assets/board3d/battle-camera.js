@@ -22,9 +22,10 @@
 //   場面 ghost＝移動の下見（半透明のキャラが基準）   cam.ghost({ c, r })   cam.ghostStyle('turn'|'fixed')  下見のカメラ：キャラの位置で回り込む／角度はそのままマップからはみ出さない
 //   create の screen() があれば、場面の名前はそれを使う（ページの今の画面：出番・リング・移動…）
 //   cam.fixed()  基準なし：マップの真ん中から決まった距離で映す（飾りに合わせない）   cam.lookAround(true/false)  見渡す（真上・指で動かす）
+//   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.13.0';
+  var VERSION = '3.14.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -36,7 +37,8 @@
     shoulderProne: { tilt:24, side:1.1, back:3, lookY:.6 },   // 撃つ人が伏せている時の肩越し（低いと床や体にめり込むので、少し上から）
     aimFree: { yaw:20, up:22, down:4 },   // 構えるボタンが出ている間に指で変えてよい角度（左右・上へ・下へ。度）   // 肩越し：見下ろす角度・相手までの何割の所を見るか・横へずらす（撃つ人が左に）・後ろへ引く・見る高さ
     ghostTurn: { dead:.22, full:.5, max:180, step:20, toCenter:.3 },   // 下見「回る」：中心からこの割合（マップの半分の広さ比）までは回らない・full で回りきる・最大の回る角度・これより小さい変化は回らない（あそび）・見る所を中心へ寄せる割合
-    ghostFixed: { back:.18 },               // 下見「回らない」：キャラが端に行くほど引く割合
+    ghostFixed: { back:.18 },
+    ringYaw: 25,                            // リング：キャラの真後ろからこの角度だけ斜めから見始める（度）               // 下見「回らない」：キャラが端に行くほど引く割合
     above: 89.5, aboveYaw: 0,               // 真上から見る時の角度・向き（マップがまっすぐ映る向き）
     keep: .55,                              // move：寄せてもキャラが画面の内側（真ん中からこの割合まで）に残るように
     edge: .8,                               // move：マップの端をどこまで画面の端に近づけてよいか（小さいほどマップの外が少し映る）
@@ -131,6 +133,20 @@
       yaw = (ov.yaw || 0)*Math.PI/180;
       var sh = (.5 - (xc == null ? .5 : xc))*2*d*Math.tan(B.camera.fov*Math.PI/360)*aspect();
       B.follow(u.id, Math.cos(yaw)*sh + s.dc, -Math.sin(yaw)*sh + s.dr); look(Object.assign({}, ov, { dist:d })); }   // 行動中のキャラを追う（登る・飛び降りるも、立つ高さまで画面の真ん中に）
+    // リング：キャラの向きを見て、真後ろより少し斜め（ringYaw）から見始め、spin 度/秒でキャラを中心にゆっくり回る（0で止まる）。寄り・角度（上下）・位置は場面の調整のまま
+    function doRing(u, zoom, spin){
+      stopOrbit(); mode = 'ring'; var me = {}, t0 = performance.now(); orbit = me;
+      var ov0 = P('overview'), a = A('turn'); ang(ov0, a);
+      var info = B.unit ? B.unit(u.id) : null, dir = info && info.dir != null ? info.dir : 90, dr = dir*Math.PI/180;
+      var yaw = Math.atan2(-Math.cos(dr), -Math.sin(dr))*180/Math.PI + D.ringYaw;   // カメラ＝キャラの後ろ（3D盤：カメラの位置＝見る所＋(sin y, cos y)、キャラの向き＝(cos dir, sin dir)）
+      (function f(){
+        if (orbit !== me) return;
+        var now = performance.now(), dt = Math.min(.05, (now - t0)/1000); t0 = now; yaw += (spin || 0)*dt;
+        var ov = Object.assign({}, ov0, { yaw:yaw }), s = shift(a, overDist(ov) / Math.max(1, zoom || 1), ov);
+        B.follow(u.id, s.dc, s.dr); look(Object.assign({}, ov, { dist:s.d }));
+        if (spin) raf = requestAnimationFrame(f);
+      })();
+    }
     // 肩越し：撃つ人の後ろの低い所から相手を見る（撃つ人は画面の左寄り）
     function doShoulder(a, t){ stopOrbit(); mode = 'shoulder'; var S2 = a.stance === 'prone' ? Object.assign({}, D.shoulder, D.shoulderProne) : D.shoulder;
       var dc = t.c - a.c, dr = t.r - a.r, d = Math.hypot(dc, dr) || 1, yaw = Math.atan2(dc, dr)*180/Math.PI + 180, y = yaw*Math.PI/180;
@@ -206,6 +222,7 @@
         else { if (B.pan) B.pan(false); held = false; mode = ''; if (last) last(); }
       },
       follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
+      ring:function(u, zoom, spin){ cmd(function(){ doRing(u, zoom, spin); }); },   // リング：キャラの向きから見て、ゆっくり回る
       closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },
       top:function(u){ cmd(function(){ doTop(u, P('move')); }); },
       ghost:function(at){ cmd(function(){ doGhost(at); }); },
