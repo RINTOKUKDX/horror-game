@@ -65,7 +65,8 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.42.0';
+var VERSION = '0.43.0';
+var WALK0 = .32;   // 歩きの動きが合う、もとの1マスの秒数
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -85,7 +86,7 @@ var DEFAULTS = {
   face:  { color:0xfff1e0, power:.35, dist:2.2, toCam:1.1, height:1.6 },   // キャラをきれいに見せる光（カメラ側の斜め上から。届く範囲は狭い）
   shadow: 1024,          // 影の細かさ（大きいほどきれい・重い）
   cam: { tilt:52, yaw:0, dist:8.5, fov:40, minDist:3.5, maxDist:50, minTilt:3, maxLook:40, maxPitch:55, maxTilt:85, ease:4.5, follow:5 },
-  walk: 0.32,            // 1マス歩く秒数
+  walk: 0.32,            // 1マス歩く秒数（tune('walk') で変わる）
   turn: 9,               // 振り向きの速さ（大きいほど速い）
   dragYaw: 0.35, dragTilt: 0.25, dragLook: 0.6, dragPitch: 0.3,   // 指でなぞった時の回る量
   maxRatio: 1.5,         // 画面の細かさの上限（重さ対策）
@@ -542,7 +543,7 @@ function create(opt){
     var y1 = stand(c, r), lvs = Math.abs(y1 - U.y)/DEFAULTS.lv, cl = lvs >= .9 ? (y1 > U.y ? 'up' : (opt && opt.climbDown ? 'down' : null)) : null, CL = DEFAULTS.climb;
     var clip = null;   // 登り降りの動きがモデルに入っていれば、それを使う（1段はひょいと乗り越える、2段以上はよじ登る）
     if (cl && U.k3 && U.k3.clipOf){ var cn = cl === 'up' ? (lvs < 1.5 ? 'vault' : 'climbUp') : 'climbDown'; var cc = U.k3.clipOf(cn) || (cn === 'vault' ? U.k3.clipOf('climbUp') : null); if (cc) clip = { name:cc === U.k3.clipOf(cn) ? cn : 'climbUp', d:cc.duration }; }
-    if (U.k3){ if (clip) U.k3.play(clip.name, { stay:true, pinY:true }); else if (cl && U.k3.pose){ U.k3.play('idle'); U.k3.pose(cl === 'up' ? 'reach' : 'pull'); } else U.k3.play(anim || 'walk'); }
+    if (U.k3){ if (clip) U.k3.play(clip.name, { stay:true, pinY:true }); else if (cl && U.k3.pose){ U.k3.play('idle'); U.k3.pose(cl === 'up' ? 'reach' : 'pull'); } else U.k3.play(anim || 'walk', { speed:WALK0 / DEFAULTS.walk }); }   // 歩く速さを変えたら、足の動きも同じだけ速く
     return new Promise(function(ok){
       U.mv = { x0:U.x, z0:U.z, x1:cx(c), z1:cz(r), y0:U.y, y1:y1, t:0, cl:cl, ok:ok, clip:!!clip,
         d:(clip ? clip.d : cl ? CL.base + CL.per*Math.round(lvs) : (sec!=null ? sec : DEFAULTS.walk*n)) };
