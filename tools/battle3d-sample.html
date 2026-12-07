@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.95.0">
+<meta name="page-ver" content="1.96.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -82,9 +82,10 @@
 <script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
 <script src="../assets/board3d/battle-camera.js?v=1.95.0"></script>
-<script src="../assets/board3d/cam-switch.js?v=1.95.0"></script>
+<script src="../assets/board3d/cam-switch.js?v=1.96.0"></script>
+<script src="../assets/fx/look-frame.js?v=1.96.0"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
-<script src="../assets/sound/sound-box.js?v=1.73.0"></script>
+<script src="../assets/sound/sound-box.js?v=1.96.0"></script>
 <script src="../assets/manifest.js?v=1.73.0"></script>
 <script src="../assets/sound/bgm-shelf.js?v=1.73.0"></script>
 <script src="../assets/settings/settings-panel.js?v=1.73.0"></script>
@@ -635,12 +636,25 @@
   var lookHidden = [];
   function setLook(on){
     on = !!on; if (on === LOOK) return; LOOK = on; if (CSW) CSW.set(on);
-    if (on){ var cv = B.renderer.domElement, keep = CSW && CSW.el; lookHidden = [];
+    var gear = document.querySelector('.spBtn');
+    if (on){ var cv = B.renderer.domElement, keep = [CSW && CSW.el, gear, document.querySelector('.spWrap'), LF && LF.el]; lookHidden = [];   // ⚙設定（今は調整に要る）と幕は残す
       for (var n = cv; n && n !== document.body; n = n.parentElement){ var par = n.parentElement; if (!par) break;
-        Array.prototype.forEach.call(par.children, function(c){ if (c === n || c === keep || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') return; c.classList.add('lookHide'); lookHidden.push(c); }); }
+        Array.prototype.forEach.call(par.children, function(c){ if (c === n || keep.indexOf(c) >= 0 || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') return; c.classList.add('lookHide'); lookHidden.push(c); });
+        lookObs.observe(par, { childList:true }); }   // 見渡している間に増えたアイコンも消す
       if (CAM) CAM.lookAround(true); say('');
-    } else { lookHidden.forEach(function(c){ c.classList.remove('lookHide'); }); lookHidden = []; if (CAM) CAM.lookAround(false); }
+    } else { lookObs.disconnect(); lookHidden.forEach(function(c){ c.classList.remove('lookHide'); }); lookHidden = []; if (CAM) CAM.lookAround(false); }
+    if (LF) LF.show(on);   // 監視カメラ風の見た目・ときどきザザッ（部品 LookFrame）
+    SND.muffle(on);        // BGM を籠った音に（音係）
+    // 見渡す間は「🎥 もどる」を右上の角に、⚙設定はその左へ
+    if (CSW && gear){ if (!gearHome) gearHome = gear.style.right; gear.style.transition = 'right .3s ease';
+      CSW.place(on ? gearHome : null); gear.style.right = on ? Math.round(parseFloat(gearHome) + CSW.el.getBoundingClientRect().width + 6) + 'px' : gearHome; }
   }
+  var LF = null, gearHome = '', spActAt = -1e9;
+  var lookObs = new MutationObserver(function(ms){ if (!LOOK) return; var cv = B.renderer.domElement;
+    ms.forEach(function(m){ Array.prototype.forEach.call(m.addedNodes, function(c){
+      if (c.nodeType !== 1 || c.contains(cv) || c.tagName === 'SCRIPT' || c.tagName === 'STYLE' || c.classList.contains('ctCover') || c.classList.contains('ctBar') || c === (LF && LF.el)) return;
+      if (/^(sp|csw|ct|ft-cap)/.test(c.className || '') || performance.now() - spActAt < 1500) return;   // 設定から開いた画面・字幕は消さない
+      c.classList.add('lookHide'); lookHidden.push(c); }); }); });
   // 飛び降りた：確率でダメージ（部品 MoveRules）。倒れたら true
   // 飛び降りる：溜めて跳ぶ → 空中でゆっくり止まってダイス → 続きを落ちて着地。失敗はグキッと赤く、成功はスタッ。倒れたら true
   var JUMP_ZOOM = 1.9;   // 飛び降りる時にキャラへ寄る倍率（大きいほど寄る）
@@ -1050,6 +1064,7 @@
     loadMap(mapId); setupSettings();
     (function(){ var g = document.querySelector('.spBtn'), r = g ? Math.round(innerWidth - g.getBoundingClientRect().left + 6) : 96;
       CSW = CamSwitch.create({ parent:document.body, right:r + 'px', top:'8px', sound:function(){ SND.ui('switch', true); if (window.Haptic) Haptic.tick(); }, onChange:setLook }); })();
+    LF = LookFrame.create({ canvas:B.renderer.domElement, parent:stage, onStatic:function(sec){ SND.static(sec); } }); LF.level(SP.get('lookFrame'));
     // 見た目（「見た目の見本」で選んだ空と天気・質感・フィルムノイズ）。部品 LookSettings が当てる
     $('vig').style.display = 'none';   // 四隅の暗さは画面効果の方で出す
     FX = ScreenFX.create({ root:stage }); FX.el.style.zIndex = '2';
@@ -1085,12 +1100,17 @@
     onStop:function(){ SND.se(DICE_SE.stop[0], DICE_SE.stop[1]); } }, o); }   // 敵が構えた時の暗さ（味方の狙いより明るめ）・照準が絞れてからダイスまでの間（ミリ秒）   // 銃の動き：aim＝構え終わる秒（ここで止めてダイス）、lower＝撃ち終わって下ろすまでのミリ秒
   var lastRound = 0, approachZ = 0, FX = null, HF = null, BF = null, QD = null, TF = null, SP = null, CT = null;
   var CAM_NAMES = { idle:'何もしていない時', turnStart:'出番が来た時', ring:'リング', skill:'技能表', move:'移動を押した時', ghost:'移動の下見（半透明）', target:'相手を選ぶ時', enemy:'敵の手番',
-    all:'全体', above:'真上', turn:'手番', aside:'技能表', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
+    all:'全体', above:'真上', look:'見渡す', turn:'手番', aside:'技能表', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
   // カメラの調整：設定を閉じて、今の画面のまま指で位置・大きさ・角度を決める（部品 CameraTuner）
   function adjustCam(){
     if (!CAM || !CT || CT.editing()) return;
     var st = BT && BT.state(), sc = CAM.scene() || 'idle';
-    if (LOOK){ FloatText.caption(stage, '見渡している間は調整できない（🎥で戻る）'); return; }
+    if (LOOK){   // 見渡す画面の調整：その間は指で動かすのを止める
+      B.pan(false); function lre(){ CAM.lookAround(true); }
+      CT.edit('look', { refresh:lre, view:function(){ return B.getView(); },
+        done:function(v, on){ lre(); FloatText.caption(stage, '「見渡す」のカメラを' + (on ? 'デフォルトに設定した' : 'このマップに覚えた')); },
+        cancel:function(){ lre(); } });
+      return; }
     if (st && st.cur && (st.cur.side === 'enemy' || st.mode === 'busy')){ say('キャラが動いている間は調整できない'); return; }   // 自動で動いている時以外はいつでも
     if (sc === 'aim'){ say('狙っている間は、なぞると角度だけ変えられる'); return; }
     var mine = !!SCREEN_BASES[sc];   // 画面ごとの場面なら、基準を変えたら撮り直す
@@ -1112,11 +1132,13 @@
         { id:'battle', title:'戦闘', items:[ { type:'button', key:'aimStyle', label:aimLabel() },
           { key:'shootSens', label:'狙う感度（左手でなぞる速さ）', min:.3, max:2.5, step:.05, value:.9 }, { type:'button', key:'aimTune', label:'照準・反動の調整' },
           { type:'button', key:'moveRules', label:'移動時のダメージ計算' } ] },
-        { id:'look', title:'見た目', items:[ { type:'button', key:'look', label:'見た目を変える（見た目の見本へ）' } ] },
+        { id:'look', title:'見た目', items:[ { type:'button', key:'look', label:'見た目を変える（見た目の見本へ）' },
+          { key:'lookFrame', label:'🎥見渡す画面の濃さ（監視カメラ風・0でなし）', min:0, max:1, step:.05, value:.7 } ] },
         { id:'chara', title:'キャラ', items:[ { type:'button', key:'motionLab', label:'モーション確認（動きを見る・追加する）' } ] }
       ],
-      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } B.tune(k, v); },
+      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='lookFrame'){ if (LF) LF.level(v); return; } B.tune(k, v); },
       onAction:function(k){
+        spActAt = performance.now();
         if (k==='map'){ loadMap(MAP_ORDER[(MAP_ORDER.indexOf(mapId) + 1) % MAP_ORDER.length]); return; }
         if (k==='motionLab'){ var seen = {}, ms = [];   // 今のマップのキャラ（同じモデルは1つ）
           MAPS[mapId].units.forEach(function(u){ if (!u.model || seen[u.model]) return; seen[u.model] = 1; ms.push({ name:u.side==='ally' ? u.name : u.name.replace(/[A-Z]$|[A-Z]（.*$/, ''), url:u.model, motionFrom:u.motion, clipsFrom:u.clips, height:u.height }); });

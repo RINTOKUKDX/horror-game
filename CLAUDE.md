@@ -43,10 +43,11 @@
 - `assets/board3d/scenery.js` 背景の建物（クレーン・倉庫・街灯・陸地を形の組み合わせで作る。3D盤の addScenery から使う）
 - `assets/board3d/battle-camera.js` 戦闘のカメラ（場面ごと：全体・行動の輪・技能表・移動・攻撃。画角は CameraTuner で登録した値を使う。行動中のキャラは高さ込みで追って画面の真ん中（技能表の時は空いた所の真ん中）。全体・真上はマップの四隅を映して測り、ページの飾り frame をよけて余白をそろえて収める。移動の下見は半透明のキャラが基準（ghost）。場面の名前はページの今の画面（screen：出番・リング・技能表・移動・下見・相手を選ぶ・敵の手番・何もしていない）で、基準（マップ＝overview／キャラ＝follow・top／半透明＝ghost／なし＝fixed）はページが選ぶ。肩越しの狙いは伏せていれば少し上から、構えるまで指で角度だけ少し変えられ（aimFree、3D盤の limit）、その角度のまま射撃へ）
 - `assets/settings/settings-panel.js` 設定パネル（⚙ボタンで開く。項目ごとのアコーディオンで一つ開くと他は閉じる。値は自分で覚える。type:'button' の項目も置ける）
-- `assets/board3d/cam-switch.js` 見渡すボタン（右上の 🎥。押すと一時的に真上からマップ全体を見る「見渡す」になり光る。もう一度押すか次の手番で戻る。見渡す間はページが画面のアイコンを消し、カメラは BattleCamera.lookAround（1本指で動かす＝3D盤の pan・2本指で寄る））
+- `assets/board3d/cam-switch.js` 見渡すボタン（右上の 🎥。押すと一時的に真上からマップ全体を見る「見渡す」になり光る。もう一度押すか次の手番で戻る。見渡す間はページが画面のアイコンを消し、カメラは BattleCamera.lookAround（1本指で動かす＝3D盤の pan・2本指で寄る）。見渡す間は「🎥 もどる」で右上の角、⚙設定はその左。見渡す画面も⚙から調整できる（場面 look））
+- `assets/fx/look-frame.js` 見渡す画面の見た目（監視カメラ風：緑がかった白黒・走査線・四隅を暗く。文字は出さない。ときどきザザッと映像が乱れ onStatic で音をページに頼む。濃さは設定の「見た目」、0でなし。フェードで出入り）
 - `assets/board3d/camera-tuner.js` カメラの調整（⚙の「今の画面のカメラを調整する」で、今の画面のまま指で位置・大きさ、角度タブで角度を決める。bases を渡すと「基準」（マップ／キャラ／半透明／なし）も選べ、値の base に覚える。マップごと・場面ごとに端末に覚える。「デフォルトに設定」は場面ごとに1つだけで、自分の値が無いマップに使う。上乗せするのは BattleCamera の adjust）
 - `assets/battle/battle-turns.js` 手番の流れ（DEX順の手番・行動P・技能とダメージ・敵の仮AI。見せ方はページ側に頼むだけ。見本 tools/battle3d-sample.html）
-- `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。ボタンの音 ui（knock＝木のコッ・switch＝カチッ、決定は強め）。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
+- `assets/sound/sound-box.js` 音係（BGM・環境音・効果音をフェードで出し入れ。ボタンの音 ui（knock＝木のコッ・switch＝カチッ、決定は強め）。muffle で BGM を籠った音に、static でザザッ。用意した曲は assets/bgm に入れて manifest.js の bgm に名前を足す）
 - `assets/battle/guard-rules.js` 体勢のルール（行動の輪の「体勢」＝防御・庇う・隠密・伏せるの計算だけ。防御・庇うは手番が終わる・ダメージ半分・庇う3×3。隠密・伏せるはどこでも・手番は終わらず移動で解ける・1段でも射線を切る。伏せるは2マス・立つのに rise P・近くで殴られやすい。数値は DEFAULTS）
 - `assets/battle/move-rules.js` 移動のルール（平ら・斜め・よじ登る・よじ降りるの行動Pと飛び降りのダメージを計算するだけ。climbRoll 段以上を登る時は登攀を振る（成功でP半分・失敗で登れない。振るのはページ）。数値は DEFAULTS、変えた値は端末に覚える）
 - `assets/battle/move-rules-panel.js` 移動時のダメージ計算（移動のルールの数値を表で見て −／＋ で変える画面）
