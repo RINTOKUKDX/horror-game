@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.98.1">
+<meta name="page-ver" content="1.99.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -81,9 +81,10 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.97.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.99.0"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
 <script src="../assets/fx/look-frame.js?v=1.96.1"></script>
+<script src="../assets/battle/target-cycle.js?v=1.99.0"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.96.0"></script>
 <script src="../assets/manifest.js?v=1.73.0"></script>
@@ -471,6 +472,34 @@
   // 狙いの画角（敵を押した時の画角）。撃つボタンを押した時もこの画角にする
   var AIMCAM = null;
   function aimCam(){ var a = AIMCAM; if (!a) return; if (a.st === 'shoulder') CAM.shoulder(a.u, a.t); else CAM.show([a.u, a.t], true); }
+  // 狙う敵の切り替え（部品 TargetCycle）：狙える敵だけを当たりやすい順（射線の±が大きい→近い）に並べる
+  var TC = null, tcList = [], tcCurId = null;
+  function tcShow(u, st){
+    if (!window.TargetCycle) return; if (!TC) TC = TargetCycle.create({ parent:stage, bottom:'56px', sound:function(){ SND.ui('switch'); if (window.Haptic) Haptic.tick(); },
+      onPick:function(it){ tcCurId = it.id; var e = unitById(it.id), s2 = BT && BT.state(); if (!e || !s2 || s2.mode !== 'target') return; hideInfo(); BT.tap(e.c, e.r, e); } });
+    var far = function(e){ return Math.max(Math.abs(e.c - u.c), Math.abs(e.r - u.r)); };
+    tcList = UNITS.filter(function(e){ return e.side==='enemy' && e.hp > 0; }).map(function(e){
+      var ok = true, rate = 0, L;
+      if (st.shoot || st.arc){ L = lof(u, e, st.arc); ok = L.ok; if (ok && st.shoot) rate = shootMod(L).rate || 0; }
+      else ok = far(e) <= 1;
+      return { e:e, ok:ok, rate:rate };
+    }).filter(function(x){ return x.ok; }).sort(function(a, b){ return (b.rate - a.rate) || (far(a.e) - far(b.e)); })
+      .map(function(x){ return { id:x.e.id, name:x.e.name, note:x.rate ? (x.rate > 0 ? '+' : '−') + Math.abs(x.rate) + '%' : '' }; });
+    var ci = -1; tcList.forEach(function(x, i){ if (x.id === tcCurId && st.armed) ci = i; }); if (ci < 0) tcCurId = null; TC.show(tcList, ci);
+  }
+  function tcHide(){ if (TC) TC.hide(); }
+  function tcMark(t){ if (!TC || !t) return; var was = tcCurId; tcCurId = t.id; for (var i = 0; i < tcList.length; i++) if (tcList[i].id === t.id){ TC.set(i); return; } }
+  // 押せる所を広く：狙う時は、敵の足元から頭の上（HPバー・％の文字）までの線に指が近ければ、その敵を押したことにする
+  var tapXY = null;
+  function nearEnemy(px, py){
+    var cv = B.renderer.domElement.getBoundingClientRect(), best = null, bd = 44;
+    UNITS.forEach(function(e){ if (e.side!=='enemy' || !(e.hp > 0)) return;
+      var a = B.screenPos(e.id, 0), b = B.screenPos(e.id, 2.4); if (!a || !b) return;
+      var ax = a.x + cv.left, ay = a.y + cv.top, bx = b.x + cv.left, by = b.y + cv.top, vx = bx - ax, vy = by - ay, L2 = vx*vx + vy*vy || 1;
+      var k = Math.max(0, Math.min(1, ((px - ax)*vx + (py - ay)*vy) / L2)), d = Math.hypot(px - ax - vx*k, py - ay - vy*k);
+      if (d < bd){ bd = d; best = e; } });
+    return best;
+  }
   function showAim(u, arc){
     if (!window.AimMarks || !B) return; if (!AIM) AIM = AimMarks.create({ board:B });
     AIM.show(u, UNITS.filter(function(e){ return e.side==='enemy' && e.hp > 0; }).map(function(e){ return aimTarget(u, e, arc); }), { arc:!!arc });   // 投擲だけ山なり、銃は直線
@@ -606,7 +635,7 @@
   // カメラの切り替え（部品 CamSwitch）：手番 → 全体 → 真上。リングと技能表の時に効く。全体・真上は何もしていない時にも効く
   var CSW = null, camU = null;
   function ringZoom(){ return RING_ZOOM; }   // 寄り具合の調整はカメラの調整（部品 CameraTuner）で
-  var RING_ZOOM = 2.2;
+  var RING_ZOOM = 2.2, RING_SPIN = 6;   // リングの回る速さ（度/秒。⚙カメラで変える）
   // 全体の時に画面の飾り（左のHPの列・行動の輪、右上のボタン）をよける枠（px）
   function camFrame(){
     var sr = stage.getBoundingClientRect(), hp = $('hp').getBoundingClientRect(), rp = ringPos();
@@ -623,7 +652,7 @@
   function camGo(sc, o){
     SCREEN = sc; SCREEN_O = o || null; if (!CAM || LOOK) return;
     var b = camBase(sc), u = (o && o.u) || camU, at = o && o.at; CAMSC = sc;
-    if (b === 'chara' && u){ if (sc === 'move' || sc === 'ghost') CAM.top(u); else if (sc === 'skill') CAM.follow(u, RING_ZOOM, SKILLCAM ? SKILLCAM.follow : .5); else CAM.follow(u, RING_ZOOM, .5); }
+    if (b === 'chara' && u){ if (sc === 'move' || sc === 'ghost') CAM.top(u); else if (sc === 'skill') CAM.follow(u, RING_ZOOM, SKILLCAM ? SKILLCAM.follow : .5); else if (sc === 'ring') CAM.ring(u, RING_ZOOM, CT && CT.editing() ? 0 : RING_SPIN); else CAM.follow(u, RING_ZOOM, .5); }   // リングはキャラの向きから見てゆっくり回る（調整している間は止める）
     else if (b === 'ghost' && at) CAM.ghost(at);
     else if (b === 'none') CAM.fixed();
     else if (sc === 'skill' && SKILLCAM) CAM.aside(SKILLCAM.size, SKILLCAM.xc, SKILLCAM.yc, 0);
@@ -725,6 +754,7 @@
       else backBtn(null);
       renderHP(); },
     grid: function(on){
+      if (!on) tcHide();
       var st = BT && BT.state(), u = st && st.cur;
       if (on && st.mode==='move'){ B.markCells(reach(u, st.pts - (u.stance==='prone' ? GuardRules.DEFAULTS.rise : 0))); camGo('move', { u:u }); }   // 動けるマスを光らせ、全体の画角のままキャラを中心に少し寄る
       else { B.markCells(null); B.showGrid(on); }
@@ -733,7 +763,7 @@
     // 狙う時は、手番のキャラと敵が全員入るように（入っていれば動かさない）
     cam: function(m){ var st = BT && BT.state(), u = st && st.cur; if (!u) return;
       if (m==='turn') lowerGun(u);   // 技能表や狙いから戻った・撃ち終えた：銃を下ろす
-      if (m==='target'){ camGo('target', { u:u }); if (st.shoot || st.arc) showAim(u, st.arc); } },
+      if (m==='target'){ camGo('target', { u:u }); if (st.shoot || st.arc) showAim(u, st.arc); tcShow(u, st); } else tcHide(); },
     openRing: function(u, items, pts, pick, close){
       renderHP(); var p = ringPos();
       camU = u; camGo('ring', { u:u });   // 行動の輪
@@ -1050,6 +1080,9 @@
     var t = (st && st.mode==='move') ? (gu || (blocked(c, r) ? hu : null)) : (hu || gu);
     if (t && (t.c!==c || t.r!==r)){ c = t.c; r = t.r; }
     var my = st && st.cur && st.cur.side==='ally';
+    if (st && st.mode==='target' && my && !(t && t.side==='enemy') && tapXY){ var ne = nearEnemy(tapXY[0], tapXY[1]); if (ne){ t = ne; c = t.c; r = t.r; } }
+    var wasId = tcCurId; if (st && st.mode==='target' && t && t.side==='enemy') tcMark(t);
+    if (st && st.mode==='target' && st.armed && t && t.side==='enemy' && t.id !== wasId && TC && tcList.some(function(x){ return x.id===t.id; })){ hideInfo(); BT.tap(c, r, t); return; }   // 撃つボタンが出ていても、狙える別の敵を押したら狙い直す
     if (st && st.mode==='target' && st.armed){   // 撃つボタンが出ている間：敵を押すと情報だけ。それ以外を押すと1つ戻る（敵を選び直せる）
       if (t && t.side==='enemy'){ showInfo(t); return; }
       hideInfo(); BT.back(); return; }
@@ -1061,6 +1094,7 @@
     if (B || !window.Board3D || !window.Chara3D) return;
     $('ver').textContent = '3D戦闘 見本 ' + PAGE_VER + ' ／ Board3D v' + Board3D.VERSION + ' ／ BattleTurns v' + BattleTurns.VERSION + ' ／ BattleCamera v' + BattleCamera.VERSION + ' ／ MoveRules v' + MoveRules.VERSION + ' ／ GuardRules v' + GuardRules.VERSION + ' ／ SearchArea v' + SearchArea.VERSION;
     B = Board3D.create({ canvas:$('cv'), onTap:tapped });
+    $('cv').addEventListener('pointerdown', function(e){ tapXY = [e.clientX, e.clientY]; }, true);
     window.board3d = B;   // 確認用
     loadMap(mapId); setupSettings();
     (function(){
@@ -1134,6 +1168,7 @@
         { id:'cam', title:'カメラ', items:[
           { type:'button', key:'camAdjust', label:'今の画面のカメラを調整する' },
           { type:'button', key:'ghostCam', label:ghostLabel() },
+          { key:'ringSpin', label:'リングの時にキャラの周りを回る速さ（0で止まる）', min:0, max:30, step:1, value:6 },
           { type:'button', key:'camReset', label:'このマップのカメラの調整を消す' } ] },
         { id:'battle', title:'戦闘', items:[ { type:'button', key:'aimStyle', label:aimLabel() },
           { key:'shootSens', label:'狙う感度（左手でなぞる速さ）', min:.3, max:2.5, step:.05, value:.9 }, { type:'button', key:'aimTune', label:'照準・反動の調整' },
@@ -1142,7 +1177,7 @@
           { key:'lookFrame', label:'🎥見渡す画面の濃さ（監視カメラ風・0でなし）', min:0, max:1, step:.05, value:.7 } ] },
         { id:'chara', title:'キャラ', items:[ { type:'button', key:'motionLab', label:'モーション確認（動きを見る・追加する）' } ] }
       ],
-      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='lookFrame'){ if (LF) LF.level(v); return; } if (k==='moveSpeed'){ B.tune('walk', .32 / Math.max(.1, v)); return; } B.tune(k, v); },
+      onChange:function(k, v){ if (k==='shootSens'){ SHOOTOPT.drag = v; return; } if (k==='lookFrame'){ if (LF) LF.level(v); return; } if (k==='ringSpin'){ RING_SPIN = v; if (CAM && SCREEN === 'ring' && !LOOK) camNow(); return; } if (k==='moveSpeed'){ B.tune('walk', .32 / Math.max(.1, v)); return; } B.tune(k, v); },
       onAction:function(k){
         spActAt = performance.now();
         if (k==='map'){ loadMap(MAP_ORDER[(MAP_ORDER.indexOf(mapId) + 1) % MAP_ORDER.length]); return; }
