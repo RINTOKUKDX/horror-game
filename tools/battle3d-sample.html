@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.90.0">
+<meta name="page-ver" content="1.91.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -78,7 +78,8 @@
 <script src="../assets/dice/dice-engine.js?v=1.17.0"></script>
 <script src="../assets/fx/float-text.js?v=1.73.0"></script>
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
-<script src="../assets/battle/battle-turns.js?v=1.88.1"></script>
+<script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
+<script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
 <script src="../assets/board3d/battle-camera.js?v=1.85.0"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.76.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.73.0"></script>
@@ -96,8 +97,9 @@
 <script src="../assets/model3d/idle-moves.js?v=1.83.1"></script>
 <script src="../assets/model3d/motion-lab.js?v=1.87.0"></script>
 <script type="module" src="../assets/model3d/chara3d.js?v=1.88.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.88.0"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.91.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
+<script src="../assets/battle/move-preview.js?v=1.91.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
 <script src="../assets/items/item-bag.js?v=1.73.0"></script>
 <script src="../assets/battle/fire-button.js?v=1.73.0"></script>
@@ -410,6 +412,37 @@
       stage.appendChild(w); requestAnimationFrame(function(){ w.classList.add('on'); });
     });
   }
+  // 行動Pで行ける所と道・P（一度の探索で）：[{ c, r, path, cost }]（今いる所は含めない）
+  function routes(u, pts){
+    var S0 = search(u), out = [];
+    for (var r=0;r<S.rows;r++) for (var c=0;c<S.cols;c++){ if (c===u.c && r===u.r) continue;
+      var t = cellBest(S0, c, r); if (!t || Math.floor(t.g + 1e-6) > pts || unitAt(c, r)) continue;
+      var path = []; for (var k=t.k; k!==S0.k0; k=S0.prev[k]){ var cr = k>>1; path.unshift([cr%100, Math.floor(cr/100)]); }
+      out.push({ c:c, r:r, path:path, cost:Math.floor(t.g + 1e-6) }); }
+    return out;
+  }
+  // 移動の下見（部品 MovePreview）：行き先に半透明のキャラ・道・残りP・射線・攻撃範囲。射線は行き先から見た当たる確率
+  var MP = null, MPU = null, THROW_IDS = ['stone', 'bottle', 'knife', 'flare'];
+  function hasThrow(u){ return THROW_IDS.some(function(id){ return BAG.qty(u.id, id) > 0; }); }
+  function rateOf(id){ var s = SKILLS.filter(function(x){ return x.id === id; })[0]; return s ? s.rate : 50; }
+  function previewTarget(at, e, arc, base, plain){
+    var t = aimTarget(at, e, arc); t.sight = false; t.label = '';
+    if (t.ok && !plain){ var L = lof(at, e, arc); t.label = Math.max(1, Math.min(99, Math.round(base + (arc ? L.rate : shootMod(L).rate)))) + '%'; }
+    return t;
+  }
+  function movePreview(u, path, cost, pts, go, opt){
+    if (!B || !window.MovePreview) return;
+    if (!MP) MP = MovePreview.create({ board:B, parent:stage, sound:function(k){ SND.ui(k === 'mode' ? 'switch' : UI_SE.ring, k === 'go'); if (window.Haptic) Haptic[k === 'go' ? 'click' : 'tick'](); } });
+    if (!u){ MP.hide(); if (MPU && CAM && CSW && CSW.mode() === 'turn') CAM.follow(MPU, ringZoom(), .5); MPU = null; return; }   // 敵の下見のあとは、また敵を追う
+    var end = path[path.length-1], at = { c:end[0], r:end[1], side:u.side, id:u.id }, prev = path.length > 1 ? path[path.length-2] : [u.c, u.r];
+    var foes = UNITS.filter(function(e){ return e.side !== u.side && e.hp > 0; }), aims = { shoot:null, throw:null };
+    if (u.side === 'ally'){ aims.shoot = foes.map(function(e){ return previewTarget(at, e, false, SHOOT_RATE); }); if (hasThrow(u)) aims.throw = foes.map(function(e){ return previewTarget(at, e, true, rateOf('throw')); }); }
+    else if (u.ranged) aims.shoot = foes.map(function(e){ return previewTarget(at, e, false, 0, true); });
+    if (opt && opt.auto && CSW && CSW.mode() === 'turn'){ MPU = u; CAM.show([u, at], true); }   // 敵の下見：今いる所と行き先が両方入るように
+    MP.show({ unit:u, to:at, path:path, left:pts - cost, melee:1, reach:u.reach || 1, aims:aims, buttons:!(opt && opt.auto),
+      dir:Math.atan2(end[1] - prev[1], end[0] - prev[0])*180/Math.PI, go:go, cancel:function(){ say('どこへ動く？（残り'+pts+'P）'); } });
+    say('');
+  }
   // 行動Pで行けるマス
   function reach(u, pts){
     var S0 = search(u), out = [];
@@ -661,7 +694,7 @@
         reload:reload ? function(sk){ return Promise.resolve(reload(sk)); } : null,   // リロードの行：表を開いたまま込める
         pick:function(){ miniMap(false); backLater(); return pick.apply(this, arguments); }, close:function(){ miniMap(false); backLater(); return close.apply(this, arguments); } });
       backBtn(function(){ tb.close(); }); },
-    path: findPath, pathCost: pathCost, confirmMove: confirmMove, blocked: blocked, unitAt: unitAt, canSee: canSee,
+    path: findPath, pathCost: pathCost, confirmMove: confirmMove, movePreview: movePreview, routes: routes, blocked: blocked, unitAt: unitAt, canSee: canSee,
     nextToCover: nextToCover, canProne: function(u){ return !!feetCell(u); },
     // 構えの見せ方：隠れる＝しゃがむ、庇う＝まわり3×3に青い板、頭上に印
     stance: function(u, k){

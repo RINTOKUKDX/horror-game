@@ -45,6 +45,7 @@
 //   b.follow(id, ox, oz)  キャラを追う（立つ高さも含めて画面の中心へ）。ox・oz＝見る所をキャラからずらす（マス）。null でやめる
 //   b.mapBounds({ c, r, tilt, yaw, dist, lookY }) → その画角でマップ全体が映る範囲 { x0, x1, y0, y1 }（-1〜1）
 //   b.zone(名前, [[c,r],...], 色)  そのマスに色の板をうっすら敷く（庇う範囲など）。フェードで出る。zone(名前, null) でフェードで消す
+//   b.ghost(id, c, r, { dir })  そのキャラの今の姿を、そのマスに半透明で立たせる（移動の下見）。b.ghost(null) でフェードで消す。dir＝向き（度。省略は今の向き）
 //   b.turnMark(id|null, { ring, arrow, beam, tile, color })  手番の目印（足元の光る輪・頭の上の▼・上からの光・足元のマス）。color＝'ally'（金）／'enemy'（赤）。フェードで出入り。null で消す
 //
 //   b.setSky({ top, horizon, fog:[近,遠], hemi:[空,地面,強さ], sun:[色,強さ], el, az, exposure, water, mist, mistH, glow })
@@ -59,9 +60,10 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import * as Scenery from './scenery.js';
 import * as MistFog from './mist-fog.js';
 import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
-import * as XrayOutline from './xray-outline.js';   // 物の向こうのキャラの輪郭を光らせる
+import * as XrayOutline from './xray-outline.js';
+import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.38.0';
+var VERSION = '0.39.0';
 
 var DEFAULTS = {
   bg: 0x050407,          // 盤の外の色
@@ -97,6 +99,7 @@ var DEFAULTS = {
   tapUnit: { w:.42, h:1.6, pad:14 },  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
   lv: .5,              // 1段の高さ（マス）
   climb: { base:.5, per:.4, edge:.4, rise:[.3, .82] },   // よじ登る・よじ降りる：かかる秒＝base＋per×段の数。edge＝縁まで寄る横の割合、rise＝体が上下する時間の範囲（全体を1として）
+  ghost: { alpha:.6, fade:6, tint:0xbfefff, tintK:.35, glow:0x16323c },   // 半透明の分身：濃さ・フェードの速さ・色を寄せる先と割合・ほのかな光
   mark: { glowColor:0x3a3020, glow:1, topGlow:.35, dark:.38, fade:5 }   // markCells：光らせるマスの色（足す光）・その濃さ・それ以外の暗さ・フェードの速さ（topGlow＝登れる置き物の上の光の強さ。明るい木箱が白く飛ばないように）  // キャラを押したとみなす範囲（幅の半分・背の高さ（マス）・余白px）
 };
 
@@ -642,6 +645,29 @@ function create(opt){
     }
     m.renderOrder = 4; m.visible = false; scene.add(m); TM.parts[n] = m; TM.k[n] = 0; return m;
   }
+  // ===== 半透明の分身（移動の下見）：キャラの今の姿を写して、そのマスに半透明で立たせる。フェードで出入り =====
+  var GH = { g:null, id:null, k:0, goal:0, mats:[] };
+  function dropGhost(){ if (!GH.g) return; scene.remove(GH.g); GH.mats.forEach(function(m){ m.dispose(); }); GH.g = null; GH.id = null; GH.mats = []; GH.k = 0; }
+  function ghost(id, c, r, opt){
+    var U = id != null && units[id], G2 = DEFAULTS.ghost;
+    if (!U){ GH.goal = 0; return; }
+    if (!GH.g || GH.id !== id){ dropGhost();
+      var g = skClone(U.g), rm = [];
+      g.traverse(function(o){ if (o.isLight) rm.push(o); });
+      g.children.forEach(function(ch){ if (ch.isMesh && ch.position.y < .05) rm.push(ch); });   // 足元の輪・影は写さない
+      rm.forEach(function(o){ if (o.parent) o.parent.remove(o); });
+      g.traverse(function(o){ if (!o.isMesh || !o.material) return; o.castShadow = false; o.receiveShadow = false;
+        o.material = [].concat(o.material).map(function(m){ var n = m.clone(); n.transparent = true; n.depthWrite = false; n.opacity = 0; n.userData.op0 = m.opacity == null ? 1 : m.opacity;
+          if (n.emissive) n.emissive.setHex(G2.glow); if (n.color) n.color.lerp(new THREE.Color(G2.tint), G2.tintK); GH.mats.push(n); return n; });
+        if (o.material.length === 1) o.material = o.material[0]; o.renderOrder = 3; });
+      scene.add(g); GH.g = g; GH.id = id; GH.k = 0; }
+    GH.g.position.set(cx(c), stand(c, r), cz(r));
+    GH.g.rotation.y = opt && opt.dir != null ? -opt.dir*Math.PI/180 + Math.PI/2 : U.g.rotation.y;
+    GH.goal = 1;
+  }
+  function stepGhost(dt){ if (!GH.g) return; GH.k += (GH.goal - GH.k) * (1 - Math.exp(-DEFAULTS.ghost.fade*dt));
+    if (GH.goal === 0 && GH.k < .02){ dropGhost(); return; }
+    var a = GH.k * DEFAULTS.ghost.alpha * (.85 + .15*Math.sin(clock.elapsedTime*3)); GH.mats.forEach(function(m){ m.opacity = m.userData.op0 * a; }); }
   function turnMark(id, on){ TM.id = id || null; if (on) TM.on = Object.assign({}, on); if (on && on.color) TM.col = on.color;
     var C2 = TM_COL[TM.col] || TM_COL.ally;
     ['ring', 'arrow', 'beam', 'tile'].forEach(function(n){ if (!TM.on[n]) return; var m = tmPart(n);
@@ -664,7 +690,7 @@ function create(opt){
     Object.keys(zones).forEach(function(n){ var Z = zones[n]; if (Z.k === Z.goal) return;
       Z.k += (Z.goal - Z.k) * (1 - Math.exp(-5*dt)); if (Math.abs(Z.k - Z.goal) < .01) Z.k = Z.goal;
       Z.mesh.visible = Z.k > 0; Z.mesh.material.opacity = Z.k*.35; });
-    stepTurnMark(dt);
+    stepTurnMark(dt); stepGhost(dt);
   }
   // 押した所にいるキャラ（体のどこでも）。手前のキャラを優先
   function unitAtScreen(px, py){
@@ -900,7 +926,7 @@ function create(opt){
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    level:level, height:height, jumpUnit:jumpUnit, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    level:level, height:height, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
