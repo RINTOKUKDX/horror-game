@@ -37,7 +37,7 @@ import { GLTFLoader } from '../lib/three/jsm/loaders/GLTFLoader.js';
 import { retargetClips } from './retarget.js';
 import * as SkeletonUtils from '../lib/three/jsm/utils/SkeletonUtils.js';
 
-var VERSION = '1.17.0';
+var VERSION = '1.18.0';
 
 var DEFAULTS = {
   height: 1.5,      // キャラの背の高さ（マス）
@@ -60,6 +60,7 @@ var DEFAULTS = {
   sun: 2.0,         // 上からの光
   maxPx: 560,       // canvas の最大の大きさ（重さ対策）
   squat: { thigh:85, knee:115, lean:28, head:-18, drop:.3, speed:5 },
+  proneClip: { hold:0.4, back:.3, fade:.5 },   // 伏せる動き（Prone_Reload など）がある時：止める秒・足の側へずらす（背の高さに対する割合）・切り替わる秒
   prone: { tilt:88, head:-65, lean:-12, arm:100, fore:62, lift:.1, back:.45, speed:4, skin:.06, legs:.9 },   // 伏せる：体を倒す角度・顔を上げる・背中を反らす・腕を前へ（度）・浮かす・足の側へずらす（背の高さに対する割合）・速さ   // しゃがむ：太もも・ひざ・前かがみ・顔を上げる（度）・腰を下げる（背の高さに対する割合）・速さ
   // 跳ぶ時の形（k.pose(名前)）。数値は度。armF＝腕を前へ上げる（＋で上、－で後ろ）、armO＝腕を外へ開く、fore＝肘を曲げる
   //   左右で違う所は L・R を付ける。drop＝腰を下げる割合。腕は戦闘の構え（腕が少し前）からの角度
@@ -95,7 +96,8 @@ var ALIAS = {   // 前から順に探す（Meshy などで書き出した名前�
   vault:     ['Jump_Over_Obstacle_1_inplace'],  // 1段の段差を乗り越える
   climbFail: ['Climb_Attempt_and_Fall_5'],      // 登りそこねて落ちる
   jumpDown:  ['Jumping_Down'],                  // 飛び降りる
-  jump:      ['Basic_Jump']
+  jump:      ['Basic_Jump'],
+  prone:     ['prone', 'Prone_Reload']           // 伏せて銃を構える（男1のモデル。無いモデルは骨を曲げて伏せる）
 };
 var LOOP = { idle:1, walk:1, run:1, afraid:1, dance:1, depressed:1 };
 var STAY = { fall:1, defeat:1 };   // 終わってもそのまま（倒れたまま）
@@ -408,6 +410,7 @@ function Inst(opt){
     self.ready = true;
     self.play(self.want);
     loadAdded(self);   // 動きの棚（MotionShelf）で足した動き
+    if (self.proneWant != null) self.prone(self.proneWant);   // 読み込み前に伏せと言われていた
   });
   list.push(this);
 }
@@ -460,7 +463,7 @@ function loadAdded(self){
 Inst.prototype.refreshMotions = function(){ return loadAdded(this); };
 // その動きがどこから来たか：'added'＝棚で足した・'own'＝モデルに入っている・'moved'＝移し替えた・'lend'＝借りた・'lib'＝動きの書庫・'pose'＝骨を曲げて作る・null＝無い
 Inst.prototype.sourceOf = function(name){
-  if (name === 'crouch' || name === 'prone') return 'pose';
+  if (name === 'crouch' || (name === 'prone' && !this.clipOf('prone'))) return 'pose';
   if (this.added && this.added[name]) return 'added';
   var ns = ALIAS[name] || [name];
   for (var i=0;i<ns.length;i++) if (this.clips && this.clips[ns[i]]) return this.from[ns[i]] || 'own';
@@ -476,6 +479,8 @@ Inst.prototype.clipOf = function(name){
 // 動きを再生する。opt.after＝一回だけの動きが終わったあとの動き（既定は待機）
 Inst.prototype.play = function(name, opt){
   opt = opt || {};
+  if (this.proneClip && (name === 'idle' || name === 'fire')){ name = 'prone'; opt = { holdAt:DEFAULTS.proneClip.hold, fade:opt.fade }; }   // 伏せている間は、待機・撃つも伏せて構えた形のまま
+  if (name === 'prone' && this.curName === 'prone' && this.cur && this.ready){ this.want = name; this.after = null; return; }
   this.pinY = !!opt.pinY; this.hipY0 = null;   // pinY＝腰の上下も打ち消す（登る動きなど。体を上げるのは盤の側）
   this.want = name; this.after = opt.after || null; this.stay = !!opt.stay || opt.holdAt != null; this.holdAt = opt.holdAt != null ? opt.holdAt : null;
   if (!this.ready) return;
@@ -501,7 +506,16 @@ Inst.prototype.play = function(name, opt){
 // 映す角度。elev＝見下ろす角度（0＝真横、90＝真上）、azim＝キャラの向き（0＝こちらを向く、90＝画面の右を向く）
 // 待機の種類：'normal'＝普段（可愛い揺れ）、'battle'＝戦闘（構え）
 Inst.prototype.crouch = function(on){ this.squatGoal = on ? 1 : 0; };
-Inst.prototype.prone = function(on){ this.proneGoal = on ? 1 : 0; if (on) this.squatGoal = 0; };
+Inst.prototype.prone = function(on){
+  on = !!on; if (on) this.squatGoal = 0;
+  if (!this.ready){ this.proneWant = on; return; }
+  this.proneWant = null;
+  if (!this.clipOf('prone')){ this.proneGoal = on ? 1 : 0; this.proneClip = false; return; }   // 伏せる動きが無いモデルは骨を曲げて伏せる
+  this.proneGoal = 0; if (this.proneClip === on) return;
+  this.proneClip = on;
+  if (on) this.play('prone', { holdAt:DEFAULTS.proneClip.hold, fade:DEFAULTS.proneClip.fade });
+  else this.play('idle', { fade:DEFAULTS.proneClip.fade });
+};
 // 跳ぶ時の形：'wind'（溜め）・'air'（空中のバンザイ）・'land'（忍者の着地）。null で戻す。なめらかに切り替わる
 Inst.prototype.pose = function(name){ this.poseGoal = (name && DEFAULTS.poses[name]) ? name : null; };
 Inst.prototype.setMode = function(m){ this.mode = m === 'battle' ? 'battle' : 'normal'; };
@@ -614,8 +628,10 @@ Inst.prototype.draw = function(dt){
   if (this.rx0 == null) this.rx0 = this.model.rotation.x;
   this.model.rotation.x = this.rx0 + prw*PR.tilt*Math.PI/180;
   if (this.mz00 == null) this.mz00 = this.model.position.z;
-  if (!this.hip) this.model.position.z = this.mz00 - prw*PR.back*this.hgt;
-  else this.model.position.z -= prw*PR.back*this.hgt;
+  var PC = DEFAULTS.proneClip; this.pcW = (this.pcW || 0) + ((this.proneClip ? 1 : 0) - (this.pcW || 0))*Math.min(1, dt/Math.max(.05, PC.fade)*3);
+  var back = prw*PR.back + (this.pcW > .002 ? this.pcW*PC.back : 0);   // 体が足のマスへ伸びるように、足の側へずらす
+  if (!this.hip) this.model.position.z = this.mz00 - back*this.hgt;
+  else this.model.position.z -= back*this.hgt;
   if (this.my0 != null) this.model.position.y = this.my0 - (Q.drop*sw + pdrop + this.idleDrop)*this.hgt + prw*PR.lift*this.hgt - (this.hipDY || 0);
   if (prw && this.my0 != null) floorLift(this, prw);   // 伏せた時：体のどこかが床より下に出たら、その分だけ持ち上げる（めり込み対策）
   if (this.parent) return;   // 盤の中に立っているときは、描くのは盤の側
