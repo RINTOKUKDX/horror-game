@@ -11,8 +11,10 @@
 //   snd.ui('knock'|'switch', 強い)   ボタンの音（knock＝重い木の「コッ」をその場で作る、switch＝古いスイッチの「カチッ」）。強い＝決定
 //   snd.volume('bgm'|'amb'|'se'|'master', 0〜1)   音量
 //   snd.mute(true/false)
+//   snd.muffle(true/false)       BGM を籠った音にする（壁の向こう・モニター越しのような音）。なめらかに切り替え
+//   snd.static(秒, 大きさ)       ザザッという短いノイズ（フェードで入って消える）
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
 
   // 数値はここに集める
   var DEFAULTS = {
@@ -20,6 +22,8 @@
     bgmIn: 1.6, bgmOut: 1.2,                 // BGM のフェード（秒）
     ambIn: 2.0, ambOut: 1.5,                 // 環境音のフェード（秒）
     seTail: .25,                             // 効果音を max で切る時のフェード（秒）
+    muffle: { hz:650, q:.9, sec:.6 },        // 籠った音：残す高さの上限（Hz）・こもり方・切り替えの秒
+    staticVol: .22,                          // ザザッの大きさ
     beat: .78,                               // 戦闘の曲の鼓動の間隔（秒）
     ui: { knock:{ f:[210, 115], len:.09, vol:[.55, 1], noise:950 },   // ボタンの「コッ」：音の高さ（始め→終わり Hz）・長さ（秒）・大きさ［弱い, 決定］・木の響き（Hz）
           'switch':{ name:'スイッチを押す', max:.16, vol:[.55, 1.05] } }   // ボタンの「カチッ」：素材・切る長さ（秒）・大きさ［弱い, 決定］
@@ -28,13 +32,13 @@
   function create(o){
     o = o || {};
     var base = o.base || '../assets/', D = Object.assign({}, DEFAULTS, o.defaults || {});
-    var AC = null, master, busB, busA, busS, nbuf, buffers = {}, cur = { bgm:null, amb:null }, muted = false, beatT = 0, timer = 0;
+    var AC = null, master, lp, busB, busA, busS, nbuf, buffers = {}, cur = { bgm:null, amb:null }, muted = false, beatT = 0, timer = 0;
 
     function ctx(){
       if (AC) return AC;
       try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(_){ return null; }
       master = AC.createGain(); master.gain.value = D.master; master.connect(AC.destination);
-      busB = AC.createGain(); busB.gain.value = D.bgm; busB.connect(master);
+      busB = AC.createGain(); busB.gain.value = D.bgm; lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 20000; lp.Q.value = .7; busB.connect(lp); lp.connect(master);
       busA = AC.createGain(); busA.gain.value = D.amb; busA.connect(master);
       busS = AC.createGain(); busS.gain.value = D.se; busS.connect(master);
       nbuf = AC.createBuffer(1, AC.sampleRate*3, AC.sampleRate);   // ブラウンノイズ（風やざわめきの元）
@@ -142,10 +146,19 @@
       n.connect(bp); bp.connect(g2); g2.connect(busS); n.start(t, Math.random()*2, .08);
     }
     function volume(kind, v){ D[kind] = v; if (!AC) return; var g = { master:master, bgm:busB, amb:busA, se:busS }[kind]; if (g) fadeTo(g, muted && kind==='master' ? 0 : v, .2); }
+    function muffle(on){ if (!ctx()) return; var t = AC.currentTime, f = lp.frequency, M = D.muffle;
+      f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.exponentialRampToValueAtTime(on ? M.hz : 20000, t + M.sec);
+      lp.Q.setTargetAtTime(on ? M.q : .7, t, M.sec/3); }
+    function staticNoise(sec, vol){ if (!ctx() || muted) return; sec = sec || .35; vol = (vol == null ? 1 : vol) * D.staticVol;
+      var n = AC.createBufferSource(), b = AC.createBuffer(1, Math.ceil(AC.sampleRate*sec), AC.sampleRate), d = b.getChannelData(0);
+      for (var i=0, c=1; i<d.length; i++){ if (Math.random() < .002) c = .3 + Math.random()*.9; d[i] = (Math.random()*2-1)*c; }   // ザザッ：白いノイズの強さが途切れ途切れに揺れる
+      n.buffer = b; var bp = AC.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2400; bp.Q.value = .6;
+      var g = AC.createGain(), t = AC.currentTime; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .04); g.gain.setValueAtTime(vol, t + sec*.6); g.gain.linearRampToValueAtTime(0, t + sec);
+      n.connect(bp); bp.connect(g); g.connect(busS); n.start(t); n.stop(t + sec + .05); }
     function mute(on){ muted = !!on; if (AC) fadeTo(master, muted ? 0 : D.master, .4); }
     function preload(list){ if (!ctx()) return; list.forEach(load); }
 
-    return { unlock:unlock, bgm:bgm, amb:amb, se:se, ui:ui, volume:volume, mute:mute, preload:preload, muted:function(){ return muted; } };
+    return { unlock:unlock, bgm:bgm, amb:amb, se:se, ui:ui, volume:volume, mute:mute, muffle:muffle, static:staticNoise, preload:preload, muted:function(){ return muted; } };
   }
 
   window.SoundBox = { VERSION:VERSION, DEFAULTS:DEFAULTS, create:create };
