@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.96.1">
+<meta name="page-ver" content="1.97.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -81,7 +81,7 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.91.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.96.1"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.97.0"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
 <script src="../assets/fx/look-frame.js?v=1.96.1"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
@@ -1027,7 +1027,7 @@
     // カメラの調整はマップごと（自分の値が無い場面はデフォルトの値）
     if (!CT) CT = CameraTuner.create({ key:'battle3dCamAdj', names:CAM_NAMES, bases:function(sc){ return SCREEN_BASES[sc] || null; } }); CT.setMap(id);
     setLook(false);
-    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, frame:camFrame, adjust:function(sc){ return CT && CT.get(sc); }, screen:function(){ return CAMSC; } }); camHome();   // 最初はマップ全体
+    if (CAM) CAM.stop(); CAM = BattleCamera.create({ board:B, cols:S.cols, rows:S.rows, frame:camFrame, adjust:function(sc){ return CT && CT.get(sc); }, screen:function(){ return CAMSC; } }); CAM.ghostStyle(ghostCam()); camHome();   // 最初はマップ全体
     stockAll();
     BT = BattleTurns.create({ units:UNITS, skills:SKILLS, view:view });
     window.battleTurns = BT; window.battleUnits = UNITS; window.board3d = B;   // 確認用
@@ -1120,6 +1120,9 @@
       done:function(v, on){ re(); say('「' + (CAM_NAMES[sc] || sc) + '」のカメラを' + (on ? 'デフォルトに設定した' : 'このマップに覚えた')); },
       cancel:function(){ re(); } });
   }
+  // 移動の下見のカメラ：回る（キャラの位置で回り込む）／回らない（角度そのまま・はみ出さない）。端末に覚える
+  function ghostCam(){ try{ return localStorage.getItem('battle3dGhostCam') === 'fixed' ? 'fixed' : 'turn'; }catch(_){ return 'turn'; } }
+  function ghostLabel(){ return '移動の下見のカメラ：' + (ghostCam() === 'turn' ? '回る' : '回らない') + '（押すと切り替え）'; }
   function setupSettings(){
     var D = Board3D.DEFAULTS;
     SP = SettingsPanel.create({ key:'battle3dSettings', button:{ right:'8px', top:'8px' },
@@ -1129,6 +1132,7 @@
           { type:'button', key:'snd', label:'音：あり' }, { type:'button', key:'bgm', label:'BGM：仮の曲' } ] },
         { id:'cam', title:'カメラ', items:[
           { type:'button', key:'camAdjust', label:'今の画面のカメラを調整する' },
+          { type:'button', key:'ghostCam', label:ghostLabel() },
           { type:'button', key:'camReset', label:'このマップのカメラの調整を消す' } ] },
         { id:'battle', title:'戦闘', items:[ { type:'button', key:'aimStyle', label:aimLabel() },
           { key:'shootSens', label:'狙う感度（左手でなぞる速さ）', min:.3, max:2.5, step:.05, value:.9 }, { type:'button', key:'aimTune', label:'照準・反動の調整' },
@@ -1151,6 +1155,7 @@
         if (k==='snd'){ var m = !SND.muted(); SND.mute(m); SP.setLabel('snd', '音：' + (m ? 'なし' : 'あり')); return; }
         if (k==='bgm'){ openShelf(); return true; }
         if (k==='look'){ location.href = 'look-sample.html?v=' + PAGE_VER.slice(1); return true; }
+        if (k==='ghostCam'){ try{ localStorage.setItem('battle3dGhostCam', ghostCam() === 'turn' ? 'fixed' : 'turn'); }catch(_){} SP.setLabel('ghostCam', ghostLabel()); if (CAM){ CAM.ghostStyle(ghostCam()); CAM.refresh(); } return; }
         if (k==='camReset'){ CT.resetMap(); CAM.refresh(); say('このマップのカメラの調整を消した'); return; }
         if (k==='camAdjust'){ setTimeout(adjustCam, 300); return true; }
       } });
