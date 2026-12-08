@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>ノベル・探索UI Ver.0.27</title>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>ノベル・探索UI Ver.0.28</title>
 <style>
 :root{color-scheme:dark;--gold:#c1ae83;--ink:#eee8dc;--muted:#a2aaa4;--line:#857555;--black:#111519;font-family:"Yu Mincho","Hiragino Mincho ProN","Noto Serif JP",serif}*{box-sizing:border-box}body{margin:0;background:#090b0d;color:var(--ink);height:100dvh;display:grid;place-items:center}button{font:inherit;color:inherit;cursor:pointer;border:1px solid #807252;background:#161a1de8;border-radius:4px;min-height:42px;padding:5px 12px;touch-action:manipulation}button:focus-visible{outline:2px solid #f6db9c;outline-offset:2px}button:active{background:#4b4231}button[hidden],[hidden]{display:none!important}#game{position:relative;isolation:isolate;overflow:hidden;width:min(100vw,calc(100dvh * 2.25));height:min(100dvh,calc(100vw / 1.65));background:#161c21;container-type:size}#art{position:absolute;top:50%;left:50%;width:max(100cqw,107.225cqh);aspect-ratio:1024/955;transform:translate(-50%,-50%);background:url('../assets/bg/house.webp') center/100% 100% no-repeat}#shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,#05080bd9 0%,transparent 22%,transparent 64%,#03050780 100%);box-shadow:inset 0 0 80px #05060955}.top{position:absolute;inset:0 0 auto;display:flex;align-items:center;gap:12px;padding:6px max(14px,env(safe-area-inset-right)) 6px max(14px,env(safe-area-inset-left));background:#0c1013c9;border-bottom:1px solid #a38d5c70;min-height:48px;z-index:2}.location{min-width:0;flex:1;display:flex;gap:10px;align-items:center}.location strong{font-size:clamp(12px,1.8cqw,19px);font-weight:600;white-space:nowrap}.time{font-size:clamp(12px,1.7cqw,17px);color:#d4c6a5;font-variant-numeric:tabular-nums;white-space:nowrap}.stats{display:flex;gap:10px;white-space:nowrap;font:600 clamp(12px,1.7cqw,17px) system-ui}.stats span{color:#cdd0c6}.stats b{color:#e1d2b4}.top button{min-height:36px;padding:4px 9px;font-size:clamp(11px,1.5cqw,16px)}.mode{position:absolute;left:15px;top:57px;color:#e1d5bc;font-size:12px;letter-spacing:.12em;text-shadow:0 1px 5px black;z-index:1}.hot{position:absolute;transform:translate(-50%,-50%);padding:0;width:46px;height:46px;border:0;background:transparent;display:grid;place-items:center}.hot i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#10171bda;border:1.5px solid #e1c88e;color:#e1c88e;box-shadow:0 0 12px #f1d99a45;font:600 19px system-ui;font-style:normal}.hot.done i{color:#9bb9b3;border-color:#9bb9b3;box-shadow:none}.hot:active{background:transparent}.bottom{position:absolute;inset:auto max(13px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left));z-index:3;display:grid;gap:5px}.tools{display:flex;gap:5px;justify-content:flex-end;align-items:center}.tools button{font-size:clamp(11px,1.5cqw,15px);min-height:38px;padding:5px 13px}.tools .skill{border-color:#b9a36f;background:#28271eea}.message{min-height:clamp(82px,24cqh,130px);background:linear-gradient(100deg,#0a0e11f5,#0a0e11d9);border:1px solid #aa966a;outline:1px solid #655a453b;outline-offset:3px;padding:10px 15px;display:grid;grid-template-rows:auto 1fr auto;gap:4px}.speaker{color:#d3be90;font-weight:600;font-size:clamp(12px,1.8cqw,18px);letter-spacing:.08em}.copy{font-size:clamp(14px,2.15cqw,23px);line-height:1.65;letter-spacing:.035em;white-space:pre-wrap}.next{justify-self:end;font-size:12px;color:#d1be90;min-height:30px;border:0;background:transparent;padding:0 4px}.panel{position:absolute;z-index:5;right:max(14px,env(safe-area-inset-right));top:55px;bottom:calc(24cqh + 60px);width:min(330px,45%);background:#11171bf7;border:1px solid #a38d60;padding:10px;overflow:auto;box-shadow:0 8px 25px #0009}.panel h2{font-size:16px;font-weight:600;margin:0 0 8px;color:#dac69a}.panel .close{float:right;min-height:30px;padding:0 9px}.panel button.option{display:flex;align-items:center;justify-content:space-between;width:100%;margin:5px 0;text-align:left;font-size:14px}.panel small{color:#b9b3a3}.panel p{font-size:14px;line-height:1.5;margin:8px 0}.roll{color:#e2c88e;font-weight:600}.note{color:#adb8b5;font-size:12px}.restore{position:absolute;right:15px;bottom:15px;z-index:6}.rotate{display:none}#choices{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}/* Real choice controls may be added only when branches exist. */
 #choices button{font-size:14px}.hiddenui .top,.hiddenui .bottom,.hiddenui .mode,.hiddenui .hot{visibility:hidden}.hiddenui #panel{display:none}
@@ -312,7 +312,7 @@
 <header class="top"><div class="location"><strong>旧邸宅・客間</strong><span class="time" id="clock">10/24 14:20</span></div><div class="stats"><span>HP <b>12/12</b></span><span>SAN <b>64</b></span></div><button data-panel="status" class="text-btn" aria-label="探索者の状態" title="探索者の状態">状態</button><button data-panel="settings" id="previewSettings" class="text-btn preview-settings" aria-label="試作用設定" title="試作用設定" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10 3h4l.7 2.7 1.6.9 2.7-.8 2 3.4-2 1.9v1.8l2 1.9-2 3.4-2.7-.8-1.6.9L14 21h-4l-.7-2.7-1.6-.9-2.7.8-2-3.4 2-1.9v-1.8L3 9.2l2-3.4 2.7.8 1.6-.9L10 3Z"/><circle cx="12" cy="12" r="3.2"/></svg></button><button data-panel="menu" class="text-btn main-menu" aria-label="メニュー" title="メニュー"><span class="menu-word">MENU</span></button></header><div class="mode" id="mode" hidden></div>
 <section class="bottom"><div class="tools" hidden><button data-panel="notes" class="text-btn" aria-label="手記" title="手記">手記</button><button data-panel="move" id="moveBtn" class="text-btn" aria-label="移動" title="移動">移動</button><button data-panel="skills" id="skillBtn" class="text-btn" aria-label="技能" title="技能">技能</button></div><div class="message" aria-live="polite"><svg class="window-frame" viewBox="0 0 1446 145" preserveAspectRatio="none" aria-hidden="true"><path d="M1 14Q15 14 15 1H1431Q1431 14 1445 14V131Q1431 131 1431 144H15Q15 131 1 131Z" fill="#141311" fill-opacity=".84" stroke="#b3a17d" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg><div class="speaker" id="speaker"><svg viewBox="0 0 244 52" preserveAspectRatio="none" aria-hidden="true"><path d="M1 26 19 1H224L243 26 224 51H19Z" fill="#292724" stroke="#b3a17d" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg><span id="speakerName"></span></div><div class="copy" id="copy"></div><button class="next" id="next" aria-label="文章を進める">▼</button></div></section>
 <div id="journalBackdrop" aria-hidden="true" hidden></div><canvas id="journalMotion" aria-hidden="true" hidden></canvas><aside id="panel" class="panel" hidden aria-label="メニュー"><button class="close" id="close" aria-label="閉じる">×</button><h2 id="panelTitle"></h2><div id="panelBody"></div></aside><div id="inspectLayer" hidden><div class="inspect-card" role="dialog" aria-modal="true" aria-labelledby="inspectName"><header><span id="inspectName"></span><button id="inspectClose" aria-label="閉じる">×</button></header><button id="inspectZoom" type="button" aria-label="調査画像を拡大" aria-pressed="false" hidden><img id="inspectImage" alt="" decoding="async"></button><p id="inspectText"></p></div></div><button id="restore" class="restore text-btn" hidden>UI表示</button>
-<div id="skillDiceLayer" hidden role="dialog" aria-modal="true" aria-label="ダイス判定"></div><div id="buildInfo" role="status"><strong>Ver.0.27</strong><span class="build-age" id="buildAge"></span></div></main><div class="rotate">横向きでの確認を推奨します。</div>
+<div id="skillDiceLayer" hidden role="dialog" aria-modal="true" aria-label="ダイス判定"></div><div id="buildInfo" role="status"><strong>Ver.0.28</strong><span class="build-age" id="buildAge"></span></div></main><div class="rotate">横向きでの確認を推奨します。</div>
 <script src="../assets/dice/dice-engine.js?v=1.25.1"></script>
 <script>
 'use strict';const $=id=>document.getElementById(id);let step=0,mode='talk',minutes=860,found=false,visited=new Set(),notes=[],log=[],suppressClickUntil=0;const MARKER_KEY='horror-game.ui-preview.marker-style.v2';
@@ -374,17 +374,55 @@ function journalSheetTexture(panel,rect){
  const close=$('close'),cr=close.getBoundingClientRect();ctx.fillStyle=getComputedStyle(close).color;ctx.font=getComputedStyle(close).fontSize+' serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(close.textContent,relX(cr.left+cr.width/2),relY(cr.top+cr.height/2));
  return tex;
 }
-// Integrate the curl from the held lower edge to the free upper edge.
-// Each row changes angle continuously, rather than rotating the sheet as a rigid plate.
-function journalRows(w,h,progress){
- const n=28,rows=new Array(n+1),bend=1-progress;let y=0,z=0;
- for(let i=n;i>=0;i--){
-  const v=i/n,free=1-v;
-  const angle=bend*(.24+1.08*Math.pow(free,.83));
-  if(i<n){const mid=free-.5/n,theta=bend*(.24+1.08*Math.pow(Math.max(0,mid),.83));y-=Math.cos(theta)*h/n;z+=Math.sin(theta)*h/n}
-  const perspective=620/(620+z*.65),shift=bend*(12+19*free*free);
-  rows[i]={x:shift+(w-w*perspective)/2,y:h+y+bend*55,width:w*perspective,shade:Math.min(.24,bend*(.035+.19*Math.sin(angle)))};
- }return rows;
+// A moving, diagonal cylindrical fold. Unfolded material remains flat,
+// the rolled part turns over and shows the reverse of the same sheet.
+function journalPoint(w,h,u,v,p){
+ const fold=1.05-1.13*p+(u-.5)*.24*Math.sin(Math.PI*p);
+ const radius=h*.105,dist=Math.max(0,(fold-v)*h),angle=Math.min(2.65,dist/radius),tail=Math.max(0,dist-radius*2.65);
+ let y=h*v,z=0;
+ if(dist>0){y=h*fold-radius*Math.sin(angle)-tail*Math.cos(angle);z=radius*(1-Math.cos(angle))+tail*Math.sin(angle)}
+ const slide=(1-p)*(h*.55+18),s=1+Math.min(.16,z/(h*4));
+ return {x:w*.5+(u-.5)*w*s+(1-p)*w*.08+Math.sin(Math.PI*u)*Math.sin(angle)*w*.022,
+ y:h+(y-h)*s+slide,z,angle};
+}
+function journalMaterial(texture,back){
+ const c=document.createElement('canvas');c.width=texture.width;c.height=texture.height;
+ const g=c.getContext('2d');if(back){
+  g.drawImage(journalImage,0,0,c.width,c.height);
+  g.globalAlpha=.075;g.drawImage(texture,0,0);g.globalAlpha=1;
+ }else g.drawImage(texture,0,0);
+ const shades=[];for(let i=0;i<4;i++){
+  const t=document.createElement('canvas');t.width=c.width;t.height=c.height;const k=t.getContext('2d');k.drawImage(c,0,0);
+  if(i||back){k.globalCompositeOperation='source-atop';k.fillStyle='rgba(64,37,16,'+(i*.095+(back?.055:0))+')';k.fillRect(0,0,t.width,t.height)}
+  shades.push(t)
+ }return shades;
+}
+function journalTriangles(w,h,p){
+ const nx=4,ny=28,vertices=[],tris=[];
+ for(let j=0;j<=ny;j++){const row=[];for(let i=0;i<=nx;i++){const u=i/nx,v=j/ny;row.push({...journalPoint(w,h,u,v,p),u,v})}vertices.push(row)}
+ function add(a,b,c){
+  const cross=(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x);if(Math.abs(cross)<.03)return;
+  const angle=(a.angle+b.angle+c.angle)/3;
+  tris.push({a,b,c,back:cross<0,z:(a.z+b.z+c.z)/3,shade:Math.min(3,Math.round(Math.abs(Math.sin(angle))*3))});
+ }
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=vertices[j][i],b=vertices[j][i+1],c=vertices[j+1][i],d=vertices[j+1][i+1];add(a,b,c);add(b,d,c)}
+ return tris.sort((a,b)=>a.z-b.z);
+}
+function drawJournalTriangle(ctx,t,tex){
+ const {a,b,c}=t,sw=tex.width,sh=tex.height;
+ const x0=a.u*sw,y0=a.v*sh,x1=b.u*sw,y1=b.v*sh,x2=c.u*sw,y2=c.v*sh;
+ const u1=x1-x0,v1=y1-y0,u2=x2-x0,v2=y2-y0,det=u1*v2-u2*v1;
+ if(!det)return;
+ const A=((b.x-a.x)*v2-(c.x-a.x)*v1)/det,B=((b.y-a.y)*v2-(c.y-a.y)*v1)/det;
+ const C=((c.x-a.x)*u1-(b.x-a.x)*u2)/det,D=((c.y-a.y)*u1-(b.y-a.y)*u2)/det;
+ const cx=(a.x+b.x+c.x)/3,cy=(a.y+b.y+c.y)/3;
+ function edge(q){const dx=q.x-cx,dy=q.y-cy,l=Math.hypot(dx,dy)||1;return [q.x+.38*dx/l,q.y+.38*dy/l]}
+ ctx.save();ctx.beginPath();ctx.moveTo(...edge(a));ctx.lineTo(...edge(b));ctx.lineTo(...edge(c));ctx.closePath();ctx.clip();
+ ctx.transform(A,B,C,D,a.x-A*x0-C*y0,a.y-B*x0-D*y0);
+ // Only the source tile is submitted; the clip selects its triangle.
+ const left=Math.max(0,Math.floor(Math.min(x0,x1,x2))-2),top=Math.max(0,Math.floor(Math.min(y0,y1,y2))-2);
+ const right=Math.min(sw,Math.ceil(Math.max(x0,x1,x2))+2),bottom=Math.min(sh,Math.ceil(Math.max(y0,y1,y2))+2);
+ ctx.drawImage(tex,left,top,right-left,bottom-top,left,top,right-left,bottom-top);ctx.restore();
 }
 function animateJournal(opening){
  const panel=$('panel'),canvas=$('journalMotion'),game=$('game');
@@ -397,26 +435,20 @@ function animateJournal(opening){
  if(w<1||h<1||gr.width<1||gr.height<1)return false;
  let texture;try{texture=journalSheetTexture(panel,rect)}catch(error){console.warn('journal texture fallback',error);return false}
  if(!texture)return false;
+ let front,back;try{front=journalMaterial(texture,false);back=journalMaterial(texture,true)}catch(error){return false}
  const dpr=Math.min(1.5,window.devicePixelRatio||1);canvas.width=Math.ceil(gr.width*dpr);canvas.height=Math.ceil(gr.height*dpr);
  const ctx=canvas.getContext('2d');if(!ctx)return false;
  canvas.hidden=false;panel.classList.add('journal-rendering');if(!opening)panel.classList.add('journal-closing');
- const to=opening?1:0,duration=Math.max(100,(opening?460:350)*Math.abs(to-from)),start=performance.now();
+ const to=opening?1:0,duration=Math.max(100,(opening?620:480)*Math.abs(to-from)),start=performance.now();
  function frame(now){
   if(epoch!==journalMotionEpoch)return;
   const t=Math.min(1,Math.max(0,(now-start)/duration));
-  const easing=opening?1-Math.pow(1-t,3):t*t*(3-2*t);
+  const easing=t*t*(3-2*t);
   const p=from+(to-from)*easing;journalProgress=p;
-  const rows=journalRows(w,h,p),n=rows.length-1;
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,gr.width,gr.height);
   ctx.save();ctx.translate(rect.left-gr.left,rect.top-gr.top);
-  ctx.globalAlpha=Math.min(1,p*4);
-  for(let i=0;i<n;i++){
-   const a=rows[i],b=rows[i+1],dy=b.y-a.y;if(dy<=0)continue;
-   const width=(a.width+b.width)/2,slice=texture.height/n;
-   ctx.save();ctx.transform(1,0,(b.x-a.x)/dy,1,a.x,a.y);
-   ctx.drawImage(texture,0,i*slice,texture.width,Math.min(slice+.55,texture.height-i*slice),0,0,width,dy+.6);
-   ctx.globalCompositeOperation='source-atop';ctx.fillStyle='rgba(56,32,12,'+a.shade+')';ctx.fillRect(0,0,width,dy+.6);
-   ctx.restore();
+  if(p>.005){
+   for(const tri of journalTriangles(w,h,p))drawJournalTriangle(ctx,tri,(tri.back?back:front)[tri.shade]);
   }
   ctx.restore();
   if(t<1){journalMotionRAF=requestAnimationFrame(frame);return}
@@ -776,7 +808,7 @@ document.addEventListener('click',enterFullscreenOnTap,true);
 document.addEventListener('fullscreenchange',()=>{fullscreenPending=false;});
 document.addEventListener('webkitfullscreenchange',()=>{fullscreenPending=false;});
 
-const BUILD_VERSION='0.27', BUILD_UPDATED_AT='2026-12-08T15:58:36.504Z';
+const BUILD_VERSION='0.28', BUILD_UPDATED_AT='2026-12-08T16:01:16.708Z';
 function buildAge(){
   const seconds=Math.floor((Date.now()-Date.parse(BUILD_UPDATED_AT))/1000);
   if(!Number.isFinite(seconds)||seconds< -60)return '更新時刻を確認してください';
