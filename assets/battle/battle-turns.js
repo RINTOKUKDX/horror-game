@@ -61,6 +61,7 @@
 // 調べる広さ（技能に area:true と study:true。目星）：技能を選ぶとマスを押す（view.searchArea(人, 技能, c, r, press(info)) が円とボタンを出す。押し直すと円が動く）
 //   「調べる」が押されると info（{ cells:[[c,r]…], mod, rate, label }）で判定（成功率＝info.rate）→ view.studyArea(人, 技能, 円の中の見える敵[], 成功, info) → [文…]
 //   view.fireButton(null) が呼ばれた時に、ページは円も消す。bt.back()＝狙い（撃つボタン・円）を出した状態から1つ戻って敵を選び直せる。state().armed＝その状態か
+// 敵の手番のあと view.enemyRecap(敵, { from:{c,r}, steps:[[[c,r]…]…], shots:[{from,to}…] }) → Promise（真上で道と軌跡を見せ、タップで解ける。動かず撃たずなら呼ばない）
 // 敵が攻撃する時 view.enemyWeapon(敵)（使った武器が分かる）
 // 技能は1手番に1回（撃った後も）。使ったあとは、満タンでない銃（view.canReload(u, 技能) が false でない・壊れていない）があれば行動の輪の「技能」が「リロード」に変わり、押すとその銃だけの一覧 → P を使ってリロード
 // 射撃シーン：撃ち方のある銃（技能表で P を選ぶ）は view.shootScene(撃つ人, 相手, 技能, 'critical'|'success'|'fail') → Promise<{ shots:[{ unit|null }], reloads }>。
@@ -563,6 +564,7 @@
     // 敵の手番（部品 EnemyBrain があれば）：味方と同じ行動Pで、Pが残る限り「攻撃できるなら攻撃・できなければ攻撃できる所へ動く」をくり返す
     async function brainTurn(e){
       var range = e.ranged ? (e.range || 8) : R.enemyReach, guard = 0, hits = 0, moved = false;
+      var rec = { from:{ c:e.c, r:e.r }, steps:[], shots:[] };   // 振り返り用：どこを通ったか・どこへ撃ったか（view.enemyRecap）
       function sees(p, a){ return hitDist(p, a) <= range && (!e.ranged || !V.canSee || V.canSee(p, a)); }
       function shield(a){ return (G && G.coverOf(units, a)) || a; }   // 庇っている味方がいれば、その味方が受ける
       function cover(p){ return !!(V.nextToCover && call('nextToCover', { c:p.c, r:p.r, side:e.side })); }
@@ -581,14 +583,14 @@
             await wait(R.previewShow); if (!T) return;
             call('movePreview', null); if (V.enemyRange) call('enemyRange', null);
           }
-          T.pts -= cl.cost; moved = true;
+          T.pts -= cl.cost; moved = true; rec.steps.push(cl.path.map(function(q){ return [q[0], q[1]]; }));
           await walk(e, cl.path); if (!T) return;
           if (!alive(e)){ fell(e); return; }
           continue;
         }
         var t = shield(act.target);
         call('face', e, t); await wait(moved && !hits ? W.enemyPrep : W.next); if (!T) return;
-        T.pts -= R.enemyAtkP; hits++;
+        T.pts -= R.enemyAtkP; hits++; if (e.ranged) rec.shots.push({ from:{ c:e.c, r:e.r }, to:{ c:t.c, r:t.r } });
         await attackGo(e, t); if (!T) return;
       }
       if (!T) return; if (!alive(e)){ fell(e); return; }
@@ -596,7 +598,10 @@
       if (e.ranged && G && cover(e)){ G.set(e, 'hide'); call('stance', e, 'hide'); hm = e.name + ' は物陰に身を隠した'; }
       if (!hits) call('say', moved ? e.name + ' は距離を詰めた' + (hm ? '\n' + hm : '') : e.name + ' は様子をうかがっている');
       else if (hm) call('say', hm);
-      call('update'); setTimeout(endTurn, hits && !hm ? W.next : W.enemyEnd);
+      call('update');
+      var recap = V.enemyRecap && (rec.steps.length || rec.shots.length) ? call('enemyRecap', e, rec) : null;   // 動いた道・撃った軌跡を真上から見せ、タップで次へ
+      if (recap && recap.then){ await recap; if (!T) return; setTimeout(endTurn, W.next); return; }
+      setTimeout(endTurn, hits && !hm ? W.next : W.enemyEnd);
     }
     // 行動Pで行ける所（今いる所も含む）：[{ c, r, path, cost }]。ページの view.routes(u, P) があれば一度で調べる
     function cellsP(e, P){
