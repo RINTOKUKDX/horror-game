@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>深淵の胎動（仮） v0.5.15</title>
+<title>深淵の胎動（仮） v0.6.0</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;700&display=swap">
 <style>
   /* ゲーム本体（11/25 に「ゲーム画面 見本 v1.8」を本体にした）。ダイスは部品 assets/dice/dice-engine.js */
@@ -203,6 +203,9 @@
   #start b{font-size:6dvh;font-weight:600}
   #start span{font-size:3.4dvh;color:var(--dim)}
   #start .ver{color:var(--gold)}
+  #growToast{position:fixed;left:50%;top:10dvh;transform:translate(-50%,-6px);z-index:80;max-width:86vw;padding:.6em 1.1em;border-radius:8px;background:rgba(10,8,6,.86);border:1px solid rgba(200,170,110,.5);color:#e8dcc4;font-size:clamp(13px,2.2vw,17px);text-align:center;opacity:0;pointer-events:none;transition:opacity .6s,transform .6s}
+  #growToast.on{opacity:1;transform:translate(-50%,0)}
+  #growToast.up{color:var(--gold);border-color:var(--gold)}
   #start.hide{display:none}
   #portrait{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;align-items:center;justify-content:center;text-align:center;padding:24px;font-size:16px}
   @media (orientation:portrait){#portrait{display:flex}}
@@ -240,7 +243,7 @@
     <button type="button" class="item" data-open="pTune">見本の調整</button>
     <button type="button" class="item" data-open="pAssets">素材を見る</button>
   </div>
-  <p class="small">深淵の胎動（仮） v0.5.15</p>
+  <p class="small">深淵の胎動（仮） v0.6.0</p>
 </div>
 <div class="panel" id="pSheet"><button type="button" class="close" data-back>戻る</button>
   <div id="sheetHost"></div></div>
@@ -252,7 +255,7 @@
   <label>HP <input type="range" id="tHp" min="1" max="12"><span id="vHp"></span></label>
   <label>クトゥルフ神話 <input type="range" id="tMy" min="0" max="40"><span id="vMy"></span></label>
   <div class="row"><button type="button" class="item" id="tCircle">魔法陣を1画進める</button><button type="button" class="item" id="tReset">最初からやり直す</button></div>
-  <div class="row"><button type="button" class="item" id="tGrow">話の終わり（成長判定）</button></div><p class="small" id="growOut"></p>
+  <div class="row"><button type="button" class="item" id="tGrow">新しいシナリオ（成長の初回をリセット）</button></div><p class="small" id="growOut"></p>
   <p class="small">神話技能を30以上にすると、次に画面が切り替わったときにコッソリ読めるようになります。</p>
 </div>
 <div class="panel" id="pAssets"><button type="button" class="close" data-back>戻る</button><h2>素材を見る</h2>
@@ -266,20 +269,22 @@
   <div class="row"><input type="text" id="free" placeholder="技能名や行動を入力（例：目星）" autocomplete="off"><button type="button" class="item" id="freeGo">決定</button></div>
 </div>
 
-<div id="start" class="hide" role="button" tabindex="0"><b>タップして始める</b><span>全画面・横向きになります</span><span>タップで文章を進める／下スワイプでログ／長押しで絵だけ</span><span class="ver">深淵の胎動（仮） v0.5.15</span></div>
+<div id="start" class="hide" role="button" tabindex="0"><b>タップして始める</b><span>全画面・横向きになります</span><span>タップで文章を進める／下スワイプでログ／長押しで絵だけ</span><span class="ver">深淵の胎動（仮） v0.6.0</span></div>
+<div id="growToast" aria-live="polite"></div>
 <div id="portrait">スマホを横向きにしてください</div>
 
 <script src="assets/manifest.js"></script>
 <script src="assets/sheet/investigator-sheet.js?v=1.2.7"></script>
 <!-- 部品を直したら ?v= を上げる（スマホに古い部品が残るのを防ぐ） -->
 <script src="assets/dice/dice-engine.js?v=1.12.0"></script>
+<script src="assets/charmake/growth-rules.js?v=1.0.0"></script>
 <script src="assets/title/title-screen.js?v=1.0.0"></script>
 <script>
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var S = { checks:{}, luck:50, san:80, sanMax:80, hp:12, hpMax:12, mythos:0, revealed:false, strokes:0, maxStrokes:8 };
   var SKILLS = {'近接':50,'銃火器':20,'回避':60,'防御':50,'目星':60,'聞き耳':55,'隠密':10,'医学':30,'製作':20,'説得':15,'心理学':45,'クトゥルフ神話':0,'教養':70,'アイデア':65,'幸運':50};
-  var SKILLS0=JSON.parse(JSON.stringify(SKILLS)); var NOGROW={'クトゥルフ神話':1,'アイデア':1,'幸運':1}; 
+  var SKILLS0=JSON.parse(JSON.stringify(SKILLS)); var GROW=window.HorrorGrowth, growSt=GROW?GROW.newScenario():null; // 成長判定（シナリオごとに初回をリセット）
   var NOLUCK={'幸運':1,'クトゥルフ神話':1}; // 幸運で補えない判定（正気度ロールを作るときもここに）
   var log = [];
 
@@ -527,16 +532,29 @@
   function useSkill(k){
     closePanels();
     if(!SKILLS[k]){ resultText('何も起きなかった。'); tick(); return; }
-    rollDice(k,SKILLS[k],function(ok){
-      if(ok && !NOGROW[k]) S.checks[k]=true;
+    rollDice(k,SKILLS[k],function(ok,outcome){
       var r=RESULTS[k]||['何も起きなかった。','何も起きなかった。'];
       resultText(r[ok?0:1]); tick();
+      growCheck(k,outcome);
     });
   }
   $('freeGo').addEventListener('click',function(){
     var v=$('free').value.trim(); var hit=Object.keys(SKILLS).filter(function(k){ return v.indexOf(k)>=0; })[0];
     useSkill(hit||v||'?');
   });
+  // ---- 成長判定：その場で 1D100 が技能値より大きければ＋1D6（初めての成功・クリティカルの時） ----
+  function growCheck(k,outcome){
+    if(!GROW||!growSt||SKILLS[k]==null) return;
+    var g=GROW.afterRoll(growSt,k,SKILLS[k],outcome); if(!g) return;
+    S.checks[k]=true;
+    if(g.ok){ SKILLS[k]=g.after; renderSheet(); }
+    var t='〈'+k+'〉'+(g.why==='critical'?'クリティカル！ ':'')+'成長判定 🎲'+g.roll+'/'+g.before+'　'
+      +(g.ok?'成長！ '+g.before+' → '+g.after+'（＋'+g.gain+'）':g.capped?'上限に達しています':'今回は伸びなかった');
+    log.push(t); growToast(t,g.ok);
+  }
+  var growTimer=0;
+  function growToast(t,ok){ var el=$('growToast'); el.textContent=t; el.classList.toggle('up',!!ok);
+    el.classList.add('on'); clearTimeout(growTimer); growTimer=setTimeout(function(){ el.classList.remove('on'); },3200); }
   function resultText(t){
     // 選択肢の場面なら、結果を見せてから選択肢に戻る
     $('choices').classList.remove('on'); textEl.style.opacity=1; textEl.innerHTML='';
@@ -556,11 +574,11 @@
   getDice(); // 画像を先に読み込んでおく
   function rollDice(name,val,cb){
     var host=$('dice'), e=getDice();
-    if(!e){ cb(1+Math.floor(Math.random()*100)<=val); return; } // 部品が読めないときは数字だけで判定
+    if(!e){ var v=1+Math.floor(Math.random()*100); cb(v<=val, v===1?'critical':v<=val?'success':v>=96?'fumble':'fail'); return; } // 部品が読めないときは数字だけで判定
     host.classList.add('on'); e.start();
     e.roll({skill:name,target:val,luck:NOLUCK[name]?0:S.luck}).then(function(r){ e.stop(); host.classList.remove('on');
       if(r.luckSpent){ S.luck=Math.max(0,S.luck-r.luckSpent); SKILLS['幸運']=S.luck; renderSheet(); } // 命運を削った分だけ幸運が減る
-      cb(r.success); });
+      cb(r.success, r.outcome); });
   }
 
   ['pointerdown','pointerup','pointermove','touchstart','touchend','touchmove','click','mousedown','mouseup'].forEach(function(ev){ $('dice').addEventListener(ev,function(e){ e.stopPropagation(); },false); });
@@ -692,10 +710,9 @@
   bindRange('tMy','vMy','mythos',function(){ return S.mythos; });
   $('tCircle').addEventListener('click',function(){ closePanels(); tick(); });
   $('tGrow').addEventListener('click',function(){
-    var out=[]; Object.keys(S.checks).forEach(function(k){ var r=1+Math.floor(Math.random()*100);
-      if(r>SKILLS[k]||r>95){ var up=1+Math.floor(Math.random()*10); SKILLS[k]+=up; out.push(k+' +'+up+'（'+r+'）'); } else out.push(k+' 変化なし（'+r+'）'); });
-    S.checks={}; $('growOut').textContent=out.length?'成長：'+out.join('／'):'✓の付いた技能がありません'; });
-  $('tReset').addEventListener('click',function(){ S.san=80; S.hp=12; S.mythos=0; S.revealed=false; S.strokes=0; S.checks={}; Object.keys(SKILLS0).forEach(function(k){ SKILLS[k]=SKILLS0[k]; }); S.luck=SKILLS0['幸運']; log=[];
+    if(GROW) growSt=GROW.newScenario(); S.checks={}; renderSheet();
+    $('growOut').textContent='初めての成功の記録を消しました（次の成功でまた成長判定）'; });
+  $('tReset').addEventListener('click',function(){ S.san=80; S.hp=12; S.mythos=0; S.revealed=false; S.strokes=0; S.checks={}; if(GROW) growSt=GROW.newScenario(); Object.keys(SKILLS0).forEach(function(k){ SKILLS[k]=SKILLS0[k]; }); S.luck=SKILLS0['幸運']; log=[];
     $('tSan').value=80; $('tHp').value=12; $('tMy').value=0; $('vSan').textContent='80/80'; $('vHp').textContent='12/12'; $('vMy').textContent='0';
     drawCircle(false); $('stage').style.filter=''; applyState(); closePanels(); go('start'); });
 
@@ -736,7 +753,7 @@
   // ---- タイトル（部品 assets/title/title-screen.js）：注意書き→演出→メニュー ----
   function beginGame(){ if(!begun){ begun=true; applyState(); go('start'); } }
   if(window.HorrorTitle){
-    var title=HorrorTitle.create({ version:'v0.5.15', onStartTap:goFull,
+    var title=HorrorTitle.create({ version:'v0.6.0', onStartTap:goFull,
       onNewGame:function(){ title.hide(); beginGame(); } });  // つづきから・設定は、セーブと設定を作ったら渡す
     title.show();
   } else { start.querySelector('b').textContent='タップして始める'; start.classList.remove('hide'); start.addEventListener('click',beginGame); }
