@@ -44,7 +44,7 @@
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.24.1';
+  var VERSION='1.24.2';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
@@ -805,14 +805,14 @@
       if(multi||dmg){
         $('scale').style.display='none'; var n=multi?multi.length:dmg.hits.length;
         $('bandT').textContent=skill+'　×'+n;
-        if(multi) $('bandC').innerHTML='技能の判定<span class="big">'+multi[0].target+'</span>以下で成功<span class="note">'+n+'回分を一度に投げる<br>'+critText(false)+' 大成功（ダメージ2倍）</span>';
-        else $('bandC').innerHTML='ダメージ<span class="big">'+dmg.formula+'</span><span class="note">当たった '+n+' 回分を一度に投げる<br>大成功の分は2倍</span>';
+        if(multi) $('bandC').innerHTML='技能の判定<span class="big">'+multi[0].target+'</span>以下で成功<span class="note">'+n+'回分を一度に投げる<br>'+critText(false)+' クリティカル（ダメージ2倍）</span>';
+        else $('bandC').innerHTML='ダメージ<span class="big">'+dmg.formula+'</span><span class="note">当たった '+n+' 回分を一度に投げる<br>クリティカルの分は2倍</span>';
         return;
       }
       if(isCheck()){
         $('scale').style.display='block'; $('fill').style.width=t+'%';
-        if(L==='sides'){ $('bandT').textContent=skill; $('bandC').innerHTML='技能の判定<span class="big">'+t+'</span>以下で成功<span class="note">'+critText(false)+' 大成功<br>'+fumText(false)+' 大失敗</span>'; }
-        else if(L==='tate'){ $('bandT').textContent=skill; $('bandC').innerHTML='出目<span class="tcu">'+t+'</span>以下にて成功<span class="note">'+critText(true)+' 大成功　'+fumText(true)+' 大失敗</span>'; }
+        if(L==='sides'){ $('bandT').textContent=skill; $('bandC').innerHTML='技能の判定<span class="big">'+t+'</span>以下で成功<span class="note">'+critText(false)+' クリティカル<br>'+fumText(false)+' ファンブル</span>'; }
+        else if(L==='tate'){ $('bandT').textContent=skill; $('bandC').innerHTML='出目<span class="tcu">'+t+'</span>以下にて成功<span class="note">'+critText(true)+' クリティカル　'+fumText(true)+' ファンブル</span>'; }
         else { $('bandT').textContent=skill+'（技能の判定）'; $('bandC').textContent='出目が '+t+' 以下で成功（1〜100）'; }
       } else {
         $('scale').style.display='none';
