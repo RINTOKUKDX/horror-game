@@ -44,7 +44,7 @@
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.24.0';
+  var VERSION='1.24.1';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
@@ -469,7 +469,7 @@
     // 失敗・大失敗の音：'synth'（元の合成音）か、assets/sfx のSE（ファイル名・拡張子なし）。終わりはなめらかにフェードして消す
     var SE_DIR=BASE+'../sfx/', seCache={}, SE_MAX=3;
     function seLoad(name,cb){ if(seCache[name]) return cb(seCache[name]); var c=ac(); if(!c) return cb(null);
-      try{ fetch(SE_DIR+encodeURIComponent(name)+'.mp3').then(function(r){ return r.arrayBuffer(); }).then(function(b){ return new Promise(function(ok,ng){ c.decodeAudioData(b,ok,ng); }); })
+      try{ fetch((name.indexOf('se/')===0?BASE+'../se/'+encodeURIComponent(name.slice(3)):SE_DIR+encodeURIComponent(name))+'.mp3').then(function(r){ return r.arrayBuffer(); }).then(function(b){ return new Promise(function(ok,ng){ c.decodeAudioData(b,ok,ng); }); })
         .then(function(buf){ seCache[name]=buf; cb(buf); }).catch(function(){ cb(null); }); }catch(_){ cb(null); } }
     function preloadSe(){ [CFG.ngSe,CFG.fumSe].forEach(function(n){ if(n&&n!=='synth'&&!seCache[n]) seLoad(n,function(){}); }); }
     function sePlay(name,fallback){ seLoad(name,function(buf){ if(!buf){ if(fallback) fallback(); return; }
