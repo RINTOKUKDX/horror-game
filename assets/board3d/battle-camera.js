@@ -25,7 +25,7 @@
 //   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.14.0';
+  var VERSION = '3.15.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -39,6 +39,7 @@
     ghostTurn: { dead:.22, full:.5, max:180, step:20, toCenter:.3 },   // 下見「回る」：中心からこの割合（マップの半分の広さ比）までは回らない・full で回りきる・最大の回る角度・これより小さい変化は回らない（あそび）・見る所を中心へ寄せる割合
     ghostFixed: { back:.18 },
     swayAmp: 35,                            // リング「ゆれる」：左右に振れる幅（度）
+    ringHold: 4,                            // リング：指でなぞって角度を変えたあと、回るのを止めておく秒数
     ringYaw: 25,                            // リング：キャラの真後ろからこの角度だけ斜めから見始める（度）               // 下見「回らない」：キャラが端に行くほど引く割合
     above: 89.5, aboveYaw: 0,               // 真上から見る時の角度・向き（マップがまっすぐ映る向き）
     keep: .55,                              // move：寄せてもキャラが画面の内側（真ん中からこの割合まで）に残るように
@@ -139,13 +140,19 @@
       stopOrbit(); mode = 'ring'; var me = {}, t0 = performance.now(); orbit = me;
       var ov0 = P('overview'), a = A('turn'); ang(ov0, a);
       var info = B.unit ? B.unit(u.id) : null, dir = info && info.dir != null ? info.dir : 90, dr = dir*Math.PI/180;
-      var yaw = Math.atan2(-Math.cos(dr), -Math.sin(dr))*180/Math.PI + D.ringYaw, yaw0 = yaw, ph = 0;   // カメラ＝キャラの後ろ（3D盤：カメラの位置＝見る所＋(sin y, cos y)、キャラの向き＝(cos dir, sin dir)）
+      var yaw0 = Math.atan2(-Math.cos(dr), -Math.sin(dr))*180/Math.PI + D.ringYaw, ph = 0, holdUntil = 0, set = null;   // カメラ＝キャラの後ろ（3D盤：カメラの位置＝見る所＋(sin y, cos y)、キャラの向き＝(cos dir, sin dir)）
+      function swing(){ return style === 'sway' ? Math.sin(ph/D.swayAmp)*D.swayAmp : ph*(style === 'left' ? -1 : 1); }
       (function f(){
         if (orbit !== me) return;
-        var now = performance.now(), dt = Math.min(.05, (now - t0)/1000); t0 = now; ph += (spin || 0)*dt;
-        var yawNow = style === 'sway' ? yaw0 + Math.sin(ph/D.swayAmp)*D.swayAmp : yaw0 + ph*(style === 'left' ? -1 : 1);
-        var ov = Object.assign({}, ov0, { yaw:yawNow }), s = shift(a, overDist(ov) / Math.max(1, zoom || 1), ov);
+        var now = performance.now(), dt = Math.min(.05, (now - t0)/1000); t0 = now;
+        // 指でなぞって角度が変わっていたら、その角度を採用して ringHold 秒だけ回るのを止める（なぞっている間は止め続ける）
+        var gv = B.getView ? B.getView() : null;
+        if (set && gv && (Math.abs(gv.yaw - set.yaw) > .01 || Math.abs(gv.tilt - set.tilt) > .01 || Math.abs(gv.pitch - set.pitch) > .01)){
+          holdUntil = now + D.ringHold*1000; yaw0 = gv.yaw - swing(); ov0.tilt = gv.tilt; ov0.pitch = gv.pitch; }
+        if (now >= holdUntil) ph += (spin || 0)*dt;
+        var ov = Object.assign({}, ov0, { yaw:yaw0 + swing() }), s = shift(a, overDist(ov) / Math.max(1, zoom || 1), ov);
         B.follow(u.id, s.dc, s.dr); look(Object.assign({}, ov, { dist:s.d }));
+        set = { yaw:ov.yaw, tilt:ov.tilt, pitch:ov.pitch || 0 };
         if (spin) raf = requestAnimationFrame(f);
       })();
     }
