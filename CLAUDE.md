@@ -24,6 +24,7 @@
 - `assets/sheet/investigator-sheet.js` 探索者シート
 - `assets/picker/asset-picker.js` 素材えらび（効果音・背景・BGM）
 - `assets/charmake/character-rules.js` 探索者づくりのルール（計算だけ。数値は DEFAULTS に集約）
+- `assets/charmake/growth-rules.js` 技能の成長ルール（計算だけ。そのシナリオで初めての成功・クリティカルの時に 1D100＞技能値なら＋1D6、上限90、成長しない技能。記録はシナリオごと newScenario。数値は DEFAULTS）
 - `assets/model3d/chara3d.js` 3Dキャラ（骨入りGLBを小さな画面に映して動かす。crouch しゃがむ・prone 伏せる（伏せて構える動き Prone_Reload＝男1・書庫の human があればそれを止めて使い、伏せている間は待機・撃つもその形のまま。無いモデルは骨を曲げて体ごと倒す・ひじをついて腕を前へ・脚はまっすぐ伸ばし、床より下に出たら持ち上げる）。ひじは上腕の中の軸で曲げ 0〜145度に制限、腕のねじり（roll）も上腕の軸で。腕が胴にめり込んだら外へ開く（guard）。parent を渡すと3D盤の中に直接立つ。clipsFrom で同じ骨のモデルから動きを借りる（グール←狂信者）。motionFrom で骨の種類が違うモデル（Tripo）へ Mixamo の動きを移す（大学生←探索者）。動き入りモデル（チンピラSD）は ALIAS で名前を引き当て、登り降りは climbUp・climbDown・vault（1段）の動きを3D盤が使う（pinY で腰の上下を打ち消し、体を上げるのは盤）。three.js は assets/lib/three に同梱）
 - `assets/model3d/retarget.js` 動きの移し替え（計算だけ。Mixamo の骨の動きを Tripo の骨へ。最初の姿勢からの回り方を写す。向きも自動でそろえる。骨の対応は DEFAULTS.map）
 - `assets/model3d/idle-moves.js` 待機の動き（ファイル不要。骨の曲げ具合を時間の式で作る。ふだんの待機7種（呼吸・重心移動・戦闘の構え・警戒・怯え・負傷・疲れ）＋ときどきのクセ5種（見回す・振り返る・首を回す・手元を見る・身震い）。モデルごとに選んだ待機を端末に覚える。曲げるのは Chara3D（setIdle・quirk、待機の動きが無いモデルは自動で重心移動／戦闘中は構え））
