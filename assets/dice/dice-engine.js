@@ -44,7 +44,7 @@
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.20.0';
+  var VERSION='1.20.1';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
@@ -149,6 +149,7 @@
     Object.keys(CUTS).forEach(function(k){ var im=new Image(); im.src=BASE+CUTS[k]; });   // 先に読んでおく
     var cutNote='', cutShots=null, cutWait=false, cutDone=null, CHAIN_MS=2500, lastDoneAt=-1e9;
     function playCutin(done,kind,snd){
+      blurOn(true);   // 「Dice Roll」が出た時点から背景をぼかす
       var el=$('cut'); cutTimers.forEach(clearTimeout); cutTimers=[];
       var img=el.querySelector('img'), want=BASE+(CUTS[kind]||CUTS.dice); if(img && img.src!==want) img.src=want;
       var cap=el.querySelector('.hd-cap'); if(cap){ if(cutShots && dmg) cap.innerHTML=shotsCap(); else cap.textContent=cutCap(); }
