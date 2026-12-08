@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>ダイス 見本 v1.28.0</title>
+<title>ダイス 見本 v1.29.0</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;700&display=swap">
 <style>
   /* ダイスだけを試す見本。ゲーム本体・ゲーム画面見本には影響しない */
@@ -62,7 +62,7 @@
     <div class="tab" id="tab-v"><h4>最初（投げるとき）</h4><div id="camA"></div><h4>結果（数字を見せるとき）</h4><div id="camB"></div>
       <div class="row"><button type="button" id="viewA">最初の位置を見る</button><button type="button" id="viewB">結果の位置を見る</button></div>
       <p>ダイスが止まると、結果の位置へ自動でなめらかに動いてから数字が光ります。次にダイスをつかむと最初の位置に戻ります。</p></div>
-    <div class="tab" id="tab-t"><h4>トレイの絵</h4><div class="g3" id="tView" style="grid-template-columns:repeat(2,1fr)"></div><h4>真ん中へ寄せる</h4><div class="g3" id="pullBtns" style="grid-template-columns:repeat(2,1fr)"></div><div id="pullSl"></div><h4>ダイスを振る間の背景</h4><div id="blurSl"></div></div>
+    <div class="tab" id="tab-t"><h4>トレイの絵</h4><div class="g3" id="tView" style="grid-template-columns:repeat(2,1fr)"></div><h4>止まったあと、真ん中に並べる</h4><div class="g3" id="pullBtns" style="grid-template-columns:repeat(2,1fr)"></div><div id="pullSl"></div><h4>ダイスを振る間の背景</h4><div id="blurSl"></div></div>
     <div class="tab" id="tab-s">
       <h4>音の種類</h4><div class="g3" id="tones"></div>
       <h4>部屋の響き</h4><div class="g4" id="rooms"></div>
@@ -77,12 +77,12 @@
   </div>
   <button type="button" id="toggle">☰ 設定</button>
 </div>
-<div class="ver">ダイス 見本 v1.28.0</div>
-<div id="start"><b>タップして始める</b><span>全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.28.0</span></div>
+<div class="ver">ダイス 見本 v1.29.0</div>
+<div id="start"><b>タップして始める</b><span>全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.29.0</span></div>
 
 <script src="../assets/manifest.js"></script>
 <!-- 部品を直したら ?v= を上げる（スマホに古い部品が残るのを防ぐ） -->
-<script src="../assets/dice/dice-engine.js?v=1.19.0"></script>
+<script src="../assets/dice/dice-engine.js?v=1.20.0"></script>
 <script>
 (function(){
   'use strict';
@@ -102,7 +102,7 @@
   var SL=[
     ['tab-m','friction','床のすべりにくさ',.05,.9,.01],['tab-m','rollDamp','転がりの止まりやすさ',0,1.5,.01],['tab-m','bounce','床の跳ね返り',0,.8,.01],
     ['tab-m','wallBounce','壁の跳ね返り',0,.9,.01],['tab-m','power','投げる強さ',.4,2,.01],['tab-m','speed','動きの速さ（小さいほどスロー）',.4,1.2,.01],
-    ['tab-t','trayR','トレイの大きさ',4.5,10,.1],['tab-t','trayRot','トレイの回転（度）',0,59,1],['pullSl','pull','寄せる強さ',0,1,.01],['blurSl','blur','背景のぼかし（px・0でなし）',0,40,1],['blurSl','blurDark','ぼかしの暗さ',0,.6,.01],
+    ['tab-t','trayR','トレイの大きさ',4.5,10,.1],['tab-t','trayRot','トレイの回転（度）',0,59,1],['pullSl','tidyTime','並べる時間（秒）',.1,1.5,.05],['blurSl','blur','背景のぼかし（px・0でなし）',0,40,1],['blurSl','blurDark','ぼかしの暗さ',0,.6,.01],
     ['camA','pitch','見下ろす角度（度）',35,88,1],['camA','dist','距離（大きいほど小さく見える）',12,50,.5],['camA','offY','上下の位置',-.2,.3,.01],
     ['camB','rPitch','見下ろす角度（度）',35,88,1],['camB','rDist','距離（大きいほど小さく見える）',8,50,.5],['camB','rOffY','上下の位置',-.3,.3,.01],['camB','rOffX','左右の位置',-.4,.4,.01],
     ['camB','rYaw','全体を回す（度）',-180,180,1],['camB','rFocus','ダイスに寄せる',0,1,.01],['camB','rTime','動く時間（秒）',0,3,.05],
@@ -123,7 +123,7 @@
     document.querySelectorAll('#rooms button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.room); });
     document.querySelectorAll('#cutSnds button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.cutSnd); });
     document.querySelectorAll('#tView button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.trayView); });
-    document.querySelectorAll('#pullBtns button').forEach(function(b){ b.classList.toggle('sel',(+b.dataset.k>0)===(CFG.pull>0)); });
+    document.querySelectorAll('#pullBtns button').forEach(function(b){ b.classList.toggle('sel',(+b.dataset.k>0)===(CFG.tidy>0)); });
     document.querySelectorAll('#lStyles button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.layout); }); }
   selBtns('tones',TONES,'tone');
   function styleBtns(box,list,key){ list.forEach(function(it){ var b=document.createElement('button'); b.type='button'; b.className='f'; b.textContent=it.name; b.dataset.k=it.id;
@@ -132,8 +132,8 @@
   // トレイの絵を出す／消す（消しても見えない壁は残る）・止まりぎわに真ん中へ寄せる
   [['show','出す'],['hide','消す（壁は見えないまま残る）']].forEach(function(it){ var b=document.createElement('button'); b.type='button'; b.className='f'; b.textContent=it[1]; b.dataset.k=it[0];
     b.addEventListener('click',function(){ CFG.trayView=it[0]; refreshSel(); onCfg('trayView'); }); $('tView').appendChild(b); });
-  [[0,'寄せない'],[.6,'寄せる']].forEach(function(it){ var b=document.createElement('button'); b.type='button'; b.className='f'; b.textContent=it[1]; b.dataset.k=it[0];
-    b.addEventListener('click',function(){ CFG.pull=it[0]; inputs.pull.inp.value=CFG.pull; inputs.pull.out.textContent=fmt(CFG.pull,.01); refreshSel(); onCfg('pull'); }); $('pullBtns').appendChild(b); });
+  [[0,'並べない'],[1,'並べる']].forEach(function(it){ var b=document.createElement('button'); b.type='button'; b.className='f'; b.textContent=it[1]; b.dataset.k=it[0];
+    b.addEventListener('click',function(){ CFG.tidy=it[0]; refreshSel(); onCfg('tidy'); }); $('pullBtns').appendChild(b); });
   styleBtns('cutSnds',[{id:'bell',name:'鐘（ゴーン）'},{id:'hum',name:'うなり（前の音）'}],'cutSnd');
   selBtns('rooms',ROOMS,'room',function(it){ CFG.decay=it[2]; CFG.wet=it[3]; ['decay','wet'].forEach(function(k){ inputs[k].inp.value=CFG[k]; inputs[k].out.textContent=fmt(CFG[k],inputs[k].st); }); });
   refreshSel();
