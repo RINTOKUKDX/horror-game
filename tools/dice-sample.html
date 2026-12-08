@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>ダイス 見本 v1.32.0</title>
+<title>ダイス 見本 v1.33.0</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;700&display=swap">
 <style>
   /* ダイスだけを試す見本。ゲーム本体・ゲーム画面見本には影響しない */
@@ -68,6 +68,8 @@
       <h4>部屋の響き</h4><div class="g4" id="rooms"></div>
       <div id="sndSliders"></div>
       <div class="row"><button type="button" id="testSnd">音を試す</button></div>
+      <h4>失敗の音</h4><div class="g3" id="ngSes" style="grid-template-columns:repeat(2,1fr)"></div>
+      <h4>大失敗の音</h4><div class="g3" id="fumSes" style="grid-template-columns:repeat(2,1fr)"></div>
     </div>
     <div class="tab" id="tab-c">
       <p>調整が終わったら「設定をコピー」を押して、チャットに貼ってください。その値でゲームに固定します。設定はこの端末に自動で保存されます。</p>
@@ -77,12 +79,12 @@
   </div>
   <button type="button" id="toggle">☰ 設定</button>
 </div>
-<div class="ver">ダイス 見本 v1.32.0</div>
-<div id="start"><b>タップして始める</b><span>全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.32.0</span></div>
+<div class="ver">ダイス 見本 v1.33.0</div>
+<div id="start"><b>タップして始める</b><span>全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.33.0</span></div>
 
 <script src="../assets/manifest.js"></script>
 <!-- 部品を直したら ?v= を上げる（スマホに古い部品が残るのを防ぐ） -->
-<script src="../assets/dice/dice-engine.js?v=1.23.0"></script>
+<script src="../assets/dice/dice-engine.js?v=1.24.0"></script>
 <script>
 (function(){
   'use strict';
@@ -123,10 +125,17 @@
   function refreshSel(){ document.querySelectorAll('#tones button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.tone); });
     document.querySelectorAll('#rooms button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.room); });
     document.querySelectorAll('#cutSnds button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.cutSnd); });
+    document.querySelectorAll('#ngSes button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.ngSe); });
+    document.querySelectorAll('#fumSes button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.fumSe); });
     document.querySelectorAll('#tView button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.trayView); });
     document.querySelectorAll('#pullBtns button').forEach(function(b){ b.classList.toggle('sel',(+b.dataset.k>0)===(CFG.tidy>0)); });
     document.querySelectorAll('#lStyles button').forEach(function(b){ b.classList.toggle('sel',b.dataset.k===CFG.layout); }); }
   selBtns('tones',TONES,'tone');
+  // 失敗・大失敗の音：元の合成音か、用意したSE（assets/sfx）から選ぶ（押すと鳴る）
+  var NG_SES=['synth','バタンと倒れる','ガラスにひびが入る','骨を折る','金ダライが頭に直撃','開かないドア1','拳銃の弾切れ','暗黒魔法','殺人音波','不安（ピアノ演奏）','ズザーッと押し戻される','重いパンチ1','毒魔法1','鉄の棒を落とす','石が砕ける','ゾンビの断末魔','地響き','魔法反射','死後の世界'];
+  function seBtns(box,key,fum){ NG_SES.forEach(function(n){ var b=document.createElement('button'); b.type='button'; b.className='f'; b.textContent=n==='synth'?'元の音（合成）':n; b.dataset.k=n;
+    b.addEventListener('click',function(){ CFG[key]=n; refreshSel(); onCfg(key); setTimeout(function(){ E.ngSound(fum); },60); }); $(box).appendChild(b); }); }
+  seBtns('ngSes','ngSe',false); seBtns('fumSes','fumSe',true);
   function styleBtns(box,list,key){ list.forEach(function(it){ var b=document.createElement('button'); b.type='button'; b.className='f'; b.textContent=it.name; b.dataset.k=it.id;
     b.addEventListener('click',function(){ CFG[key]=it.id; refreshSel(); onCfg(key); }); $(box).appendChild(b); }); }
   styleBtns('lStyles',E.layouts,'layout');
