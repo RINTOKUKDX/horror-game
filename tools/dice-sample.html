@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>ダイス 見本 v1.30.1</title>
+<title>ダイス 見本 v1.31.0</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;700&display=swap">
 <style>
   /* ダイスだけを試す見本。ゲーム本体・ゲーム画面見本には影響しない */
@@ -77,12 +77,12 @@
   </div>
   <button type="button" id="toggle">☰ 設定</button>
 </div>
-<div class="ver">ダイス 見本 v1.30.1</div>
-<div id="start"><b>タップして始める</b><span>全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.30.1</span></div>
+<div class="ver">ダイス 見本 v1.31.0</div>
+<div id="start"><b>タップして始める</b><span>全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.31.0</span></div>
 
 <script src="../assets/manifest.js"></script>
 <!-- 部品を直したら ?v= を上げる（スマホに古い部品が残るのを防ぐ） -->
-<script src="../assets/dice/dice-engine.js?v=1.21.1"></script>
+<script src="../assets/dice/dice-engine.js?v=1.22.0"></script>
 <script>
 (function(){
   'use strict';
@@ -103,7 +103,7 @@
   var SL=[
     ['tab-m','friction','床のすべりにくさ',.05,.9,.01],['tab-m','rollDamp','転がりの止まりやすさ',0,1.5,.01],['tab-m','bounce','床の跳ね返り',0,.8,.01],
     ['tab-m','wallBounce','壁の跳ね返り',0,.9,.01],['tab-m','power','投げる強さ',.4,2,.01],['tab-m','speed','動きの速さ（小さいほどスロー）',.4,1.2,.01],
-    ['tab-t','trayR','トレイの大きさ',4.5,10,.1],['tab-t','trayRot','トレイの回転（度）',0,59,1],['pullSl','tidyTime','並べる時間（秒）',.1,1.5,.05],['blurSl','blur','背景のぼかし（px・0でなし）',0,40,1],['blurSl','blurDark','ぼかしの暗さ',0,.6,.01],
+    ['tab-t','trayR','トレイの大きさ',4.5,10,.1],['tab-t','trayRot','トレイの回転（度）',0,59,1],['pullSl','tidyTime','並べる時間（秒）',.1,1.5,.05],['pullSl','tidyScale','並べた時の大きさ',1,2.4,.05],['blurSl','blur','背景のぼかし（px・0でなし）',0,40,1],['blurSl','blurDark','ぼかしの暗さ',0,.6,.01],
     ['camA','pitch','見下ろす角度（度）',35,88,1],['camA','dist','距離（大きいほど小さく見える）',12,50,.5],['camA','offY','上下の位置',-.2,.3,.01],
     ['camB','rPitch','見下ろす角度（度）',35,88,1],['camB','rDist','距離（大きいほど小さく見える）',8,50,.5],['camB','rOffY','上下の位置',-.3,.3,.01],['camB','rOffX','左右の位置',-.4,.4,.01],
     ['camB','rYaw','全体を回す（度）',-180,180,1],['camB','rFocus','ダイスに寄せる',0,1,.01],['camB','rTime','動く時間（秒）',0,3,.05],
