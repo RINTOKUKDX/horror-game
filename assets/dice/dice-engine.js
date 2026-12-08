@@ -44,7 +44,7 @@
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.20.1';
+  var VERSION='1.21.0';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
@@ -599,6 +599,16 @@
       dice.forEach(function(d,i){
         var r=Math.floor(i/cols), c=i%cols, inRow=Math.min(cols,n-r*cols), gx=(c-(inRow-1)/2)*s, gz=((rows-1)/2-r)*s;   // gz：大きいほど画面の奥（上）
         var to=v3(rv.tx+rx*gx+fx*gz, d.p.y, rv.tz+rz*gx+fz*gz), qt=d.q;
+        if(d.sides===4){   // 4面：△を正面から（頂点が上）見る向きにして、真ん中へ出た目の数字をふわっと出す
+          var th4=CFG.rPitch*PI/180, tc=norm(v3(Math.cos(th4)*Math.sin(yw),Math.sin(th4),Math.cos(th4)*Math.cos(yw))), Fh=mul(tc,-1), Rr=norm(cross(Fh,v3(0,1,0))), Uu=cross(Rr,Fh),
+              bf=null, bd=-2; d.sh.faces.forEach(function(f){ var dd=dot(qrot(d.q,f.n),tc); if(dd>bd){ bd=dd; bf=f; } });
+          d.num4=readValue(d); d.numA=0;
+          var q1=qmul(qfromto(qrot(d.q,bf.n),tc),d.q), cr=qrot(q1,mul(bf.c,d.r));
+          function a4(qq){ var best=9; bf.ix.forEach(function(i){ var u=sub(qrot(qq,mul(d.sh.verts[i],d.r)),qrot(qq,mul(bf.c,d.r))), an=Math.atan2(dot(u,Rr),dot(u,Uu)); if(Math.abs(an)<Math.abs(best)) best=an; }); return best; }
+          var ang=a4(q1), qa=qmul(qaxis(tc,-ang),q1), qb=qmul(qaxis(tc,ang),q1); qt=Math.abs(a4(qa))<=Math.abs(a4(qb))?qa:qb;
+          var lo=1e9; d.sh.verts.forEach(function(vv){ lo=Math.min(lo,qrot(qt,mul(vv,d.r)).y); });
+          to.y=Math.max(-lo,d.r*.9); d.num4f=bf;
+        }
         if(d.sides!==4){
           var a=faceUpWorld(d), n2=qrot(d.q,upFace(d).f.n), ap=sub(a,mul(n2,dot(a,n2))), ah=Math.atan2(ap.x,ap.z), th=Math.atan2(fx,fz), phi=th-ah;
           var Y=v3(0,1,0), t1=qmul(qaxis(Y,phi),d.q), t2=qmul(qaxis(Y,-phi),d.q);
@@ -699,6 +709,11 @@
       var low=[], high=[];
       dice.forEach(function(d){ (d.p.y-d.r*.3>TRAY.h?high:low).push(d); });
       drawDice(low); ctx.drawImage(fgC,0,0,W,H); drawDice(high);
+      dice.forEach(function(d){ if(d.num4==null||!(d.numA>0)||!d.num4f) return;   // 4面の真ん中に出た目をふわっと
+        var f=d.num4f, c=proj(add(d.p,qrot(d.q,mul(f.c,d.r)))), v0=proj(add(d.p,qrot(d.q,mul(d.sh.verts[f.ix[0]],d.r)))), rad=Math.hypot(v0.x-c.x,v0.y-c.y)*.5, e=d.numA*d.numA*(3-2*d.numA);
+        ctx.save(); ctx.setTransform(DPR,0,0,DPR,0,0); ctx.globalAlpha=e; ctx.translate(c.x,c.y);
+        var gr=ctx.createRadialGradient(0,0,0,0,0,rad); gr.addColorStop(0,'rgba(226,206,160,.95)'); gr.addColorStop(.75,'rgba(226,206,160,.85)'); gr.addColorStop(1,'rgba(226,206,160,0)');
+        ctx.fillStyle=gr; ctx.beginPath(); ctx.arc(0,0,rad,0,6.283); ctx.fill(); carveNum(rad*1.1,String(d.num4)); ctx.restore(); });
     }
     function drawDice(list){
       var polys=[];
@@ -883,7 +898,7 @@
       clearTimeout(resTimer);
       state='hold'; hold={id:e.pointerId}; trail=[{p:pointerAt(e),t:performance.now()}];
       $('res').className='hd-res'; $('mark').style.opacity=0; $('hint').style.display='none'; resultShown=false; hideLuck(); preList();
-      dice.forEach(function(d){ sleep(d); d.glow=null; });
+      dice.forEach(function(d){ sleep(d); d.glow=null; d.num4=null; d.numA=0; });
       if(camAnim||!isStart()) moveCam(startView(),.45);
       try{ cv.setPointerCapture(e.pointerId); }catch(_){ }
     });
@@ -940,7 +955,7 @@
         settling=settling.filter(function(s){ return s.t<1; });
       }
       if(state==='settle' && !settling.length && !resultShown){ state='done'; startTidy(); moveCam(resultView(),CFG.rTime,function(){ resTimer=setTimeout(showResult,120); }); }
-      stepTidy(dt); stepCam(dt);
+      stepTidy(dt); dice.forEach(function(d){ if(d.num4!=null && !tidyAnim && d.numA<1) d.numA=Math.min(1,d.numA+dt/.6); }); stepCam(dt);
       draw(); raf=running?requestAnimationFrame(frame):0;
     }
 
