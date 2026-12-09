@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.6.0';
+const VERSION='0.7.0';
 const rooms={hall:{name:'廊下',bg:'../assets/bg/corridor.webp',clip:'M420 440 L1089 440 L1095 522 L1002 528 L1002 516 L888 516 L895 750 L913 786 L891 790 L891 887 L716 887 L716 789 L683 787 L685 752 L714 752 L714 517 L422 526 Z',label:[765,493],pos:[801,653]},guest:{name:'客間',bg:'../assets/bg/house.webp',clip:'M165 315 L230 269 L264 263 L264 198 L343 198 L378 155 L464 154 L510 201 L575 202 L585 453 L428 453 L422 452 L266 456 L266 439 L228 420 L174 410 Z',label:[413,374],pos:[346,322]}};
 const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'unconnected'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'unconnected'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'unconnected'}];
 function createState(){
@@ -129,23 +129,24 @@ function mount(parent,model,opts){
   if(length<1||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
    model.setPose(end[0],end[1],route.angle);selected=id;target=null;render();return;
   }
-  walking=true;opts.onWalkPrepare?.();render();
-  // Two soft pulses: fade in, fade out, fade in and remain visible.
-  const previewMs=600,duration=Math.min(1600,Math.max(250,length*2.0)),started=performance.now();
+  walking=true;
+  // Two broad, gentle fades; the second stays visible.
+  const previewMs=1200,duration=Math.min(1600,Math.max(250,length*2.0)),started=performance.now();
+  soundPlaying=true;opts.onWalkStart?.(duration,previewMs);
+  render();
   const trail=layer.querySelector('.plan-trail'),marker=layer.querySelector('.plan-player');
   const full=pts.map(a=>a.join(',')).join(' ');
   trail?.setAttribute('points',full);
   trail?.setAttribute('opacity','0');
-  const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+  const smooth=t=>{t=Math.max(0,Math.min(1,t));return .5-.5*Math.cos(Math.PI*t)};
   const tick=now=>{
    if(!walking||layer.hidden){cancelWalk();return;}
    const elapsed=Math.max(0,now-started);
    if(elapsed<previewMs){
-    const alpha=elapsed<200?smooth(elapsed/200):elapsed<400?1-smooth((elapsed-200)/200):smooth((elapsed-400)/200);
+    const alpha=elapsed<400?smooth(elapsed/400):elapsed<800?1-smooth((elapsed-400)/400):smooth((elapsed-800)/400);
     trail?.setAttribute('opacity',String(alpha));
     frame=requestAnimationFrame(tick);return;
    }
-   if(!soundPlaying){soundPlaying=true;opts.onWalkStart?.(Math.max(0,duration-(elapsed-previewMs)));}
    const t=Math.min(1,(elapsed-previewMs)/duration),dist=t*length;
    const seg=segments.find(a=>dist<a.start+a.len)||segments[segments.length-1],u=Math.max(0,Math.min(1,(dist-seg.start)/seg.len));
    const x=seg.a[0]+(seg.b[0]-seg.a[0])*u,y=seg.a[1]+(seg.b[1]-seg.a[1])*u,angle=Math.atan2(seg.b[0]-seg.a[0],seg.a[1]-seg.b[1])*180/Math.PI;
