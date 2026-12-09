@@ -8,15 +8,21 @@
 //     style＝文字の出方：line 線が左から伸びる／rise 一文字ずつ浮かぶ／split 線から現れる／type 一文字ずつ打つ／focus ピントが合う（STYLES）
 //   lc.progress(0.6)          進み具合（0〜1）。線がなめらかに伸びる
 //   lc.open() → Promise       線を伸ばし切ってからフェードで開く
+//   lc.ready(fn, opt) → Promise   読み込みを待つだけ（開けない）
+//   lc.reveal()   背景だけ消して文字を残す（後ろの盤が見える）／ lc.dip() → Promise  黒をはさむ（真っ暗の所で終わる。そこでカメラを替える）／ lc.close() → Promise  文字ごとフェードで消す
 //   lc.wait(ready, opt) → Promise  ready() が true か、進み具合の数（0〜1）を返す間待ち、そろったら open。
 //                              opt.min：最低でも出しておく秒、opt.max：これ以上は待たない秒
 (function(){
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var STYLES = { line:'線が左から伸びる', rise:'一文字ずつ浮かぶ', split:'線から現れる', type:'一文字ずつ打つ', focus:'ピントが合う' };
   var DEFAULTS = { fadeIn:.5, fadeOut:.9, min:4, max:25,
     tips:['波の音が、さっきより近い。', '霧の向こうで、何かが息をひそめている。', '足音がひとつ、多い気がする。', '灯りの届かない所を、見てはいけない。'] };
   var css = '\
-.lcRoot{position:fixed;inset:0;z-index:150;opacity:0;transition:opacity .5s ease;pointer-events:auto;background:radial-gradient(ellipse at 50% 60%,#1b2228 0,#07090b 70%);color:#d8c7a2;font-family:inherit;text-align:center}\
+.lcRoot{position:fixed;inset:0;z-index:150;opacity:0;transition:opacity .5s ease;pointer-events:auto;color:#d8c7a2;font-family:inherit;text-align:center}\
+.lcRoot .lcBg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 60%,#1b2228 0,#07090b 70%);transition:opacity 1.2s ease}\
+.lcRoot .lcDip{position:absolute;inset:0;background:#000;opacity:0;pointer-events:none}\
+.lcRoot.shown .lcT,.lcRoot.shown .lcU{text-shadow:0 0 14px rgba(0,0,0,.95),0 0 4px rgba(0,0,0,.9)}\
+.lcRoot.shown .lcBar,.lcRoot.shown .lcTip{opacity:0 !important;transition:opacity .8s ease}\
 .lcRoot .lcT{position:absolute;left:0;right:0;top:37%;font-size:min(8.5vh,46px);letter-spacing:.5em;padding-left:.5em}\
 .lcRoot .lcU{position:absolute;left:0;right:0;top:50.5%;font-size:min(3.3vh,18px);letter-spacing:.6em;padding-left:.6em;color:#8f7f63}\
 .lcRoot .lcBar{position:absolute;left:37.5%;width:25%;top:61%;height:2px;background:rgba(216,199,162,.15);overflow:hidden}\
@@ -34,7 +40,7 @@
     opt = opt || {}; addCss();
     var D = Object.assign({}, DEFAULTS, opt.tune || {});
     var root = document.createElement('div'); root.className = 'lcRoot'; root.style.display = 'none';
-    root.innerHTML = '<div class="lcT"></div><div class="lcLine"></div><div class="lcU">ENCOUNTER</div><div class="lcBar"><i></i></div><div class="lcTip"></div>';
+    root.innerHTML = '<div class="lcBg"></div><div class="lcDip"></div><div class="lcT"></div><div class="lcLine"></div><div class="lcU">ENCOUNTER</div><div class="lcBar"><i></i></div><div class="lcTip"></div>';
     (opt.parent || document.body).appendChild(root);
     var bar = root.querySelector('.lcBar i'), goal = 0, shown = 0, raf = 0, t0 = 0, opening = null;
 
@@ -48,7 +54,7 @@
       o = o || {}; opening = null;
       setTitle(o.title || '', STYLES[o.style] ? o.style : 'line');
       root.querySelector('.lcTip').textContent = o.tip != null ? o.tip : D.tips[Math.floor(Math.random()*D.tips.length)];
-      goal = shown = 0; bar.style.width = '0%';
+      goal = shown = 0; bar.style.width = '0%'; root.classList.remove('shown'); root.querySelector('.lcBg').style.opacity = '1';
       root.style.transition = 'opacity ' + D.fadeIn + 's ease';
       root.style.display = 'block'; void root.offsetWidth; root.style.opacity = '1'; root.classList.add('on'); root.style.pointerEvents = 'auto';
       t0 = performance.now();
@@ -107,6 +113,34 @@
       });
       return opening;
     }
+    // 見せ場のカット割り：背景だけ消して文字を残す（盤が見える）→ dip で黒をはさんでカットを替える → close で文字ごとフェードで消す
+    function reveal(){ progress(1); root.classList.add('shown'); root.style.pointerEvents = 'none'; root.querySelector('.lcBg').style.opacity = '0'; }
+    function dip(){   // 黒く落として、真っ暗になった所で Promise が終わる（そこでカメラを替える）→ 自分で明ける
+      var d = root.querySelector('.lcDip');
+      return new Promise(function(done){
+        d.style.transition = 'opacity .28s ease'; d.style.opacity = '1';
+        setTimeout(function(){ done(); setTimeout(function(){ d.style.transition = 'opacity .45s ease'; d.style.opacity = '0'; }, 90); }, 300);
+      });
+    }
+    function close(){
+      return new Promise(function(done){
+        root.style.transition = 'opacity ' + D.fadeOut + 's ease'; root.style.opacity = '0'; root.classList.remove('on');
+        setTimeout(function(){ root.style.display = 'none'; root.classList.remove('shown'); done(); }, D.fadeOut*1000);
+      });
+    }
+    // 読み込みを待つだけ（開けない）。そろうと Promise が終わる
+    function ready(fn, o){
+      o = o || {}; var min = (o.min != null ? o.min : D.min)*1000, max = (o.max != null ? o.max : D.max)*1000;
+      return new Promise(function(done){
+        (function loop(){
+          var r = 0; try{ r = fn(); }catch(_){ r = 0; }
+          var k = r === true ? 1 : (typeof r === 'number' ? r : 0), el = performance.now() - t0;
+          progress(Math.min(k, .97));
+          if ((k >= 1 && el >= min) || el >= max){ progress(1); done(); }
+          else setTimeout(loop, 120);
+        })();
+      });
+    }
     function wait(ready, o){
       o = o || {}; var min = (o.min != null ? o.min : D.min)*1000, max = (o.max != null ? o.max : D.max)*1000;
       return new Promise(function(done){
@@ -119,7 +153,7 @@
         })();
       });
     }
-    return { el:root, show:show, progress:progress, open:open, wait:wait, active:function(){ return root.style.display !== 'none'; } };
+    return { el:root, show:show, progress:progress, open:open, wait:wait, ready:ready, reveal:reveal, dip:dip, close:close, active:function(){ return root.style.display !== 'none'; } };
   }
   window.LoadCurtain = { create:create, DEFAULTS:DEFAULTS, STYLES:STYLES, VERSION:VERSION };
 })();

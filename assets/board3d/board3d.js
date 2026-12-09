@@ -42,6 +42,7 @@
 //   b.height(c, r) → そのマスに立った時の段（地面＋登れる置き物）
 //   b.aimLook(横の角度, 縦の角度)  今の画角のまま、カメラをその場で右・上へ向ける（度。照準のミニゲーム用。すぐ効く）。b.aimLook(null) でゆっくり戻す
 //   b.focusSee([id…], 透かさないキャラのid)  狙う時：このキャラたち（敵）をしっかり見せる。隠す物は低くても透かし、隠すキャラ（味方など）も透かす（3Dキャラの ghost）。b.focusSee(null) で戻す
+//   b.snapView()  なめらかに追わず、決めた画角へ今すぐ切り替える（カット割り）
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r, h)  そのマス（小数も可）・高さ h を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //   b.follow(id, ox, oz)  キャラを追う（立つ高さも含めて画面の中心へ）。ox・oz＝見る所をキャラからずらす（マス）。null でやめる
@@ -65,7 +66,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.43.1';
+var VERSION = '0.44.0';
 var WALK0 = .32;   // 歩きの動きが合う、もとの1マスの秒数
 
 var DEFAULTS = {
@@ -940,7 +941,8 @@ function create(opt){
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, limit:limit, pan:pan, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    level:level, height:height, stand:stand, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
+    level:level, height:height, stand:stand, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, snapView:function(){ cam.tx = cam.gx; cam.tz = cam.gz; cam.fy = cam.gfy; cam.tilt = cam.gt; cam.dist = cam.gd; cam.yaw = cam.gy; cam.ly = cam.gly; cam.pi = cam.gpi; },   // なめらかに追わず、今すぐその画角へ（カットの切り替え）
+    getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
     scene:scene, camera:camera, renderer:R, THREE:THREE };
