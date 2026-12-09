@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>素材の倉庫</title>
+<script src="../assets/store/asset-store.js?v=1.108.0"></script>
+<meta name="page-ver" content="1.108.0">
+<script src="../assets/update/auto-update.js"></script>
+<style>
+  html, body { margin:0; height:100%; background:#050407; color:#e8e2da; font-family:"Noto Serif JP","Yu Mincho",serif; overflow:hidden; }
+  #start { position:fixed; inset:0; z-index:2000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:#0b0908; text-align:center; transition:opacity .6s; }
+  #start b { font-size:20px; font-weight:normal; } #start span { color:#928b82; font-size:13px; }
+</style>
+</head><body>
+<div id="start"><b>タップして始める</b><span>全画面・横向きになります</span><span>素材はこのスマホの中だけにしまいます（送信しません）</span><span id="sv"></span></div>
+<script src="../assets/store/asset-store-panel.js?v=1.108.0"></script>
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  $('sv').textContent = '素材の倉庫 v' + document.querySelector('meta[name="page-ver"]').content;
+  AssetStorePanel.open({ closable:false });
+  function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  async function goFull(){
+    var el = document.documentElement;
+    try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
+  }
+  $('start').addEventListener('click', function(){ goFull(); var s = $('start'); s.style.opacity = 0; setTimeout(function(){ s.remove(); }, 600); });
+  document.addEventListener('fullscreenchange', function(){ if (!isFull() && !document.getElementById('start')) { /* 全画面が外れたら次のタップで戻す */ document.addEventListener('click', goFull, { once:true }); } });
+})();
+</script>
+</body></html>

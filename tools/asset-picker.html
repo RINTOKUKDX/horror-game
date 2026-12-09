@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <title>素材えらび v1.0.0</title>
+<script src="../assets/store/asset-store.js?v=1.108.0"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;700&display=swap">
 <style>
   *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
@@ -30,7 +31,7 @@
   <p>★お気に入り・最近使った物・分類の手直しは、この端末に保存されます<br>分類名を押すと、その素材の分類を変えられます</p>
 </div>
 <script src="../assets/manifest.js"></script>
-<script src="../assets/picker/asset-picker.js"></script>
+<script src="../assets/picker/asset-picker.js?v=1.108.0"></script>
 <script>
   document.querySelectorAll('#home button').forEach(function(b){
     b.onclick=function(){ AssetPicker.open({kind:b.dataset.k, assets:'../assets/'}); };

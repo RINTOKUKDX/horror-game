@@ -107,6 +107,7 @@
       all().then(function(songs){
         list.innerHTML = '';
         row('', '仮の曲', 'プログラムで作った音', false);
+        if (window.AssetStore) AssetStore.mergeManifest();   // 端末の倉庫（AssetStore）の曲も並べる
         var A = (window.ASSETS && window.ASSETS.bgm) || [];
         if (A.length){ list.appendChild(h('div', 'bs-sec', '最初から入っている曲')); A.forEach(function(n){ row('bgm/'+n+'.mp3', n, '', false); }); }
         list.appendChild(h('div', 'bs-sec', 'この端末に入れた曲'));

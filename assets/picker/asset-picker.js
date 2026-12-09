@@ -52,6 +52,7 @@
 
   /* ---------- 素材の一覧 ---------- */
   function items(kind){
+    if(window.AssetStore) AssetStore.mergeManifest();   // 端末の倉庫（AssetStore）の素材も一覧に
     var A=window.ASSETS||{}, out=[];
     if(kind==='sound'){
       (A.sfx||[]).forEach(function(n){ out.push({path:'sfx/'+n+'.mp3', name:n}); });
