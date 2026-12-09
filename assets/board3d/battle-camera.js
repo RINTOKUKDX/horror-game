@@ -25,7 +25,7 @@
 //   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.23.0';
+  var VERSION = '3.24.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -283,6 +283,32 @@
       list.forEach(function(q){ c0 = Math.min(c0, q.c); c1 = Math.max(c1, q.c); r0 = Math.min(r0, q.r); r1 = Math.max(r1, q.r); });
       B.focus((c0 + c1)/2 + s.dc, (r0 + r1)/2 + s.dr);
     }
+    // 角度はそのまま、list のマス（キャラ・道）が全部入る大きさにする（敵の移動の道を見せる）。pad＝画面の端に残す割合
+    function doFit(list, pad){
+      list = list.filter(Boolean); if (!list.length || !B.cellWorld) return;
+      stopOrbit(); mode = 'fit'; pad = pad != null ? pad : .3;   // 足元の「残りP」なども入るように余白は広め
+      var c0 = 1e9, c1 = -1e9, r0 = 1e9, r1 = -1e9;
+      list.forEach(function(q){ c0 = Math.min(c0, q.c); c1 = Math.max(c1, q.c); r0 = Math.min(r0, q.r); r1 = Math.max(r1, q.r); });
+      var cam = B.camera, V = cam.position.constructor;
+      var gv = B.getView ? B.getView() : { tilt:50, yaw:0 }, tr = gv.tilt*Math.PI/180, yr = gv.yaw*Math.PI/180;   // 向きは今のカメラの目標の角度から（見上げ・見る高さは無しになる）
+      var fw = new V(-Math.sin(yr)*Math.cos(tr), -Math.sin(tr), -Math.cos(yr)*Math.cos(tr)), rt = fw.clone().cross(new V(0, 1, 0)).normalize(), upv = rt.clone().cross(fw).normalize();
+      var tv = Math.tan(cam.fov*Math.PI/360), th = tv*aspect();
+      var w00 = B.cellWorld(0, 0, 0), w11 = B.cellWorld(1, 1, 0), ax = w11.x - w00.x || 1, az = w11.z - w00.z || 1;   // 世界の位置 → マス
+      var pts = []; list.forEach(function(q){ [0, 1.7].forEach(function(h){ var w = B.cellWorld(q.c, q.r, h); pts.push(new V(w.x, w.y, w.z)); }); });
+      var lk = B.cellWorld((c0 + c1)/2, (r0 + r1)/2, .4), ctr = new V(lk.x, lk.y, lk.z), D = 4;   // 見る所（カメラが見る高さ）
+      for (var it = 0; it < 3; it++){
+        // 1) この見る所で、全部が枠（端に pad を残す）に入る距離
+        D = 4; pts.forEach(function(w){ var d = w.clone().sub(ctr), z = d.dot(fw);
+          D = Math.max(D, Math.abs(d.dot(rt))/(th*(1 - pad)) - z, Math.abs(d.dot(upv))/(tv*(1 - pad)) - z); });
+        // 2) 画面の上での広がりの真ん中が、画面の真ん中に来るように見る所をずらす
+        var hx0 = 1e9, hx1 = -1e9, vy0 = 1e9, vy1 = -1e9;
+        pts.forEach(function(w){ var d = w.clone().sub(ctr), z = D + d.dot(fw), hx = d.dot(rt)/z, vy = d.dot(upv)/z; hx0 = Math.min(hx0, hx); hx1 = Math.max(hx1, hx); vy0 = Math.min(vy0, vy); vy1 = Math.max(vy1, vy); });
+        var cp = ctr.clone().addScaledVector(fw, -D), dir = fw.clone().addScaledVector(rt, (hx0 + hx1)/2).addScaledVector(upv, (vy0 + vy1)/2);
+        if (Math.abs(dir.y) < 1e-4) break; var t = (ctr.y - cp.y)/dir.y; if (t <= 0) break;
+        ctr = cp.addScaledVector(dir, t);
+      }
+      B.focus((ctr.x - w00.x)/ax, (ctr.z - w00.z)/az, ctr.y - .4); B.view({ dist:D });   // 角度（tilt・yaw）は渡さないので、そのまま
+    }
     // 戦闘の流れからの指示（決めている間は覚えておくだけ）
     function cmd(fn){ var sv = (o.screen && o.screen()) || null; last = function(){ scr = sv; fn(); }; if (B.limit) B.limit(null); if (!held) last(); }
 
@@ -302,6 +328,7 @@
         return true; },
       gaze:function(c, r, o){ cmd(function(){ doGaze(c, r, o); }); },   // 低い所から見上げるカット（巨体のボス）
       showcase:function(list, o){ cmd(function(){ doShowcase(list, o); }); },   // 見せ場のカット（敵・ボス）   // 始まりの見せ場：マップ全体を斜めからゆっくり回す
+      fit:function(list, pad){ cmd(function(){ doFit(list, pad); }); },   // 角度はそのまま、全部入る大きさに
       center:function(u){ cmd(function(){ stopOrbit(); mode = 'center'; B.follow(u.id, 0, 0); }); },   // 寄りも角度もそのまま、キャラを画面の真ん中へ（手番のカットイン）
       follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
       ring:function(u, zoom, spin, style){ cmd(function(){ doRing(u, zoom, spin, style); }); },   // リング：キャラの向きから見て、ゆっくり回る

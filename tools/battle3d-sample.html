@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.130.0">
+<meta name="page-ver" content="1.131.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -80,9 +80,9 @@
 <script src="../assets/dice/dice-engine.js?v=1.25.1"></script>
 <script src="../assets/fx/float-text.js?v=1.73.0"></script>
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
-<script src="../assets/battle/battle-turns.js?v=1.107.0"></script>
+<script src="../assets/battle/battle-turns.js?v=1.131.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.123.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.131.0"></script>
 <script src="../assets/battle/enemy-recap.js?v=1.107.0"></script>
 <script src="../assets/board3d/unit-marks.js?v=1.101.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
@@ -445,12 +445,12 @@
   function movePreview(u, path, cost, pts, go, opt){
     if (!B || !window.MovePreview) return;
     if (!MP) MP = MovePreview.create({ board:B, parent:stage, sound:function(k){ SND.ui(k === 'mode' ? 'switch' : UI_SE.ring, k === 'go'); if (window.Haptic) Haptic[k === 'go' ? 'click' : 'tick'](); } });
-    if (!u){ MP.hide(); if (MPU && CAM) camGo('enemy', { u:MPU }); MPU = null; return; }   // 敵の下見のあとは、また敵を追う
+    if (!u){ MP.hide(); MPU = null; return; }   // 敵の下見（道）は歩き終わってから消す。カメラはそのまま
     var end = path[path.length-1], at = { c:end[0], r:end[1], side:u.side, id:u.id }, prev = path.length > 1 ? path[path.length-2] : [u.c, u.r];
     var foes = UNITS.filter(function(e){ return e.side !== u.side && e.hp > 0; }), aims = { shoot:null, throw:null };
     if (u.side === 'ally'){ aims.shoot = foes.map(function(e){ return previewTarget(at, e, false, SHOOT_RATE); }); if (hasThrow(u)) aims.throw = foes.map(function(e){ return previewTarget(at, e, true, rateOf('throw')); }); }
     else if (u.ranged) aims.shoot = foes.map(function(e){ return previewTarget(at, e, false, 0, true); });
-    if (opt && opt.auto && camBase('enemy') === 'chara'){ MPU = u; CAM.show([u, at], true); }   // 敵の下見：今いる所と行き先が両方入るように
+    if (opt && opt.auto){ MPU = u; if (CAM.fit) CAM.fit([u].concat(path.map(function(p){ return { c:p[0], r:p[1] }; }))); else CAM.show([u, at], true); }   // 敵の下見：角度はそのまま、道が全部入る大きさに
     var auto = !!(opt && opt.auto);
     if (!auto) camGo('ghost', { u:u, at:at });   // 味方の下見（画面「移動の下見」。基準は選べる）
     MP.show({ unit:u, to:at, path:path, left:pts - cost, melee:1, reach:u.reach || 1, aims:aims, buttons:!auto,
