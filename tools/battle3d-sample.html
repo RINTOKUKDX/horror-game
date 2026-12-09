@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.119.0">
+<meta name="page-ver" content="1.120.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -82,13 +82,13 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.107.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.119.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.120.0"></script>
 <script src="../assets/battle/enemy-recap.js?v=1.107.0"></script>
 <script src="../assets/board3d/unit-marks.js?v=1.101.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
 <script src="../assets/fx/look-frame.js?v=1.96.1"></script>
 <script src="../assets/fx/turn-cutin.js?v=1.107.0"></script>
-<script src="../assets/fx/load-curtain.js?v=1.119.0"></script>
+<script src="../assets/fx/load-curtain.js?v=1.120.0"></script>
 <script src="../assets/battle/target-cycle.js?v=1.101.1"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.96.0"></script>
@@ -1102,32 +1102,40 @@
     if (!window.LoadCurtain){ begin2(); return; }
     if (!LC) LC = LoadCurtain.create({ parent:document.body });
     var my = ++beginSeq; LC.show({ title:MAPS[mapId].name, style:curtainStyle() });
-    LC.ready(loadedRate).then(function(){ if (my === beginSeq) openingCuts(my); });
+    LC.ready(loadedRate, { min:1.4 }).then(function(){ if (my === beginSeq) openingCuts(my); });   // 文字が出たら、読み込みがそろい次第すぐ背景を映す
   }
   // 幕が開く時の見せ場：場所の名前を残したまま マップ → 雑魚 → ボス（いる時だけ）とカットを替え、文字がフェードで消えて戦闘へ
   function openingCuts(my){
     if (!CAM || !LC.reveal){ LC.open().then(function(){ if (my === beginSeq) begin2(); }); return; }
     var foes = UNITS.filter(function(e){ return e.side === 'enemy' && e.hp > 0; }), boss = foes.filter(function(e){ return e.boss; }), mobs = foes.filter(function(e){ return !e.boss; });
-    var cuts = [ function(){ CAM.intro(INTRO.sec, INTRO.deg, INTRO.wide, true); } ];   // 1カット目：マップ全体を斜めからゆっくり回す
-    if (mobs.length) cuts.push(function(){ CAM.showcase(mobs, { sec:INTRO.sec, deg:-14, tilt:40, push:.12 }); });   // 2カット目：雑魚たち
-    if (boss.length) cuts.push(function(){ CAM.showcase(boss, { sec:INTRO.sec, deg:10, tilt:18, push:.2, near:3.2, lookY:Math.max.apply(null, boss.map(function(b){ return b.height || 1.6; }))*.7 }); });   // 3カット目：ボスを低い所から見上げる
+    // 動きは毎回止めず定速で流し（linear）、最後のカットだけじわっと止める（out）。ディゾルブの重なりの分だけ少し長めに動かす
+    var cuts = [ function(ez){ CAM.intro(INTRO.sec + 1.2, INTRO.deg, INTRO.wide, true, ez); } ];   // 1カット目：マップ全体を斜めから回す
+    if (mobs.length) cuts.push(function(ez){ CAM.showcase(mobs, { sec:INTRO.sec + 1.2, deg:-14, tilt:40, push:.12, ease:ez }); });   // 2カット目：雑魚たち
+    if (boss.length) cuts.push(function(ez){ CAM.showcase(boss, { sec:INTRO.sec + 1.2, deg:10, tilt:18, push:.2, near:3.2, ease:ez, lookY:Math.max.apply(null, boss.map(function(b){ return b.height || 1.6; }))*.7 }); });   // 3カット目：ボスを低い所から見上げる
     var P = MAPS[mapId].prop;
     if (P && P.boss) cuts.push(function(){   // 最後：遠くの巨体（クトゥルフ）を、マップの端の低い所から下から上へ見上げる
       var fc = Math.max(0, Math.min(S.cols - 1, P.x)), fr = 0, dx = fc - P.x, dz = fr - approachZ, yaw = Math.atan2(dx, dz)*180/Math.PI;
-      CAM.gaze(fc, fr, { sec:INTRO.sec + .6, yaw:yaw, tilt:4, dist:4, pitch0:2, pitch1:34 });
+      CAM.gaze(fc, fr, { sec:INTRO.sec + 1.2, yaw:yaw, tilt:4, dist:4, pitch0:2, pitch1:34, ease:arguments[0] });
     });
-    cuts[0](); LC.reveal(); begin2(true); ciFade(0);   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
+    function ez(n){ return n === cuts.length - 1 ? 'out' : 'linear'; }
+    cuts[0](ez(0)); LC.reveal(REVEAL); boardBlur(REVEAL); begin2(true); ciFade(0);   // 背景をフェードとぼかしで同時にじわっと映す   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
     var i = 1;
     (function next(){
       setTimeout(function(){
         if (my !== beginSeq) return;
-        if (i < cuts.length){ var f = cuts[i++]; LC.dissolve(boardShot(), 1.1); f(); next(); return; }   // ディゾルブで次のカットへ
+        if (i < cuts.length){ var n = i, f = cuts[i++]; LC.dissolve(boardShot(), 1.1); f(ez(n)); next(); return; }   // ディゾルブで次のカットへ
         camHome(); ciFade(null); LC.close().then(function(){ if (my === beginSeq) begin2(); });   // 文字がフェードで消える間に全体へ戻して、最初の手番へ
       }, INTRO.sec*1000);
     })();
   }
   function curtainStyle(){ try{ var v = localStorage.getItem('battle3dCurtain'); return LoadCurtain.STYLES[v] ? v : 'line'; }catch(_){ return 'line'; } }
   function curtainLabel(){ return '始まりの幕の文字の出方：' + (window.LoadCurtain ? LoadCurtain.STYLES[curtainStyle()] : '') + '（押すと切り替え）'; }
+  var REVEAL = 1.8;   // 幕の背景が消える秒（ぼかしも同じ秒で消える）
+  function boardBlur(sec){   // 盤をぼかした所から、sec 秒でピントを合わせる
+    var cv = $('cv'); cv.style.transition = 'none'; cv.style.filter = 'blur(14px)'; void cv.offsetWidth;
+    cv.style.transition = 'filter ' + sec + 's ease'; cv.style.filter = 'blur(0px)';
+    setTimeout(function(){ cv.style.transition = ''; cv.style.filter = ''; }, sec*1000 + 100);
+  }
   function boardShot(){   // 今の盤の絵を写し取る（ディゾルブ用）
     try{ var cv = B.renderer.domElement; B.renderer.render(B.scene, B.camera); var c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; }catch(_){ return null; }
   }

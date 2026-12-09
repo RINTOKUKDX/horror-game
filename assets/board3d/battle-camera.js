@@ -25,7 +25,7 @@
 //   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.21.0';
+  var VERSION = '3.22.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -59,6 +59,7 @@
     var cols = o.cols || 10, rows = o.rows || 10, mode = '', orbit = null, raf = 0, held = false, last = null;
     function P(id){ return Object.assign({}, D.presets[id] || {}, (o.preset && o.preset(id)) || {}); }
     function up(v, tilt){ v.tilt = tilt; v.yaw = D.aboveYaw; v.lookY = 0; v.pitch = 0; return v; }   // 真上：向きもまっすぐ
+    function easeOf(k, mode){ return mode === 'linear' ? k : mode === 'out' ? 1 - (1 - k)*(1 - k)*(1 - k) : (k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2); }   // 動き方：linear 定速／out じわっと止まる／省くと ゆっくり出てゆっくり止まる
     function stopOrbit(){ orbit = null; cancelAnimationFrame(raf); }
     function aspect(){ var cv = B.renderer.domElement; return (cv.clientWidth || 1) / (cv.clientHeight || 1); }
     // 調整：角度（角度タブで決めた時だけ）を上書き
@@ -82,14 +83,14 @@
       B.focus(f.c + s.dc, f.r + s.dr, 0); look(Object.assign({}, v, { dist:s.d }));
     }
     // 始まりの見せ場：マップ全体を斜めから映し、sec 秒かけて deg 度ゆっくり回る（wide＝広さの倍率。1でぴったり、大きいほど引く）（ゆっくり動き出し、ゆっくり止まる）
-    function doIntro(sec, deg, wide, snap){
+    function doIntro(sec, deg, wide, snap, ease){
       stopOrbit(); mode = 'intro'; var me = {}; orbit = me;
       var v = P('overview'), a = A('all'); ang(v, a);
       var f = fitMap(v), s = shift(a, f.d, v), yaw0 = v.yaw || 0, t0 = performance.now();
       B.focus(f.c + s.dc, f.r + s.dr, 0);
       (function g(){
         if (orbit !== me) return;
-        var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, sec)*1000)), e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2;
+        var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, sec)*1000)), e = easeOf(k, ease);
         look(Object.assign({}, v, { dist:s.d*1.04*(wide || 1), yaw:yaw0 + (deg || 0)*e }));   // 回っても端が切れないように少しだけ引く
         if (snap){ snap = false; if (B.snapView) B.snapView(); }   // カット：最初のこまで今すぐ切り替える
         if (k < 1) raf = requestAnimationFrame(g);
@@ -102,7 +103,7 @@
       B.focus(c, r, o.h || 0);
       (function g(){
         if (orbit !== me) return;
-        var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, o.sec || 2.6)*1000)), e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2;
+        var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, o.sec || 2.6)*1000)), e = easeOf(k, o.ease);
         var p0 = o.pitch0 != null ? o.pitch0 : 4, p1 = o.pitch1 != null ? o.pitch1 : 30;
         look({ tilt:o.tilt != null ? o.tilt : 6, dist:o.dist || 5, yaw:o.yaw || 0, lookY:o.lookY || 0, pitch:p0 + (p1 - p0)*e });
         if (first){ first = false; if (B.snapView) B.snapView(); }
@@ -138,7 +139,7 @@
       B.focus(cc, cr, h);
       (function g(){
         if (orbit !== me) return;
-        var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, o.sec || 2.5)*1000)), e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2;
+        var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, o.sec || 2.5)*1000)), e = easeOf(k, o.ease);
         look({ tilt:tilt, dist:dist*(1 - (o.push != null ? o.push : .12)*e), yaw:yaw0 + (o.deg != null ? o.deg : 12)*e, lookY:lookY, pitch:0 });
         if (first){ first = false; if (B.snapView) B.snapView(); }
         if (k < 1) raf = requestAnimationFrame(g);
@@ -294,7 +295,7 @@
         if (on){ held = true; stopOrbit(); if (B.limit) B.limit(null); var v = up(P('overview'), D.above); scr = 'look'; doOverview(v, 'look', false); if (B.pan) B.pan(true); mode = 'look'; }
         else { if (B.pan) B.pan(false); held = false; mode = ''; if (last) last(); }
       },
-      intro:function(sec, deg, wide, snap){ cmd(function(){ doIntro(sec, deg, wide, snap); }); },
+      intro:function(sec, deg, wide, snap, ease){ cmd(function(){ doIntro(sec, deg, wide, snap, ease); }); },
       gaze:function(c, r, o){ cmd(function(){ doGaze(c, r, o); }); },   // 低い所から見上げるカット（巨体のボス）
       showcase:function(list, o){ cmd(function(){ doShowcase(list, o); }); },   // 見せ場のカット（敵・ボス）   // 始まりの見せ場：マップ全体を斜めからゆっくり回す
       center:function(u){ cmd(function(){ stopOrbit(); mode = 'center'; B.follow(u.id, 0, 0); }); },   // 寄りも角度もそのまま、キャラを画面の真ん中へ（手番のカットイン）
