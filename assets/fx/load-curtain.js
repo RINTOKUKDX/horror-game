@@ -13,7 +13,7 @@
 //   lc.wait(ready, opt) → Promise  ready() が true か、進み具合の数（0〜1）を返す間待ち、そろったら open。
 //                              opt.min：最低でも出しておく秒、opt.max：これ以上は待たない秒
 (function(){
-  var VERSION = '1.3.0';
+  var VERSION = '1.4.0';
   var STYLES = { line:'線が左から伸びる', rise:'一文字ずつ浮かぶ', split:'線から現れる', type:'一文字ずつ打つ', focus:'ピントが合う' };
   var DEFAULTS = { fadeIn:.5, fadeOut:.9, min:4, max:25,
     tips:['波の音が、さっきより近い。', '霧の向こうで、何かが息をひそめている。', '足音がひとつ、多い気がする。', '灯りの届かない所を、見てはいけない。'] };
@@ -114,7 +114,7 @@
       return opening;
     }
     // 見せ場のカット割り：背景だけ消して文字を残す（盤が見える）→ dip で黒をはさんでカットを替える → close で文字ごとフェードで消す
-    function reveal(){ progress(1); root.classList.add('shown'); root.style.pointerEvents = 'none'; root.querySelector('.lcBg').style.opacity = '0'; }
+    function reveal(sec){ progress(1); root.classList.add('shown'); root.style.pointerEvents = 'none'; var bg = root.querySelector('.lcBg'); bg.style.transition = 'opacity ' + (sec || 1.2) + 's ease'; bg.style.opacity = '0'; }   // sec＝背景が消えるまでの秒
     function dip(){   // 黒く落として、真っ暗になった所で Promise が終わる（そこでカメラを替える）→ 自分で明ける
       var d = root.querySelector('.lcDip');
       return new Promise(function(done){
