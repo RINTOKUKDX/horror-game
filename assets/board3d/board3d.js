@@ -67,7 +67,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.46.0';
+var VERSION = '0.47.0';
 var WALK0 = .32;   // 歩きの動きが合う、もとの1マスの秒数
 
 var DEFAULTS = {
@@ -825,8 +825,9 @@ function create(opt){
     var sz = R.getDrawingBufferSize(new THREE.Vector2());
     if (xfKit && xfKit.w === sz.x && xfKit.h === sz.y) return xfKit;
     if (xfKit){ xfKit.rt.dispose(); }
-    var rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type:THREE.HalfFloatType });
-    var mat = xfKit ? xfKit.mat : new THREE.MeshBasicMaterial({ transparent:true, depthTest:false, depthWrite:false, opacity:0 });
+    var rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples:R.capabilities.isWebGL2 ? 4 : 0 });
+    rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true;   // 画面に描く時と同じ描き方（霧・明るさの調整・色の出し方）にさせる。こうしないと重ねた絵だけ白っぽくなる
+    var mat = xfKit ? xfKit.mat : new THREE.MeshBasicMaterial({ transparent:true, depthTest:false, depthWrite:false, opacity:0, toneMapped:false });
     mat.map = rt.texture; mat.needsUpdate = true;
     var qs = xfKit ? xfKit.qs : new THREE.Scene(); if (!xfKit) qs.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
     xfKit = { w:sz.x, h:sz.y, rt:rt, mat:mat, qs:qs, qc:xfKit ? xfKit.qc : new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
