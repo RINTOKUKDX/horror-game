@@ -25,7 +25,7 @@
 //   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.16.0';
+  var VERSION = '3.17.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -231,6 +231,7 @@
         if (on){ held = true; stopOrbit(); if (B.limit) B.limit(null); var v = up(P('overview'), D.above); scr = 'look'; doOverview(v, 'look', false); if (B.pan) B.pan(true); mode = 'look'; }
         else { if (B.pan) B.pan(false); held = false; mode = ''; if (last) last(); }
       },
+      center:function(u){ cmd(function(){ stopOrbit(); mode = 'center'; B.follow(u.id, 0, 0); }); },   // 寄りも角度もそのまま、キャラを画面の真ん中へ（手番のカットイン）
       follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
       ring:function(u, zoom, spin, style){ cmd(function(){ doRing(u, zoom, spin, style); }); },   // リング：キャラの向きから見て、ゆっくり回る
       closeUp:function(u, id){ cmd(function(){ doCloseUp(u, P(id || 'ring')); }); },

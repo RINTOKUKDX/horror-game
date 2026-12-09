@@ -7,13 +7,14 @@
 //   tc.play({ name:'探索者B', side:'ally', img:'立ち絵.png', style:'name', sub:'第2巡' }) → Promise（消え終わると終わる）
 //     style：'name' 名前を大きく（案2）／'sepia' セピア・縦書き（案4）／'face' 顔を大きく（案5）
 //     img が無いキャラ（敵など）は立ち絵なしで同じ型の文字だけ出す
-//     hold:true で消さずに出したまま（カメラの調整用）。tc.hide() で消す
+//     wait:true でボタン以外を押すまで出したまま（押すと消える）
+//     hold:true で消さずに出したまま（押しても消えない。カメラの調整用）。tc.hide() で消す
 //   tc.keep()             今出ているものを消さずに出したままにする（tc.hide() で消す）
 //   tc.pause(true/false)  時間を止める（設定を開いている間など）
 //   tc.skip()             すぐフェードで消す。ボタン以外の画面を押しても消える
 //   tc.active()           出ているか
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DEFAULTS = {
     fadeIn:.35, fadeOut:.45,   // 秒
     hold:1.7, holdNoImg:1.1,   // 出している秒（立ち絵あり／なし）
@@ -96,7 +97,7 @@
       var now = performance.now(), dt = Math.min(.05, (now - cur.last)/1000); cur.last = now;
       if (!paused || cur.phase !== 'stay') cur.t += dt;   // 止めるのは出している時間だけ（フェードは進める）
       if (cur.phase === 'in'){ var a = Math.min(1, cur.t/D.fadeIn); setK(a); if (a >= 1){ cur.phase = 'stay'; cur.t = 0; } }
-      else if (cur.phase === 'stay'){ setK(1); if (!cur.hold && cur.t >= cur.stay) { cur.phase = 'out'; cur.t = 0; out(); } }
+      else if (cur.phase === 'stay'){ setK(1); if (!cur.hold && !cur.wait && cur.t >= cur.stay) { cur.phase = 'out'; cur.t = 0; out(); } }
       else if (cur.phase === 'out'){ var b = Math.max(0, 1 - cur.t/D.fadeOut); setK(b); if (b <= 0){ var c = cur; cur = null; root.classList.remove('on'); root.innerHTML = ''; c.done(); return; } }
       raf = requestAnimationFrame(loop);
     }
@@ -108,7 +109,7 @@
       build(o);
       sceneFilter(o.style === 'sepia' ? 'sepia(.5) brightness(.6)' : null);
       return new Promise(function(done){
-        cur = { t:0, last:performance.now(), t0:performance.now(), phase:'in', hold:!!o.hold, stay:o.img ? D.hold : D.holdNoImg, done:done, onOut:o.onOut, onKeep:o.onKeep };
+        cur = { t:0, last:performance.now(), t0:performance.now(), phase:'in', hold:!!o.hold, wait:!!o.wait, stay:o.img ? D.hold : D.holdNoImg, done:done, onOut:o.onOut, onKeep:o.onKeep };
         requestAnimationFrame(function(){ root.classList.add('on'); });
         if (!raf) raf = requestAnimationFrame(loop);
       });
