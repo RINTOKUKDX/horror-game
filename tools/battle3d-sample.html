@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.120.0">
+<meta name="page-ver" content="1.121.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -1118,13 +1118,13 @@
       CAM.gaze(fc, fr, { sec:INTRO.sec + 1.2, yaw:yaw, tilt:4, dist:4, pitch0:2, pitch1:34, ease:arguments[0] });
     });
     function ez(n){ return n === cuts.length - 1 ? 'out' : 'linear'; }
-    cuts[0](ez(0)); LC.reveal(REVEAL); boardBlur(REVEAL); begin2(true); ciFade(0);   // 背景をフェードとぼかしで同時にじわっと映す   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
+    cuts[0](ez(0)); trackCam(true); LC.reveal(REVEAL); boardBlur(REVEAL); begin2(true); ciFade(0);   // 背景をフェードとぼかしで同時にじわっと映す   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
     var i = 1;
     (function next(){
       setTimeout(function(){
         if (my !== beginSeq) return;
-        if (i < cuts.length){ var n = i, f = cuts[i++]; LC.dissolve(boardShot(), 1.1); f(ez(n)); next(); return; }   // ディゾルブで次のカットへ
-        camHome(); ciFade(null); LC.close().then(function(){ if (my === beginSeq) begin2(); });   // 文字がフェードで消える間に全体へ戻して、最初の手番へ
+        if (i < cuts.length){ var n = i, f = cuts[i++]; LC.dissolve(liveShot(1.1), 1.1); f(ez(n)); next(); return; }   // ディゾルブで次のカットへ
+        trackCam(false); camHome(); ciFade(null); LC.close().then(function(){ if (my === beginSeq) begin2(); });   // 文字がフェードで消える間に全体へ戻して、最初の手番へ
       }, INTRO.sec*1000);
     })();
   }
@@ -1135,6 +1135,31 @@
     var cv = $('cv'); cv.style.transition = 'none'; cv.style.filter = 'blur(14px)'; void cv.offsetWidth;
     cv.style.transition = 'filter ' + sec + 's ease'; cv.style.filter = 'blur(0px)';
     setTimeout(function(){ cv.style.transition = ''; cv.style.filter = ''; }, sec*1000 + 100);
+  }
+  // 動き続ける前の絵（ディゾルブ用）：切り替える直前のカメラの動きをそのまま続けた絵を、sec 秒のあいだ毎こま描き直す
+  var camTrack = null;
+  function trackCam(on){   // カメラの動きを測り続ける（見せ場の間だけ）
+    if (!on){ camTrack = null; return; }
+    var me = camTrack = { p:B.camera.position.clone(), q:B.camera.quaternion.clone(), t:performance.now(), v:null, dq:null, dt:16 };
+    (function g(){ if (camTrack !== me) return; var now = performance.now(), dt = now - me.t;
+      if (dt > 4){ me.v = B.camera.position.clone().sub(me.p).multiplyScalar(1/dt); me.dq = B.camera.quaternion.clone().multiply(me.q.clone().invert()); me.dt = dt;
+        me.p.copy(B.camera.position); me.q.copy(B.camera.quaternion); me.t = now; }
+      requestAnimationFrame(g); })();
+  }
+  function liveShot(sec){
+    var tr = camTrack; if (!tr || !tr.v) return boardShot();
+    try{
+      var cv = B.renderer.domElement, c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+      var x = c.getContext('2d'), cam = B.camera.clone(), I = B.camera.quaternion.clone().identity(), t0 = performance.now(), last = t0;
+      cam.position.copy(tr.p); cam.quaternion.copy(tr.q);
+      (function g(){
+        var now = performance.now(), dt = now - last; last = now;
+        cam.position.addScaledVector(tr.v, dt); cam.quaternion.premultiply(I.clone().slerp(tr.dq, dt/tr.dt)); cam.updateMatrixWorld(true);
+        B.renderer.render(B.scene, cam); x.drawImage(cv, 0, 0); B.renderer.render(B.scene, B.camera);   // 前の絵を描いて写したら、今のカメラで描き直す
+        if (now - t0 < sec*1000) requestAnimationFrame(g);
+      })();
+      return c;
+    }catch(_){ return boardShot(); }
   }
   function boardShot(){   // 今の盤の絵を写し取る（ディゾルブ用）
     try{ var cv = B.renderer.domElement; B.renderer.render(B.scene, B.camera); var c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; }catch(_){ return null; }
