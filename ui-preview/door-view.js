@@ -1,16 +1,16 @@
 (function(){
 'use strict';
-const VERSION='0.1.0',ART='door-wood.webp?v=0.1.0',OPEN=82;
+const VERSION='0.2.0',ART='door-wide.webp?v=0.2.0',OPEN=82;
 const CSS=`
 .door-preview{display:grid;place-items:center;overflow:hidden;container-type:size;background:#090d10!important;padding:0;min-height:40px}
-.door-stage{position:relative;isolation:isolate;width:min(100cqw,calc(100cqh * 800 / 869));aspect-ratio:800/869;overflow:hidden;background:#080b0e;perspective:140cqw}
-.door-frame-art{position:absolute;inset:0;background:url("door-wood.webp?v=0.1.0") center/100% 100% no-repeat}
+.door-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);isolation:isolate;width:max(100cqw,200cqh);height:max(50cqw,100cqh);overflow:hidden;background:#080b0e;perspective:140cqh}
+.door-frame-art{position:absolute;inset:0;background:url("door-wide.webp?v=0.2.0") center/100% 100% no-repeat}
 .door-stage.reverse .door-frame-art{transform:scaleX(-1)}
-.door-opening{position:absolute;left:29.25%;top:10.47%;width:41.5%;height:79.17%;overflow:hidden;background:#070b0e;box-shadow:inset 0 0 12px #0009}
-.door-stage.reverse .door-opening{left:29.25%}
+.door-opening{position:absolute;left:40.409%;top:10.47%;width:19.119%;height:79.17%;overflow:hidden;background:#070b0e;box-shadow:inset 0 0 12px #0009}
+.door-stage.reverse .door-opening{left:40.409%}
 .door-room{position:absolute;inset:0;background-position:57% 50%;background-size:cover;background-repeat:no-repeat;filter:brightness(.86) saturate(.90)}
 .door-room:after{content:"";position:absolute;inset:0;box-shadow:inset 0 0 12px 4px #05090ba6;background:linear-gradient(90deg,#070b0c66,transparent 25%,transparent 80%,#080b0c55)}
-.door-leaf{position:absolute;left:29.25%;top:10.47%;width:41.5%;height:79.17%;background-image:url("door-wood.webp?v=0.1.0");background-size:240.963855% 126.31047%;background-position:50% 50.26357%;background-repeat:no-repeat;transform-origin:0 50%;transform:rotateY(0deg);backface-visibility:hidden;will-change:transform}
+.door-leaf{position:absolute;left:40.409%;top:10.47%;width:19.119%;height:79.17%;background-image:url("door-wide.webp?v=0.2.0");background-size:523.04% 126.31047%;background-position:49.96% 50.26357%;background-repeat:no-repeat;transform-origin:0 50%;transform:rotateY(0deg);backface-visibility:hidden;will-change:transform}
 .door-stage.reverse .door-leaf{transform-origin:100% 50%}
 .door-stage.reverse .door-leaf:before{content:"";position:absolute;inset:0;background:inherit;transform:scaleX(-1)}
 .door-stage[data-open="true"] .door-leaf{transform:rotateY(82deg)}
@@ -18,7 +18,7 @@ const CSS=`
 .door-stage[data-open="false"] .door-opening{opacity:0}
 .door-stage[data-moving="true"] .door-opening{opacity:1}
 .door-transit{position:absolute;inset:0;z-index:19;overflow:hidden;background:#080b0d;pointer-events:auto}
-.door-transit .door-stage{position:absolute;aspect-ratio:auto;transform-origin:0 0;perspective:400px;overflow:hidden}
+.door-transit .door-stage{position:absolute;transform:none;transform-origin:0 0;perspective:400px;overflow:hidden}
 .door-transit .door-room{filter:none}
 @media(prefers-reduced-motion:reduce){.door-preview{animation:none!important}}
 `;
@@ -53,8 +53,9 @@ async function enter(stage,host,reveal){
  const overlay=document.createElement('div');overlay.className='door-transit';
  const clone=stage.cloneNode(true),x=a.left-b.left,y=a.top-b.top;
  Object.assign(clone.style,{width:a.width+'px',height:a.height+'px',left:x+'px',top:y+'px'});overlay.append(clone);host.append(overlay);
- const scale=Math.max(b.width/(a.width*.415),b.height/(a.height*.7917))*1.10;
- const tx=b.width/2-x-a.width*.5*scale,ty=b.height/2-y-a.height*.50*scale;
+ const scale=Math.max(b.width/(a.width*.19119),b.height/(a.height*.7917))*1.10;
+ const center=stage.classList.contains('reverse')?.485:.515;
+ const tx=b.width/2-x-a.width*center*scale,ty=b.height/2-y-a.height*.50*scale;
  try{
   await Promise.all([animation(overlay,[{opacity:0},{opacity:1}],{duration:180,fill:'forwards'}),animation(clone,[{transform:'translate(0px,0px) scale(1)'},{transform:'translate('+tx+'px,'+ty+'px) scale('+scale+')'}],{duration:850,easing:'cubic-bezier(.32,.06,.2,1)',fill:'forwards'})]);
   reveal();
