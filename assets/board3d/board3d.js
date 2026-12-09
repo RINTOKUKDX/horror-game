@@ -67,7 +67,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.47.0';
+var VERSION = '0.48.0';
 var WALK0 = .32;   // 歩きの動きが合う、もとの1マスの秒数
 
 var DEFAULTS = {
@@ -799,14 +799,14 @@ function create(opt){
     if (!aimL.on){ aimL.x = ease(aimL.x, 0, C.ease, dt); aimL.y = ease(aimL.y, 0, C.ease, dt); }
     if (Math.abs(aimL.x) > .001 || Math.abs(aimL.y) > .001){ camera.rotateY(-aimL.x*Math.PI/180); camera.rotateX(aimL.y*Math.PI/180); }   // 照準のミニゲーム：その場で向きを変える
     MistFog.attach(scene); MistFog.tick(now);
-    if (xf){   // 重ねて切り替え中：前のカメラも動かし続けて描き、上に重ねて薄くしていく
+    if (xf){   // 重ねて切り替え中：前のカメラも動かし続けて描き、写し取ってから上に重ねて薄くしていく
       placeCam(xf.st, xf.cam, dt); dome.position.copy(xf.cam.position);
-      R.setRenderTarget(xf.rt); R.render(scene, xf.cam); R.setRenderTarget(null);
+      R.render(scene, xf.cam); R.copyFramebufferToTexture(xfV0, xf.K.tex);
     }
     dome.position.copy(camera.position);
     R.render(scene, camera);
-    if (xf){ xf.t += dt; var xk = Math.min(1, xf.t/xf.d); xf.mat.opacity = 1 - xk*xk*xk*(xk*(xk*6 - 15) + 10);   // 出だしと終わりをよりゆっくり（新しい絵がふわっと出る）
-      var ac = R.autoClear; R.autoClear = false; R.render(xf.qs, xf.qc); R.autoClear = ac;
+    if (xf){ xf.t += dt; var xk = Math.min(1, xf.t/xf.d); xf.K.mat.uniforms.o.value = 1 - xk*xk*xk*(xk*(xk*6 - 15) + 10);   // 出だしと終わりをよりゆっくり（新しい絵がふわっと出る）
+      var ac = R.autoClear; R.autoClear = false; R.render(xf.K.qs, xf.K.qc); R.autoClear = ac;
       if (xk >= 1) endCrossfade(); }
   }
   function placeCam(st, cm, dt){   // 見る所・角度・距離を目標へなめらかに寄せて、カメラ cm を置く（st＝そのカメラの状態）
@@ -820,27 +820,28 @@ function create(opt){
     st.pi = ease(st.pi, st.gpi, C.ease, dt); if (st.pi > .01) cm.rotateX(st.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
   }
   // ===== 重ねて切り替え（ディゾルブ）：今のカメラを「前のカメラ」として残し、sec 秒かけて新しいカメラの絵へ溶かす。前のカメラは viewOld で動かし続けられる =====
-  var xf = null, xfKit = null;
-  function xfPrep(){   // 重ねるための下準備（絵をためる所・重ねる板）。前もって一度だけ作り、描き方も先に覚えさせておく（重ねる瞬間にカクつかないように）
+  var xf = null, xfKit = null, xfV0 = new THREE.Vector2(0, 0);
+  // 前のカメラの絵は、いったん画面に描いてそのまま写し取る（画面と全く同じ描き方になる）→ 今のカメラで描き直し → 写した絵を上に重ねる
+  function xfPrep(){   // 重ねるための下準備（写し取る絵・重ねる板）。前もって一度だけ作り、描き方も先に覚えさせておく（重ねる瞬間にカクつかないように）
     var sz = R.getDrawingBufferSize(new THREE.Vector2());
     if (xfKit && xfKit.w === sz.x && xfKit.h === sz.y) return xfKit;
-    if (xfKit){ xfKit.rt.dispose(); }
-    var rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { samples:R.capabilities.isWebGL2 ? 4 : 0 });
-    rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true;   // 画面に描く時と同じ描き方（霧・明るさの調整・色の出し方）にさせる。こうしないと重ねた絵だけ白っぽくなる
-    var mat = xfKit ? xfKit.mat : new THREE.MeshBasicMaterial({ transparent:true, depthTest:false, depthWrite:false, opacity:0, toneMapped:false });
-    mat.map = rt.texture; mat.needsUpdate = true;
-    var qs = xfKit ? xfKit.qs : new THREE.Scene(); if (!xfKit) qs.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
-    xfKit = { w:sz.x, h:sz.y, rt:rt, mat:mat, qs:qs, qc:xfKit ? xfKit.qc : new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
-    try{ R.setRenderTarget(rt); R.render(scene, camera); R.setRenderTarget(null); var ac = R.autoClear; R.autoClear = false; mat.opacity = 0; R.render(qs, xfKit.qc); R.autoClear = ac; if (R.compile){ R.compile(qs, xfKit.qc); R.compile(scene, camera); }   // 画面の外の物（遠くの巨体など）の描き方も先に覚えさせる
-      scene.traverse(function(o){ var m = o.material; if (m && R.initTexture) [].concat(m).forEach(function(x){ ['map','normalMap','roughnessMap','emissiveMap','alphaMap'].forEach(function(k){ if (x[k]) R.initTexture(x[k]); }); }); }); }catch(_){ R.setRenderTarget(null); }
+    var tex = new THREE.FramebufferTexture(sz.x, sz.y);
+    if (xfKit){ xfKit.tex.dispose(); xfKit.mat.uniforms.t.value = tex; xfKit.tex = tex; xfKit.w = sz.x; xfKit.h = sz.y; return xfKit; }
+    var mat = new THREE.ShaderMaterial({ uniforms:{ t:{ value:tex }, o:{ value:0 } }, transparent:true, depthTest:false, depthWrite:false,
+      vertexShader:'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader:'uniform sampler2D t; uniform float o; varying vec2 vUv; void main(){ gl_FragColor = vec4(texture2D(t, vUv).rgb, o); }' });   // 写した絵はもう画面の色なので、そのまま出す
+    var qs = new THREE.Scene(), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat); q.frustumCulled = false; qs.add(q);
+    xfKit = { w:sz.x, h:sz.y, tex:tex, mat:mat, qs:qs, qc:new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    try{ if (R.compile){ R.compile(qs, xfKit.qc); R.compile(scene, camera); }   // 画面の外の物（遠くの巨体など）の描き方も先に覚えさせる
+      scene.traverse(function(o){ var m = o.material; if (m && R.initTexture) [].concat(m).forEach(function(x){ ['map','normalMap','roughnessMap','emissiveMap','alphaMap'].forEach(function(k){ if (x[k]) R.initTexture(x[k]); }); }); });
+      R.copyFramebufferToTexture(xfV0, tex); }catch(_){}
     return xfKit;
   }
   function crossfade(sec){
     endCrossfade(); var K = xfPrep();
-    xf = { st:Object.assign({}, cam), cam:camera.clone(), rt:K.rt, mat:K.mat, qs:K.qs, qc:K.qc, t:0, d:Math.max(.1, sec || 1) };
-    K.mat.opacity = 1;
+    xf = { st:Object.assign({}, cam), cam:camera.clone(), K:K, t:0, d:Math.max(.1, sec || 1) };
   }
-  function endCrossfade(){ if (!xf) return; xf.mat.opacity = 0; xf = null; }
+  function endCrossfade(){ xf = null; }
   function viewOld(v){ if (!xf) return; var c = xf.st; if (v.tilt!=null) c.gt = v.tilt; if (v.yaw!=null) c.gy = v.yaw; if (v.dist!=null) c.gd = v.dist; c.gly = v.lookY || 0; c.gpi = v.pitch || 0; }
   // ===== 手前の物を薄くする：カメラからキャラと動けるマスへ線を引き、間にある物を薄くする =====
   var seeT = 0, sRay = new THREE.Ray(), sv = new THREE.Vector3(), sh = new THREE.Vector3();
