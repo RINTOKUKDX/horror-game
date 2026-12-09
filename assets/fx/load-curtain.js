@@ -9,11 +9,11 @@
 //   lc.progress(0.6)          進み具合（0〜1）。線がなめらかに伸びる
 //   lc.open() → Promise       線を伸ばし切ってからフェードで開く
 //   lc.ready(fn, opt) → Promise   読み込みを待つだけ（開けない）
-//   lc.reveal()   背景だけ消して文字を残す（後ろの盤が見える）／ lc.dip() → Promise  黒をはさむ（真っ暗の所で終わる。そこでカメラを替える）／ lc.close() → Promise  文字ごとフェードで消す
+//   lc.reveal()   背景だけ消して文字を残す（後ろの盤が見える）／ lc.dip() → Promise  黒をはさむ（真っ暗の所で終わる。そこでカメラを替える）／ lc.dissolve(canvas, 秒)  前のカットの絵を重ねて溶かすように次へ／ lc.close() → Promise  文字ごとフェードで消す
 //   lc.wait(ready, opt) → Promise  ready() が true か、進み具合の数（0〜1）を返す間待ち、そろったら open。
 //                              opt.min：最低でも出しておく秒、opt.max：これ以上は待たない秒
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var STYLES = { line:'線が左から伸びる', rise:'一文字ずつ浮かぶ', split:'線から現れる', type:'一文字ずつ打つ', focus:'ピントが合う' };
   var DEFAULTS = { fadeIn:.5, fadeOut:.9, min:4, max:25,
     tips:['波の音が、さっきより近い。', '霧の向こうで、何かが息をひそめている。', '足音がひとつ、多い気がする。', '灯りの届かない所を、見てはいけない。'] };
@@ -122,6 +122,13 @@
         setTimeout(function(){ done(); setTimeout(function(){ d.style.transition = 'opacity .45s ease'; d.style.opacity = '0'; }, 90); }, 300);
       });
     }
+    function dissolve(img, sec){   // ディゾルブ：前のカットの絵（img＝canvas など）を文字の後ろに重ね、ゆっくり消して次のカットへ溶かす
+      if (!img) return;
+      img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;opacity:1;pointer-events:none';
+      root.insertBefore(img, root.querySelector('.lcT'));
+      void img.offsetWidth; img.style.transition = 'opacity ' + (sec || 1.1) + 's ease'; img.style.opacity = '0';
+      setTimeout(function(){ img.remove(); }, (sec || 1.1)*1000 + 100);
+    }
     function close(){
       return new Promise(function(done){
         root.style.transition = 'opacity ' + D.fadeOut + 's ease'; root.style.opacity = '0'; root.classList.remove('on');
@@ -153,7 +160,7 @@
         })();
       });
     }
-    return { el:root, show:show, progress:progress, open:open, wait:wait, ready:ready, reveal:reveal, dip:dip, close:close, active:function(){ return root.style.display !== 'none'; } };
+    return { el:root, show:show, progress:progress, open:open, wait:wait, ready:ready, reveal:reveal, dip:dip, dissolve:dissolve, close:close, active:function(){ return root.style.display !== 'none'; } };
   }
   window.LoadCurtain = { create:create, DEFAULTS:DEFAULTS, STYLES:STYLES, VERSION:VERSION };
 })();
