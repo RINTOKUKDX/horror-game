@@ -6,9 +6,10 @@
 //   ・ZIPを取り込む／フォルダから／ファイルを足す（入れる場所を選ぶ）／ZIPでバックアップ／全部消す
 //   ・フォルダごとに開いて、試す（音・画像）・上書き・削除（削除と全部消すは2回押す）
 //   ・同じ場所の素材は上書きするか選べる（端末に覚える）
+//   ・「一覧をコピー」で、倉庫の素材の場所の一覧と使い方をコピー（ChatGPT などに渡す用）
 (function(){
   'use strict';
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var KEY = 'assetStorePanel';
   var FOLDERS = ['sfx', 'se', 'bg', 'bgm', 'model3d', 'chara', 'tachie', 'event', 'fx', 'nakoto', 'scenario'];
   var FOLDER_NAMES = { sfx:'効果音', se:'効果音（se）', bg:'背景', bgm:'BGM', model3d:'3Dモデル', chara:'キャラ', tachie:'立ち絵', event:'イベント絵', fx:'演出', nakoto:'机メニュー', scenario:'シナリオ', dice:'ダイス' };
@@ -82,6 +83,24 @@
         msg('「' + n + '」（' + mb(blob.size) + '）を保存しました。ダウンロードに入っています');
       }, function(e){ msg('バックアップできませんでした：' + (e && e.message || e)); }).then(function(){ busy = false; showProg(false); });
     });
+    btn('一覧をコピー（ChatGPT用）', function(){
+      S.list().then(function(all){
+        if (!all.length){ msg('倉庫が空なので、コピーする物がありません'); return; }
+        var g = {}; all.forEach(function(r){ var f = r.path.indexOf('/') > 0 ? r.path.split('/')[0] : '（いちばん上）'; (g[f] = g[f] || []).push(r.path); });
+        var txt = ['【ゲームの素材の一覧（スマホの素材の倉庫に入っている物）】',
+          '・サイト rintokukdx.github.io/horror-game の中のページで使える',
+          '・ページの <head> で assets/store/asset-store.js を読み込む（例：tools/ のページなら <script src="../assets/store/asset-store.js"></script>）',
+          '・素材は下の場所の前に assets/ を付けて、今まで通り読めばよい（例：new Audio("../assets/sfx/名前.mp3")）。倉庫にある物は自動でスマホから読まれる',
+          '・素材の中身はスマホにだけあり、GitHubには無い。名前は変えずにそのまま使う', ''];
+        Object.keys(g).sort().forEach(function(f){ txt.push('■ ' + f + '（' + g[f].length + '件）'); g[f].forEach(function(p){ txt.push(p); }); txt.push(''); });
+        copy(txt.join('\n'), all.length);
+      });
+    });
+    function copy(s, n){
+      var done = function(){ msg(n + '件の一覧をコピーしました。ChatGPT に貼り付けて渡してください'); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(s).then(done, fallback); else fallback();
+      function fallback(){ var ta = h('textarea'); ta.value = s; ta.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); done(); } catch(_){ msg('コピーできませんでした'); } ta.remove(); }
+    }
     var clr = btn('全部消す', function(b){
       if (!b.classList.contains('arm')){ b.classList.add('arm'); b.textContent = 'もう一度で全部消す'; setTimeout(function(){ b.classList.remove('arm'); b.textContent = '全部消す'; }, 3000); return; }
       b.classList.remove('arm'); b.textContent = '全部消す'; run('消しています', S.clear().then(function(){ return '倉庫を空にしました'; }));
