@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.121.0">
+<meta name="page-ver" content="1.122.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -1136,30 +1136,41 @@
     cv.style.transition = 'filter ' + sec + 's ease'; cv.style.filter = 'blur(0px)';
     setTimeout(function(){ cv.style.transition = ''; cv.style.filter = ''; }, sec*1000 + 100);
   }
-  // 動き続ける前の絵（ディゾルブ用）：切り替える直前のカメラの動きをそのまま続けた絵を、sec 秒のあいだ毎こま描き直す
+  // 動き続ける前の絵（ディゾルブ用）：切り替える直前の絵を写し、そのときのカメラの動き（画面の上での流れと寄り）をそのまま続けて、絵を少しずつずらし・拡大する
+  //   盤を描き直さない（写した絵を動かすだけ）ので重くならず、盤の見た目もくずれない
   var camTrack = null;
   function trackCam(on){   // カメラの動きを測り続ける（見せ場の間だけ）
     if (!on){ camTrack = null; return; }
-    var me = camTrack = { p:B.camera.position.clone(), q:B.camera.quaternion.clone(), t:performance.now(), v:null, dq:null, dt:16 };
+    var me = camTrack = { prev:B.camera.clone(), t:performance.now(), mv:null };
     (function g(){ if (camTrack !== me) return; var now = performance.now(), dt = now - me.t;
-      if (dt > 4){ me.v = B.camera.position.clone().sub(me.p).multiplyScalar(1/dt); me.dq = B.camera.quaternion.clone().multiply(me.q.clone().invert()); me.dt = dt;
-        me.p.copy(B.camera.position); me.q.copy(B.camera.quaternion); me.t = now; }
+      if (dt > 4){ var m = screenFlow(me.prev, B.camera); if (m) me.mv = { dx:m.dx/dt, dy:m.dy/dt, ls:Math.log(m.s)/dt };
+        me.prev.copy(B.camera); me.prev.matrixWorldInverse.copy(B.camera.matrixWorldInverse); me.prev.projectionMatrix.copy(B.camera.projectionMatrix); me.t = now; }
       requestAnimationFrame(g); })();
   }
+  function screenFlow(c0, c1){   // 前のカメラ c0 → 今のカメラ c1 で、画面の点がどれだけずれ・広がったか（画面の縦横＝−1〜1）
+    var V = B.camera.position.constructor, pa = [], pb = [];
+    for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++){
+      var w = new V(i*.6, j*.6, .5).unproject(c1), o = c1.position, d = w.clone().sub(o).normalize();
+      var t = d.y < -.02 ? -o.y/d.y : 30; w = o.clone().addScaledVector(d, Math.min(t, 60));   // 地面に当たる所（当たらなければ遠く）
+      var a = w.clone().project(c0), b = w.clone().project(c1); if (a.z > 1 || b.z > 1) continue; pa.push(a); pb.push(b); }
+    if (pa.length < 3) return null;
+    function mid(p){ var x = 0, y = 0; p.forEach(function(q){ x += q.x; y += q.y; }); return { x:x/p.length, y:y/p.length }; }
+    function spread(p, m){ var r = 0; p.forEach(function(q){ r += (q.x - m.x)*(q.x - m.x) + (q.y - m.y)*(q.y - m.y); }); return Math.sqrt(r/p.length) || 1e-6; }
+    var ma = mid(pa), mb = mid(pb), s = spread(pb, mb)/spread(pa, ma);
+    if (!isFinite(s) || s <= 0) return null;
+    return { dx:mb.x - ma.x, dy:mb.y - ma.y, s:Math.max(.9, Math.min(1.1, s)) };
+  }
   function liveShot(sec){
-    var tr = camTrack; if (!tr || !tr.v) return boardShot();
-    try{
-      var cv = B.renderer.domElement, c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
-      var x = c.getContext('2d'), cam = B.camera.clone(), I = B.camera.quaternion.clone().identity(), t0 = performance.now(), last = t0;
-      cam.position.copy(tr.p); cam.quaternion.copy(tr.q);
-      (function g(){
-        var now = performance.now(), dt = now - last; last = now;
-        cam.position.addScaledVector(tr.v, dt); cam.quaternion.premultiply(I.clone().slerp(tr.dq, dt/tr.dt)); cam.updateMatrixWorld(true);
-        B.renderer.render(B.scene, cam); x.drawImage(cv, 0, 0); B.renderer.render(B.scene, B.camera);   // 前の絵を描いて写したら、今のカメラで描き直す
-        if (now - t0 < sec*1000) requestAnimationFrame(g);
-      })();
-      return c;
-    }catch(_){ return boardShot(); }
+    var c = boardShot(), tr = camTrack; if (!c || !tr || !tr.mv) return c;
+    var mv = tr.mv, t0 = performance.now();
+    c.style.transformOrigin = '50% 50%';
+    (function g(){
+      if (!c.isConnected && performance.now() - t0 > 100) return;
+      var t = performance.now() - t0;
+      c.style.transform = 'translate(' + (mv.dx*t*50) + '%,' + (-mv.dy*t*50) + '%) scale(' + Math.exp(mv.ls*t) + ')';
+      if (t < sec*1000 + 50) requestAnimationFrame(g);
+    })();
+    return c;
   }
   function boardShot(){   // 今の盤の絵を写し取る（ディゾルブ用）
     try{ var cv = B.renderer.domElement; B.renderer.render(B.scene, B.camera); var c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; }catch(_){ return null; }
