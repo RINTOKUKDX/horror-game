@@ -72,7 +72,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.39.0';
+  var VERSION = '1.40.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -588,10 +588,11 @@
             if (V.enemyRange) call('enemyRange', e, reachOf(e));
             call('movePreview', e, cl.path, cl.cost, T.pts, null, { auto:true });
             await wait(R.previewShow); if (!T) return;
-            call('movePreview', null); if (V.enemyRange) call('enemyRange', null);
+            if (V.enemyRange) call('enemyRange', null);
           }
           T.pts -= cl.cost; moved = true; rec.steps.push(cl.path.map(function(q){ return [q[0], q[1]]; }));
-          await walk(e, cl.path); if (!T) return;
+          await walk(e, cl.path); if (!T) return;   // 見せた道は消さず、その上を歩く
+          if (V.movePreview) call('movePreview', null);
           if (!alive(e)){ fell(e); return; }
           continue;
         }
