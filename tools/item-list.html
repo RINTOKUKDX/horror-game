@@ -46,13 +46,13 @@
   #start, #rot { position:fixed; inset:0; z-index:100; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:#0b0908; text-align:center; transition:opacity .6s ease; }
   #start b { font-size:20px; font-weight:normal; } #start span { color:var(--dim); font-size:13px; }
   #rot { display:none; }
-  @media (orientation:portrait){ #rot { display:flex; } }
+  
 </style>
 </head>
 <body>
 <div id="app"><div id="tabs"></div><div id="subs"></div><div id="grid"></div></div>
 <div id="ver"></div>
-<div id="start"><b>タップして一覧を開く</b><span>全画面・横向きになります</span></div>
+<div id="start"><b>タップして一覧を開く</b><span>全画面・縦向きになります</span></div>
 <div id="rot"><b>横向きにしてください</b></div>
 <script src="../assets/items/item-list.js?v=1.52.0"></script>
 <script src="../assets/items/craft-items.js?v=1.52.0"></script>
@@ -120,7 +120,7 @@
   async function goFull(){
     var el = document.documentElement;
     try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
-    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
+    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('portrait'); } catch(_){}
   }
   $('start').onclick = function(){ goFull(); var s = $('start'); s.style.opacity = '0'; setTimeout(function(){ s.style.display = 'none'; }, 600); };
 })();
