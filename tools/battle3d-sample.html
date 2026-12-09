@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.129.0">
+<meta name="page-ver" content="1.130.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -1118,8 +1118,8 @@
       CAM.gaze(fc, fr, { sec:cutSec + INTRO.dis, yaw:yaw, tilt:4, dist:4, pitch0:2, pitch1:34, ease:arguments[0] });
     });
     function ez(n){ return n === cuts.length - 1 ? 'out' : 'linear'; }
-    var cutSec = INTRO.sec;   // 今のカットの秒（最後のカットだけ INTRO.sec、それ以外は1秒短く）
-    function secOf(n){ return n === cuts.length - 1 ? INTRO.sec : INTRO.sec - 1; }
+    var cutSec = INTRO.sec;   // 今のカットの秒（最後のカットだけ INTRO.sec、それ以外は3秒）
+    function secOf(n){ return n === cuts.length - 1 ? INTRO.sec : 3; }
     if (B.crossfadePrep) B.crossfadePrep();   // 重ねる下準備を先に済ませる（切り替えの瞬間のカクつき防止）
     cutSec = secOf(0); cuts[0](ez(0)); LC.reveal(REVEAL); boardBlur(REVEAL); begin2(true); ciFade(0);   // 背景をフェードとぼかしで同時にじわっと映す   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
     var i = 1;
