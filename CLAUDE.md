@@ -89,5 +89,5 @@
 - `assets/battle/enemy-brain.js` 敵の考え（計算だけ。敵も味方と同じ行動Pで、Pが残る限り「攻撃できるなら攻撃・できなければ攻撃のPを残して届く所へ・届かなければ近づく」を1手ずつ決める。弱った相手→近い相手の順。銃の敵は物陰の隣・仲間が射線に入らない所。数値は DEFAULTS、攻撃1回のPは手番の流れの enemyAtkP）
 - `assets/nakoto/nakoto-desk.js` 机メニュー（※分岐表とセーブ演出がまだ中に入っている。分ける予定）
 - `assets/store/asset-store.js` 素材の倉庫（画像・音・BGM・GLB・シナリオのデータを「sfx/〇〇.mp3」のような assets/ からの場所のままスマホの IndexedDB にしまう。サーバーへは送らない。ページの head で読み込むだけで取り出し口 `asset-sw.js`（サービスワーカー）が働き、今まで通り assets/ を読めば倉庫にある物は倉庫から、無い物はサーバーから。.js・.css・.html と lib・store は差し替えない。新しく書く読み込みは AssetStore.url／get／fetch／text／json。ZIP・フォルダ・ファイルの取り込み、上書き・削除、ZIPでバックアップ。倉庫の効果音・背景・BGM は mergeManifest で素材えらび・曲の棚の一覧に足す。ゲームを更新しても消えない）
-- `assets/store/asset-store-panel.js` 素材の倉庫の画面（一覧をコピー（ChatGPT用・場所の一覧と使い方）・取り込み・入れる場所・上書きするか・試す・上書き・削除（2回押す）・バックアップ・全部消す。見本 tools/asset-store.html、戦闘の見本の⚙「素材」から開く）
+- `assets/store/asset-store-panel.js` 素材の倉庫の画面（ZIPはいくつでも選んで順番に取り込む・一覧をコピー（ChatGPT用・場所の一覧と使い方）・取り込み・入れる場所・上書きするか・試す・上書き・削除（2回押す）・バックアップ・全部消す。見本 tools/asset-store.html、戦闘の見本の⚙「素材」から開く）
 - `assets/store/zip-io.js` ZIPの読み書き（取り出す・まとめるだけ。ライブラリ不要。AssetStore が必要な時に読み込む）
