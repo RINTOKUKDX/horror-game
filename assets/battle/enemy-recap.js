@@ -31,7 +31,7 @@
     label.style.cssText = 'position:absolute;left:50%;bottom:6%;transform:translateX(-50%);padding:8px 20px;border-radius:999px;background:rgba(10,8,6,.72);border:1px solid rgba(255,210,120,.6);color:#ffe6b0;font:600 15px/1.4 serif;letter-spacing:.06em;opacity:0;transition:opacity .35s;pointer-events:none;z-index:60;white-space:pre;text-align:center';
     host.appendChild(label);
     var tap = document.createElement('div');
-    tap.style.cssText = 'position:absolute;inset:0;z-index:59;display:none;touch-action:none';
+    tap.style.cssText = 'position:absolute;inset:0;z-index:59;display:none;touch-action:none;pointer-events:none';
     host.appendChild(tap);
     function mat(col, dt){ var m = new T.MeshBasicMaterial({ color:col, transparent:true, opacity:0, depthWrite:false, depthTest:false, fog:false, side:T.DoubleSide }); mats.push(m); return m; }
     function pt(c, r, h){ var w = B.cellWorld(c, r, h || 0); return new T.Vector3(w.x, w.y + (h ? 0 : .08), w.z); }
@@ -59,12 +59,14 @@
           var from = disc(D.shot, .25, true); from.position.set(a.x, a.y - D.chest + .1, a.z);
           shots.push({ a:a, b:b, len:len, n:n, list:list, m:m, hit:hit, hit2:hit2, from:from });
         });
-        label.textContent = name + ' の動き\n画面をタップで次へ'; label.style.opacity = '1';
+        
         tap.style.display = 'block';
         var t0 = performance.now(), last = t0, k = 0, goal = 1, done = false, ready = false;
         cur = { cancel:function(){ finish(true); } };
-        function finish(now){ if (done) return; done = true; goal = 0; label.style.opacity = '0'; tap.style.display = 'none'; tap.onpointerdown = null; if (now){ clear(); cancelAnimationFrame(raf); raf = 0; cur = null; } resolve(); }
-        tap.onpointerdown = function(e){ e.preventDefault(); e.stopPropagation(); if (ready) finish(false); };
+        function finish(now){ if (done) return; done = true; goal = 0; label.style.opacity = '0'; tap.style.display = 'none'; document.removeEventListener('pointerdown', onTap, true); tap.onpointerdown = null; if (now){ clear(); cancelAnimationFrame(raf); raf = 0; cur = null; } resolve(); }
+        // 画面のどこを押しても次へ（ボタンは除く＝ボタンはそのまま働く）
+        function onTap(e){ if (e.target && e.target.closest && e.target.closest('button,a,input,select,textarea,[role=button],.spBtn,.spWrap,.spPanel')) return; if (!ready) return; e.preventDefault(); e.stopPropagation(); finish(false); }
+        document.addEventListener('pointerdown', onTap, true);
         function step(nowT){
           var dt = Math.min(.05, (nowT - last)/1000); last = nowT; var t = (nowT - t0)/1000; ready = t > D.lock;
           k += (goal - k)*(1 - Math.exp(-D.fade*dt)); if (Math.abs(k - goal) < .01) k = goal;

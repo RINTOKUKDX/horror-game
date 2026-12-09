@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.104.0">
+<meta name="page-ver" content="1.105.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -79,10 +79,10 @@
 <script src="../assets/dice/dice-engine.js?v=1.25.1"></script>
 <script src="../assets/fx/float-text.js?v=1.73.0"></script>
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
-<script src="../assets/battle/battle-turns.js?v=1.104.0"></script>
+<script src="../assets/battle/battle-turns.js?v=1.105.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.104.0"></script>
-<script src="../assets/battle/enemy-recap.js?v=1.104.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.105.0"></script>
+<script src="../assets/battle/enemy-recap.js?v=1.105.0"></script>
 <script src="../assets/board3d/unit-marks.js?v=1.101.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
 <script src="../assets/fx/look-frame.js?v=1.96.1"></script>
@@ -927,7 +927,7 @@
     enemyRecap: function(e, rec){   // 敵の手番のあと：真上から動いた道・撃った軌跡を見せ、タップするまで進まない（部品 EnemyRecap）
       if (!window.EnemyRecap || !B) return null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); B.markCells(null);
       if (!RC) RC = EnemyRecap.create({ board:B, parent:stage });
-      var wasLook = LOOK; if (CAM && !LOOK) CAM.overview(89.5); if (UM) UM.show(true); say('');
+      var wasLook = LOOK; if (CAM && !LOOK) CAM.lookView(); if (UM) UM.show(true); say('');
       return RC.play(e.name, rec).then(function(){ if (UM) marksApply(); });   // 次の手番のカメラは view.turn が決める
     },
     enemyRange: function(e, list){ hideInfo(); B.zone('enemyRange', e ? list : null, RANGE_COLOR); },
