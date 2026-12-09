@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.128.0">
+<meta name="page-ver" content="1.129.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -1109,24 +1109,26 @@
     if (!CAM || !LC.reveal){ LC.open().then(function(){ if (my === beginSeq) begin2(); }); return; }
     var foes = UNITS.filter(function(e){ return e.side === 'enemy' && e.hp > 0; }), boss = foes.filter(function(e){ return e.boss; }), mobs = foes.filter(function(e){ return !e.boss; });
     // 動きは毎回止めず定速で流し（linear）、最後のカットだけじわっと止める（out）。ディゾルブの重なりの分だけ少し長めに動かす
-    var cuts = [ function(ez){ CAM.intro(INTRO.sec + INTRO.dis, INTRO.deg, INTRO.wide, true, ez); } ];   // 1カット目：マップ全体を斜めから回す
-    if (mobs.length) cuts.push(function(ez){ CAM.showcase(mobs, { sec:INTRO.sec + INTRO.dis, deg:-14, tilt:40, push:.12, ease:ez }); });   // 2カット目：雑魚たち
-    if (boss.length) cuts.push(function(ez){ CAM.showcase(boss, { sec:INTRO.sec + INTRO.dis, deg:10, tilt:18, push:.2, near:3.2, ease:ez, lookY:Math.max.apply(null, boss.map(function(b){ return b.height || 1.6; }))*.7 }); });   // 3カット目：ボスを低い所から見上げる
+    var cuts = [ function(ez){ CAM.intro(cutSec + INTRO.dis, INTRO.deg, INTRO.wide, true, ez); } ];   // 1カット目：マップ全体を斜めから回す
+    if (mobs.length) cuts.push(function(ez){ CAM.showcase(mobs, { sec:cutSec + INTRO.dis, deg:-14, tilt:40, push:.12, ease:ez }); });   // 2カット目：雑魚たち
+    if (boss.length) cuts.push(function(ez){ CAM.showcase(boss, { sec:cutSec + INTRO.dis, deg:10, tilt:18, push:.2, near:3.2, ease:ez, lookY:Math.max.apply(null, boss.map(function(b){ return b.height || 1.6; }))*.7 }); });   // 3カット目：ボスを低い所から見上げる
     var P = MAPS[mapId].prop;
     if (P && P.boss) cuts.push(function(){   // 最後：遠くの巨体（クトゥルフ）を、マップの端の低い所から下から上へ見上げる
       var fc = Math.max(0, Math.min(S.cols - 1, P.x)), fr = 0, dx = fc - P.x, dz = fr - approachZ, yaw = Math.atan2(dx, dz)*180/Math.PI;
-      CAM.gaze(fc, fr, { sec:INTRO.sec + INTRO.dis, yaw:yaw, tilt:4, dist:4, pitch0:2, pitch1:34, ease:arguments[0] });
+      CAM.gaze(fc, fr, { sec:cutSec + INTRO.dis, yaw:yaw, tilt:4, dist:4, pitch0:2, pitch1:34, ease:arguments[0] });
     });
     function ez(n){ return n === cuts.length - 1 ? 'out' : 'linear'; }
+    var cutSec = INTRO.sec;   // 今のカットの秒（最後のカットだけ INTRO.sec、それ以外は1秒短く）
+    function secOf(n){ return n === cuts.length - 1 ? INTRO.sec : INTRO.sec - 1; }
     if (B.crossfadePrep) B.crossfadePrep();   // 重ねる下準備を先に済ませる（切り替えの瞬間のカクつき防止）
-    cuts[0](ez(0)); LC.reveal(REVEAL); boardBlur(REVEAL); begin2(true); ciFade(0);   // 背景をフェードとぼかしで同時にじわっと映す   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
+    cutSec = secOf(0); cuts[0](ez(0)); LC.reveal(REVEAL); boardBlur(REVEAL); begin2(true); ciFade(0);   // 背景をフェードとぼかしで同時にじわっと映す   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
     var i = 1;
     (function next(){
       setTimeout(function(){
         if (my !== beginSeq) return;
-        if (i < cuts.length){ var n = i, f = cuts[i++]; if (!CAM.handoff(INTRO.dis)) LC.dissolve(boardShot(), INTRO.dis); f(ez(n)); next(); return; }   // ディゾルブで次のカットへ
+        if (i < cuts.length){ var n = i, f = cuts[i++]; cutSec = secOf(n); if (!CAM.handoff(INTRO.dis)) LC.dissolve(boardShot(), INTRO.dis); f(ez(n)); next(); return; }   // ディゾルブで次のカットへ
         camHome(); ciFade(null); LC.close().then(function(){ if (my === beginSeq) begin2(); });   // 文字がフェードで消える間に全体へ戻して、最初の手番へ
-      }, (i < cuts.length ? INTRO.sec : INTRO.sec + INTRO.dis + 1)*1000);   // 最後のカットは、じわっと止まりきってから1秒止めて見せる
+      }, (i < cuts.length ? secOf(i - 1) : INTRO.sec + INTRO.dis + 1)*1000);   // 最後のカットは、じわっと止まりきってから1秒止めて見せる
     })();
   }
   function curtainStyle(){ try{ var v = localStorage.getItem('battle3dCurtain'); return LoadCurtain.STYLES[v] ? v : 'line'; }catch(_){ return 'line'; } }
