@@ -12,6 +12,7 @@
 //       turn(u, 巡)                   手番が回ってきた（カメラを向けるなど）
 //       bar('ring'|'cancel'|null)     下のボタン（行動の輪をもう一度／やめる／隠す）
 //       grid(true/false)              マスを見せる（移動・狙う時）
+//       turnCutin(u, round, newRound) → Promise  手番のカットイン（消えるまで待つ。null なら文字で「○○の手番」）
 //       cam('turn'|'target')          画角（手番のキャラ／狙う時は引いて敵まで見せる）
 //       openRing(u, actions, P, pick, close) → { close() }   行動の輪
 //       openSkills(u, skills, P, pick(sk, 回数), close)       技能表
@@ -71,7 +72,7 @@
 //   相手以外のキャラ（味方など）に決まった弾は、成功すると技能のダメージがそのキャラに入る（流れ弾の判定はしない）。銃声はミニゲーム側で済んでいる
 //   ダイスのあと、外れた弾ごとに view.shotMiss(撃つ人, そばを通ったキャラ, 何発目)（キャラから大きく離れた所に着弾を見せる）
 (function(){
-  var VERSION = '1.38.0';
+  var VERSION = '1.39.0';
 
   // 数値はここに集める（仮の数値。あとでルールの部品へ）
   var DEFAULTS = {
@@ -172,9 +173,15 @@
       T.cur = u; T.pts = ptsOf(u); T.mode = ''; T.pend = null; T.used = false; T.reloaded = false; T.shots = {}; T.undo = []; refreshUndo();
       if (u.stance && G){ G.clear(u); call('stance', u, null); }   // 構えは次の自分の手番まで
       call('cam', 'turn'); call('turn', u, T.round);
-      call('say', (T.round>1 && T.i===0 ? '第'+T.round+'巡\n' : '') + u.name + ' の手番');
-      if (u.side==='ally') setTimeout(openRing, W.ring);
-      else setTimeout(function(){ enemyTurn(u); }, W.enemy);
+      var newRound = T.round>1 && T.i===0;
+      var ci = call('turnCutin', u, T.round, newRound);   // 手番のカットイン（ページが出す）。Promise なら消えるまで待つ
+      function go(){
+        if (!T || T.cur !== u) return;
+        if (!ci) call('say', (newRound ? '第'+T.round+'巡\n' : '') + u.name + ' の手番');   // カットインが無い時だけ文字で
+        if (u.side==='ally') setTimeout(openRing, ci ? 0 : W.ring);
+        else setTimeout(function(){ enemyTurn(u); }, ci ? 0 : W.enemy);
+      }
+      if (ci && ci.then) ci.then(go); else go();
     }
     function endTurn(){
       if (!T) return;
