@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const VERSION='0.11.0';
+const VERSION='0.12.0';
 const rooms={hall:{name:'廊下',bg:'../assets/bg/corridor.webp',clip:'M420 440 L1089 440 L1095 522 L1002 528 L1002 516 L888 516 L895 750 L913 786 L891 790 L891 887 L716 887 L716 789 L683 787 L685 752 L714 752 L714 517 L422 526 Z',label:[765,493],pos:[801,653]},guest:{name:'客間',bg:'../assets/bg/house.webp',clip:'M165 315 L230 269 L264 263 L264 198 L343 198 L378 155 L464 154 L510 201 L575 202 L585 453 L428 453 L422 452 L266 456 L266 439 L228 420 L174 410 Z',label:[413,374],pos:[346,322]}};
-const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'unconnected'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'unconnected'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'unconnected'}];
+const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'locked'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'locked'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'locked'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'locked'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'locked'}];
 function createState(){
  let current,known,state,checked,pose;
  function reset(){current='hall';pose={x:801,y:653,angle:0};known=new Set(['hall']);checked=new Set();state=Object.fromEntries(doors.map(d=>[d.id,d.initial]));}
@@ -97,7 +97,7 @@ function mount(parent,model,opts){
  function dismiss(){if(walking||transitioning)return;if(layer.dataset.view==='map'){cancelPreview();paper(false,close)}else close();}
  function cancelWalk(){if(frame)cancelAnimationFrame(frame);frame=0;if(soundPlaying)opts.onWalkStop?.();soundPlaying=false;walking=false;target=null;}
  function arrive(id){
-  paper(false,()=>{selected=id;target=null;reading=true;const q=doors.find(x=>x.id===id);opts.onNarration?.(PreviewDoorNarration.observe({status:model.status(id),reverse:model.current()===q.to}));render();const scene=layer.querySelector('.door-scene');if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)scene?.animate?.([{opacity:0},{opacity:1}],{duration:380,easing:'ease-out'})});
+  paper(false,()=>{selected=id;target=null;reading=true;const q=doors.find(x=>x.id===id);opts.onNarration?.(PreviewDoorNarration.observe({status:model.status(id),reverse:model.current()===q.to,doorId:id}));render();const scene=layer.querySelector('.door-scene');if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)scene?.animate?.([{opacity:0},{opacity:1}],{duration:380,easing:'ease-out'})});
  }
  function preview(id,route){
   cancelPreview();planned=id;target=id;render();
@@ -167,7 +167,7 @@ function mount(parent,model,opts){
  const other=d?rooms[current===d.from?d.to:d.from]:null;
  const doorArt=d?PreviewDoor.html({open:status==='open',room:other?.bg||'',reverse:current===d.to}):'';
  const label=walking?'移動中…':completeView?'完成図（試作）':d?(status==='locked'?'施錠された扉':status==='open'?'開いた扉':'閉じた扉'):'扉を選択';
- const desc=walking?'':completeView?'美術確認用の全体図です。探索の発見状態には反映されません。':message||(d?PreviewDoorNarration.observe({status,reverse:current===d.to}):'地図上の扉をタップしてください。');
+ const desc=walking?'':completeView?'美術確認用の全体図です。探索の発見状態には反映されません。':message||(d?PreviewDoorNarration.observe({status,reverse:current===d.to,doorId:d.id}):'地図上の扉をタップしてください。');
  const actions=!walking&&!completeView&&d?(status==='open'?[['move','移動する'],['close','閉める'],['skill','技能']]:[['open','開ける'],['skill','技能']]):[];
  const atDoor=!!d&&!walking&&!completeView;
  layer.dataset.view=atDoor?'door':'map';
@@ -199,13 +199,13 @@ function mount(parent,model,opts){
     if(res.cost)opts.onTime?.(res.cost);
     if(res.ok&&(action==='open'||action==='close'))await PreviewDoor.swing(stage,action);
     else if(action==='open'&&model.status(d.id)==='locked')await PreviewDoor.swing(stage,'locked');
-    if(token===epoch){message=PreviewDoorNarration.result(action,res,model.status(d.id),current===d.to);if(message)opts.onNarration?.(message);}
+    if(token===epoch){message=PreviewDoorNarration.result(action,res,model.status(d.id),current===d.to,d.id);if(message){reading=true;opts.onNarration?.(message);}}
    }
   }finally{if(action==='move')opts.onEnterStop?.();if(token===epoch){transitioning=false;render()}}
  });
  }
  layer.addEventListener('click',e=>{e.stopPropagation();if(e.target===layer&&layer.dataset.view==='map')dismiss()});
- return {open,close,isOpen:()=>!layer.hidden,showMessage:t=>{message=t;if(!walking&&!transitioning)render()},refresh:render};
+ return {open,close,isOpen:()=>!layer.hidden,showMessage:t=>{message=t;reading=true;if(!walking&&!transitioning)render()},refresh:render};
 }
 window.PreviewFloorPlan={VERSION,createState,mount};
 })();
