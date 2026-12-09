@@ -3,13 +3,13 @@
 //   <script src="../assets/store/asset-store.js"></script>
 //   <script src="../assets/store/asset-store-panel.js"></script>
 //   AssetStorePanel.open({ parent, closable:true, onClose })  → { close }
-//   ・ZIPを取り込む／フォルダから／ファイルを足す（入れる場所を選ぶ）／ZIPでバックアップ／全部消す
+//   ・ZIPを取り込む（いくつでも選べる・順番に入れる）／フォルダから／ファイルを足す（入れる場所を選ぶ）／ZIPでバックアップ／全部消す
 //   ・フォルダごとに開いて、試す（音・画像）・上書き・削除（削除と全部消すは2回押す）
 //   ・同じ場所の素材は上書きするか選べる（端末に覚える）
 //   ・「一覧をコピー」で、倉庫の素材の場所の一覧と使い方をコピー（ChatGPT などに渡す用）
 (function(){
   'use strict';
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var KEY = 'assetStorePanel';
   var FOLDERS = ['sfx', 'se', 'bg', 'bgm', 'model3d', 'chara', 'tachie', 'event', 'fx', 'nakoto', 'scenario'];
   var FOLDER_NAMES = { sfx:'効果音', se:'効果音（se）', bg:'背景', bgm:'BGM', model3d:'3Dモデル', chara:'キャラ', tachie:'立ち絵', event:'イベント絵', fx:'演出', nakoto:'机メニュー', scenario:'シナリオ', dice:'ダイス' };
@@ -66,7 +66,19 @@
 
     var acts = h('div', 'asp-acts');
     function btn(t, fn, cls){ var b = h('button', cls || '', t); b.onclick = function(){ if (!busy) fn(b); }; acts.appendChild(b); return b; }
-    btn('ZIPを取り込む', function(){ pick('.zip,application/zip,application/x-zip-compressed', false).then(function(f){ if (f[0]) run('取り込み中', S.importZip(f[0], { overwrite:O.overwrite, folder:O.folder, onProgress:prog })); }); });
+    btn('ZIPを取り込む（いくつでも）', function(){ pick('.zip,application/zip,application/x-zip-compressed', true).then(function(f){ if (f.length) run('取り込み中', zips(f)); }); });
+    function zips(fs){   // 選んだZIPを1つずつ順番に入れて、結果を合わせる
+      var sum = { added:0, replaced:0, skipped:0, failed:0, errors:[] }, i = 0;
+      function next(){
+        if (i >= fs.length) return Promise.resolve(sum);
+        var f = fs[i++], head = fs.length > 1 ? '（' + i + '/' + fs.length + '）' + f.name + '　' : '';
+        return S.importZip(f, { overwrite:O.overwrite, folder:O.folder, onProgress:function(d, t, n){ prog(d, t, head + (n || '')); } })
+          .then(function(r){ ['added', 'replaced', 'skipped', 'failed'].forEach(function(k){ sum[k] += r[k]; }); sum.errors = sum.errors.concat(r.errors); },
+                function(e){ sum.failed++; sum.errors.push(f.name + '：' + (e && e.message || e)); })
+          .then(next);
+      }
+      return next();
+    }
     btn('フォルダから', function(){ pick('', true, true).then(function(f){ if (f.length) run('取り込み中', S.importFiles(f, { overwrite:O.overwrite, folder:O.folder, onProgress:prog })); }); });
     btn('ファイルを足す', function(){ pick('', true).then(function(f){ if (f.length) run('取り込み中', S.importFiles(f, { overwrite:O.overwrite, folder:O.folder, onProgress:prog })); }); });
     var lf = h('label'); lf.appendChild(document.createTextNode('入れる場所'));
