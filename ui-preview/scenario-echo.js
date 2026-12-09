@@ -1,13 +1,13 @@
 (function(){
 'use strict';
-const VERSION='0.1.0',npc='志乃',title='返事';
+const VERSION='0.2.0',npc='志乃',title='返事';
 const intro=[
  ['','十月二十四日。三日前に届いた手紙を頼りに、あなたは郊外の古い洋館を訪れました。'],
  ['','依頼人は、傍らに立つ志乃という女性。亡くなった祖父の遺品を引き取りたいという、ささやかな頼みです。'],
  [npc,'すみません、こんなところまで。写真一枚だけなんです。祖父が客間に飾っていた、昔の家族写真。'],
  [npc,'一人で来るつもりだったんですけど……最後にここに来たとき、少し変なことがあって。'],
  ['','玄関の扉を閉めると、外の風の音が途絶えました。古い木と、雨に濡れた土の匂いが残っています。'],
- [npc,'客間は廊下の左奥です。まだ、あの写真が掛かっているはず。']
+ [npc,'この先の廊下を左へ。突き当たりの手前、右手の部屋です。まだ、あの写真が掛かっているはず。']
 ];
 const spots={
  picture:['壁の写真','額の中には、正装した人々の古い集合写真。ガラスの縁に指を添えると、冷たさが指先に残ります。志乃が探していたのは、この写真のようです。','evidence/group_photo.webp'],
@@ -21,7 +21,7 @@ const entry={
 };
 function arrival(room,first){return first&&entry[room]?entry[room]:room==='guest'?[['','客間には、まだ薄い蝋の匂いが残っています。']]:entry.hall}
 function talk(room,seen){
- if(room==='hall')return [[npc,'祖父の家にはよく遊びに来ていました。でも、最後の数年はあまり……。客間は左奥の扉です。']];
+ if(room==='hall')return [[npc,'祖父の家にはよく遊びに来ていました。でも、最後の数年はあまり……。この先を左に曲がって、突き当たりの手前の右手です。']];
  if(seen.has('desk'))return [[npc,'この字、祖父のものです。昔から、妙に細かい注意書きを残す人でした。'],[npc,'でも……返事をするな、って。どういう意味なんでしょう。']];
  if(seen.has('picture'))return [[npc,'この写真で間違いありません。前列に座っているのが祖父の父です。'],[npc,'祖父は、これだけは捨てないでくれと何度も言っていました。']];
  return [[npc,'家族写真なら、壁に掛かっていたと思います。棚にも祖父の手紙が残っているかもしれません。']];
@@ -59,5 +59,15 @@ function rollText(skill,outcome,{doorId=null,room='hall',seen=new Set()}={}){
  if(fumble)return '調べる途中で、足元の板を踏み鳴らしてしまいました。それ以上の情報は得られませんでした。';
  return skill==='聞き耳'?'耳を澄ませましたが、新しい情報は得られませんでした。':'考えを巡らせましたが、新たな手掛かりには至りませんでした。';
 }
-window.PreviewScenario={VERSION,title,npc,intro,spots,arrival,talk,decision,choices,ending,rollText};
+// Companion knows the layout from past visits, not the current hidden lock state.
+function doorReaction({room,doorId,action,status,ok}){
+ if(room!=='hall'||doorId==='a'||action!=='open'||ok||status!=='locked')return null;
+ let line;
+ if(doorId==='c')line='あれ、鍵が掛かってるんですね。……あ、すみません。客間はそこじゃなくて、向かいの部屋です。';
+ else if(doorId==='g'||doorId==='h')line='あ、ここじゃないです。この先の廊下を左に曲がった奥に、客間があります。';
+ else line='あ、そちらじゃないです。客間は廊下の左の突き当たりに近い方です。';
+ return {speaker:npc,text:line,portrait:'../assets/tachie/trial_b.png'};
+}
+function mapOnly(room){return room==='hall'}
+window.PreviewScenario={VERSION,title,npc,intro,spots,arrival,talk,decision,choices,ending,rollText,doorReaction,mapOnly};
 })();
