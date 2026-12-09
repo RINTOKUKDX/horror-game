@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.12.0';
+const VERSION='0.13.0';
 const rooms={hall:{name:'廊下',bg:'../assets/bg/corridor.webp',clip:'M420 440 L1089 440 L1095 522 L1002 528 L1002 516 L888 516 L895 750 L913 786 L891 790 L891 887 L716 887 L716 789 L683 787 L685 752 L714 752 L714 517 L422 526 Z',label:[765,493],pos:[801,653]},guest:{name:'客間',bg:'../assets/bg/house.webp',clip:'M165 315 L230 269 L264 263 L264 198 L343 198 L378 155 L464 154 L510 201 L575 202 L585 453 L428 453 L422 452 L266 456 L266 439 L228 420 L174 410 Z',label:[413,374],pos:[346,322]}};
 const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'locked'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'locked'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'locked'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'locked'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'locked'}];
 function createState(){
@@ -205,7 +205,7 @@ function mount(parent,model,opts){
  });
  }
  layer.addEventListener('click',e=>{e.stopPropagation();if(e.target===layer&&layer.dataset.view==='map')dismiss()});
- return {open,close,isOpen:()=>!layer.hidden,showMessage:t=>{message=t;reading=true;if(!walking&&!transitioning)render()},refresh:render};
+ return {open,close,isOpen:()=>!layer.hidden,canReadLog:()=>!layer.hidden&&layer.dataset.view==='door'&&!walking&&!transitioning,showMessage:t=>{message=t;reading=true;if(!walking&&!transitioning)render()},refresh:render};
 }
 window.PreviewFloorPlan={VERSION,createState,mount};
 })();
