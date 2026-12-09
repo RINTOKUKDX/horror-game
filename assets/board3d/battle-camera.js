@@ -25,7 +25,7 @@
 //   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.22.0';
+  var VERSION = '3.23.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -74,7 +74,7 @@
       var W = 2*d*tan*aspect(), H = 2*d*tan/Math.sin(t), sx = (a.x || 0)*W, sy = (a.y || 0)*H;
       return { d:d, dc:-Math.cos(y)*sx + Math.sin(y)*sy, dr:Math.sin(y)*sx + Math.cos(y)*sy };   // 画面の右＝(cos y, -sin y)、奥＝(-sin y, -cos y)
     }
-    function look(v, extra){ B.view(Object.assign({ tilt:v.tilt, dist:v.dist, lookY:v.lookY || 0, pitch:v.pitch || 0 }, v.yaw != null ? { yaw:v.yaw } : {}, extra || {})); }
+    function look(v, extra, to){ (to || B.view)(Object.assign({ tilt:v.tilt, dist:v.dist, lookY:v.lookY || 0, pitch:v.pitch || 0 }, v.yaw != null ? { yaw:v.yaw } : {}, extra || {})); }
 
     function doOverview(v, sc, fixed){
       stopOrbit(); mode = 'overview';
@@ -89,11 +89,11 @@
       var f = fitMap(v), s = shift(a, f.d, v), yaw0 = v.yaw || 0, t0 = performance.now();
       B.focus(f.c + s.dc, f.r + s.dr, 0);
       (function g(){
-        if (orbit !== me) return;
+        if (orbit !== me && !me.old) return; var to = orbit === me ? B.view : B.viewOld;
         var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, sec)*1000)), e = easeOf(k, ease);
-        look(Object.assign({}, v, { dist:s.d*1.04*(wide || 1), yaw:yaw0 + (deg || 0)*e }));   // 回っても端が切れないように少しだけ引く
-        if (snap){ snap = false; if (B.snapView) B.snapView(); }   // カット：最初のこまで今すぐ切り替える
-        if (k < 1) raf = requestAnimationFrame(g);
+        look(Object.assign({}, v, { dist:s.d*1.04*(wide || 1), yaw:yaw0 + (deg || 0)*e }), null, to);   // 回っても端が切れないように少しだけ引く
+        if (snap && orbit === me){ snap = false; if (B.snapView) B.snapView(); }   // カット：最初のこまで今すぐ切り替える
+        if (k < 1){ var id = requestAnimationFrame(g); if (orbit === me) raf = id; }
       })();
     }
     // 見上げるカット：（c, r）の低い所から yaw の向きを見て、sec 秒かけて pitch0→pitch1 度へ見上げる（遠くの巨体など）
@@ -102,12 +102,12 @@
       var t0 = performance.now(), first = true;
       B.focus(c, r, o.h || 0);
       (function g(){
-        if (orbit !== me) return;
+        if (orbit !== me && !me.old) return; var to = orbit === me ? B.view : B.viewOld;
         var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, o.sec || 2.6)*1000)), e = easeOf(k, o.ease);
         var p0 = o.pitch0 != null ? o.pitch0 : 4, p1 = o.pitch1 != null ? o.pitch1 : 30;
-        look({ tilt:o.tilt != null ? o.tilt : 6, dist:o.dist || 5, yaw:o.yaw || 0, lookY:o.lookY || 0, pitch:p0 + (p1 - p0)*e });
-        if (first){ first = false; if (B.snapView) B.snapView(); }
-        if (k < 1) raf = requestAnimationFrame(g);
+        look({ tilt:o.tilt != null ? o.tilt : 6, dist:o.dist || 5, yaw:o.yaw || 0, lookY:o.lookY || 0, pitch:p0 + (p1 - p0)*e }, null, to);
+        if (first && orbit === me){ first = false; if (B.snapView) B.snapView(); }
+        if (k < 1){ var id = requestAnimationFrame(g); if (orbit === me) raf = id; }
       })();
     }
     // 見る所（c, r・段 h）からカメラの方へ数マス見て、高い物が少ない向きを選ぶ（前→斜め→横→後ろの順に試す）
@@ -138,11 +138,11 @@
       var lv = (window.Board3D && Board3D.DEFAULTS.lv) || .5, h = B.height ? B.height(Math.round(cc), Math.round(cr))*lv : 0;
       B.focus(cc, cr, h);
       (function g(){
-        if (orbit !== me) return;
+        if (orbit !== me && !me.old) return; var to = orbit === me ? B.view : B.viewOld;
         var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, o.sec || 2.5)*1000)), e = easeOf(k, o.ease);
-        look({ tilt:tilt, dist:dist*(1 - (o.push != null ? o.push : .12)*e), yaw:yaw0 + (o.deg != null ? o.deg : 12)*e, lookY:lookY, pitch:0 });
-        if (first){ first = false; if (B.snapView) B.snapView(); }
-        if (k < 1) raf = requestAnimationFrame(g);
+        look({ tilt:tilt, dist:dist*(1 - (o.push != null ? o.push : .12)*e), yaw:yaw0 + (o.deg != null ? o.deg : 12)*e, lookY:lookY, pitch:0 }, null, to);
+        if (first && orbit === me){ first = false; if (B.snapView) B.snapView(); }
+        if (k < 1){ var id = requestAnimationFrame(g); if (orbit === me) raf = id; }
       })();
     }
     // 全体：マップの見える範囲（各マスの上面の四隅）を実際に映して測り、ページの飾り（o.frame の px）をよけた枠に、上下左右の余白をそろえて収める
@@ -177,7 +177,7 @@
       var yaw = v.yaw || 0, t0 = performance.now(), me = {}; orbit = me;
       if (editing) look(v);
       (function f(){
-        if (orbit !== me) return;
+        if (orbit !== me && !me.old) return; var to = orbit === me ? B.view : B.viewOld;
         var now = performance.now(), dt = Math.min(.05, (now - t0)/1000); t0 = now;
         if (editing) yaw = B.yaw(); else yaw += (v.spin || 0)*dt;
         var y = yaw*Math.PI/180, sd = v.side || 0;
@@ -207,7 +207,7 @@
       var yaw0 = Math.atan2(-Math.cos(dr), -Math.sin(dr))*180/Math.PI + D.ringYaw, ph = 0, holdUntil = 0, set = null;   // カメラ＝キャラの後ろ（3D盤：カメラの位置＝見る所＋(sin y, cos y)、キャラの向き＝(cos dir, sin dir)）
       function swing(){ return style === 'sway' ? Math.sin(ph/D.swayAmp)*D.swayAmp : ph*(style === 'left' ? -1 : 1); }
       (function f(){
-        if (orbit !== me) return;
+        if (orbit !== me && !me.old) return; var to = orbit === me ? B.view : B.viewOld;
         var now = performance.now(), dt = Math.min(.05, (now - t0)/1000); t0 = now;
         // 指でなぞって角度が変わっていたら、その角度を採用して ringHold 秒だけ回るのを止める（なぞっている間は止め続ける）
         var gv = B.getView ? B.getView() : null;
@@ -296,6 +296,10 @@
         else { if (B.pan) B.pan(false); held = false; mode = ''; if (last) last(); }
       },
       intro:function(sec, deg, wide, snap, ease){ cmd(function(){ doIntro(sec, deg, wide, snap, ease); }); },
+      handoff:function(sec){   // 重ねて切り替え：今のカットの動きは止めず「前のカメラ」で続け、sec 秒かけて次のカットへ溶かす（次のカットをすぐ後に呼ぶ）
+        if (!B.crossfade) return false; B.crossfade(sec); var o0 = orbit;
+        if (o0){ o0.old = true; raf = 0; setTimeout(function(){ o0.old = false; }, (sec || 1)*1000 + 100); }
+        return true; },
       gaze:function(c, r, o){ cmd(function(){ doGaze(c, r, o); }); },   // 低い所から見上げるカット（巨体のボス）
       showcase:function(list, o){ cmd(function(){ doShowcase(list, o); }); },   // 見せ場のカット（敵・ボス）   // 始まりの見せ場：マップ全体を斜めからゆっくり回す
       center:function(u){ cmd(function(){ stopOrbit(); mode = 'center'; B.follow(u.id, 0, 0); }); },   // 寄りも角度もそのまま、キャラを画面の真ん中へ（手番のカットイン）

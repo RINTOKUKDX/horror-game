@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.122.0">
+<meta name="page-ver" content="1.123.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -82,7 +82,7 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.107.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.120.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.123.0"></script>
 <script src="../assets/battle/enemy-recap.js?v=1.107.0"></script>
 <script src="../assets/board3d/unit-marks.js?v=1.101.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
@@ -108,7 +108,7 @@
 <script src="../assets/model3d/motion-lab.js?v=1.87.0"></script>
 <script type="module" src="../assets/model3d/chara3d.js?v=1.102.0"></script>
 <script type="module" src="../assets/model3d/weapon-hold.js?v=1.92.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.118.0"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.123.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/move-preview.js?v=1.91.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
@@ -1118,13 +1118,13 @@
       CAM.gaze(fc, fr, { sec:INTRO.sec + 1.2, yaw:yaw, tilt:4, dist:4, pitch0:2, pitch1:34, ease:arguments[0] });
     });
     function ez(n){ return n === cuts.length - 1 ? 'out' : 'linear'; }
-    cuts[0](ez(0)); trackCam(true); LC.reveal(REVEAL); boardBlur(REVEAL); begin2(true); ciFade(0);   // 背景をフェードとぼかしで同時にじわっと映す   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
+    cuts[0](ez(0)); LC.reveal(REVEAL); boardBlur(REVEAL); begin2(true); ciFade(0);   // 背景をフェードとぼかしで同時にじわっと映す   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
     var i = 1;
     (function next(){
       setTimeout(function(){
         if (my !== beginSeq) return;
-        if (i < cuts.length){ var n = i, f = cuts[i++]; LC.dissolve(liveShot(1.1), 1.1); f(ez(n)); next(); return; }   // ディゾルブで次のカットへ
-        trackCam(false); camHome(); ciFade(null); LC.close().then(function(){ if (my === beginSeq) begin2(); });   // 文字がフェードで消える間に全体へ戻して、最初の手番へ
+        if (i < cuts.length){ var n = i, f = cuts[i++]; if (!CAM.handoff(1.1)) LC.dissolve(boardShot(), 1.1); f(ez(n)); next(); return; }   // ディゾルブで次のカットへ
+        camHome(); ciFade(null); LC.close().then(function(){ if (my === beginSeq) begin2(); });   // 文字がフェードで消える間に全体へ戻して、最初の手番へ
       }, INTRO.sec*1000);
     })();
   }
@@ -1135,42 +1135,6 @@
     var cv = $('cv'); cv.style.transition = 'none'; cv.style.filter = 'blur(14px)'; void cv.offsetWidth;
     cv.style.transition = 'filter ' + sec + 's ease'; cv.style.filter = 'blur(0px)';
     setTimeout(function(){ cv.style.transition = ''; cv.style.filter = ''; }, sec*1000 + 100);
-  }
-  // 動き続ける前の絵（ディゾルブ用）：切り替える直前の絵を写し、そのときのカメラの動き（画面の上での流れと寄り）をそのまま続けて、絵を少しずつずらし・拡大する
-  //   盤を描き直さない（写した絵を動かすだけ）ので重くならず、盤の見た目もくずれない
-  var camTrack = null;
-  function trackCam(on){   // カメラの動きを測り続ける（見せ場の間だけ）
-    if (!on){ camTrack = null; return; }
-    var me = camTrack = { prev:B.camera.clone(), t:performance.now(), mv:null };
-    (function g(){ if (camTrack !== me) return; var now = performance.now(), dt = now - me.t;
-      if (dt > 4){ var m = screenFlow(me.prev, B.camera); if (m) me.mv = { dx:m.dx/dt, dy:m.dy/dt, ls:Math.log(m.s)/dt };
-        me.prev.copy(B.camera); me.prev.matrixWorldInverse.copy(B.camera.matrixWorldInverse); me.prev.projectionMatrix.copy(B.camera.projectionMatrix); me.t = now; }
-      requestAnimationFrame(g); })();
-  }
-  function screenFlow(c0, c1){   // 前のカメラ c0 → 今のカメラ c1 で、画面の点がどれだけずれ・広がったか（画面の縦横＝−1〜1）
-    var V = B.camera.position.constructor, pa = [], pb = [];
-    for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++){
-      var w = new V(i*.6, j*.6, .5).unproject(c1), o = c1.position, d = w.clone().sub(o).normalize();
-      var t = d.y < -.02 ? -o.y/d.y : 30; w = o.clone().addScaledVector(d, Math.min(t, 60));   // 地面に当たる所（当たらなければ遠く）
-      var a = w.clone().project(c0), b = w.clone().project(c1); if (a.z > 1 || b.z > 1) continue; pa.push(a); pb.push(b); }
-    if (pa.length < 3) return null;
-    function mid(p){ var x = 0, y = 0; p.forEach(function(q){ x += q.x; y += q.y; }); return { x:x/p.length, y:y/p.length }; }
-    function spread(p, m){ var r = 0; p.forEach(function(q){ r += (q.x - m.x)*(q.x - m.x) + (q.y - m.y)*(q.y - m.y); }); return Math.sqrt(r/p.length) || 1e-6; }
-    var ma = mid(pa), mb = mid(pb), s = spread(pb, mb)/spread(pa, ma);
-    if (!isFinite(s) || s <= 0) return null;
-    return { dx:mb.x - ma.x, dy:mb.y - ma.y, s:Math.max(.9, Math.min(1.1, s)) };
-  }
-  function liveShot(sec){
-    var c = boardShot(), tr = camTrack; if (!c || !tr || !tr.mv) return c;
-    var mv = tr.mv, t0 = performance.now();
-    c.style.transformOrigin = '50% 50%';
-    (function g(){
-      if (!c.isConnected && performance.now() - t0 > 100) return;
-      var t = performance.now() - t0;
-      c.style.transform = 'translate(' + (mv.dx*t*50) + '%,' + (-mv.dy*t*50) + '%) scale(' + Math.exp(mv.ls*t) + ')';
-      if (t < sec*1000 + 50) requestAnimationFrame(g);
-    })();
-    return c;
   }
   function boardShot(){   // 今の盤の絵を写し取る（ディゾルブ用）
     try{ var cv = B.renderer.domElement; B.renderer.render(B.scene, B.camera); var c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; }catch(_){ return null; }
