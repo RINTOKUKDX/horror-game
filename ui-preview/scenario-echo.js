@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.3.0',npc='志乃',title='返事';
+const VERSION='0.4.0',npc='志乃',title='返事';
 const intro=[
  ['','十月二十四日。三日前に届いた手紙を頼りに、あなたは郊外の古い洋館を訪れました。'],
  ['','依頼人は、傍らに立つ志乃という女性。亡くなった祖父の遺品を引き取りたいという、ささやかな頼みです。'],
@@ -59,6 +59,16 @@ function rollText(skill,outcome,{doorId=null,room='hall',seen=new Set()}={}){
  if(fumble)return '調べる途中で、足元の板を踏み鳴らしてしまいました。それ以上の情報は得られませんでした。';
  return skill==='聞き耳'?'耳を澄ませましたが、新しい情報は得られませんでした。':'考えを巡らせましたが、新たな手掛かりには至りませんでした。';
 }
+// Evidence selection belongs to scenario writing, independent of dice success.
+// A misleading observation or a failure can be marked here without exposing its truth.
+function spotClue(id){return ['picture','desk','secret'].includes(id)?spots[id][1]:''}
+function rollClue(skill,outcome,{doorId=null,room='hall',seen=new Set()}={},text=''){
+ const success=outcome==='critical'||outcome==='success';
+ if(doorId==='a'&&room==='hall'&&skill==='聞き耳'&&(success||outcome==='fumble'))return text;
+ if(!doorId&&room==='guest'&&skill==='目星'&&success)return text;
+ if(!doorId&&room==='guest'&&skill==='アイデア'&&success&&seen.has('picture')&&seen.has('desk'))return text;
+ return '';
+}
 // Companion knows the layout from past visits, not the current hidden lock state.
 function doorReaction({room,doorId,action,status,ok}){
  if(room!=='hall'||doorId==='a'||action!=='open'||ok||status!=='locked')return null;
@@ -78,5 +88,5 @@ function decisionPrompt({phase,room,doorId,status}){
  return '';
 }
 function mapOnly(room){return room==='hall'}
-window.PreviewScenario={VERSION,title,npc,intro,spots,arrival,talk,decision,choices,ending,rollText,doorReaction,decisionPrompt,mapOnly};
+window.PreviewScenario={VERSION,title,npc,intro,spots,arrival,talk,decision,choices,ending,rollText,spotClue,rollClue,doorReaction,decisionPrompt,mapOnly};
 })();
