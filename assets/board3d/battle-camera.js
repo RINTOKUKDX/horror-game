@@ -25,7 +25,7 @@
 //   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.17.0';
+  var VERSION = '3.18.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -80,6 +80,19 @@
       var a = A(sc || 'all'); ang(v, a);
       var f = fixed ? { c:(cols-1)/2, r:(rows-1)/2, d:overDist(Object.assign({}, v, { dist:0 })) } : fitMap(v), s = shift(a, f.d, v);   // fixed＝基準なし：飾りに合わせて収めず、決まった距離から
       B.focus(f.c + s.dc, f.r + s.dr, 0); look(Object.assign({}, v, { dist:s.d }));
+    }
+    // 始まりの見せ場：マップ全体を斜めから映し、sec 秒かけて deg 度ゆっくり回る（ゆっくり動き出し、ゆっくり止まる）
+    function doIntro(sec, deg){
+      stopOrbit(); mode = 'intro'; var me = {}; orbit = me;
+      var v = P('overview'), a = A('all'); ang(v, a);
+      var f = fitMap(v), s = shift(a, f.d, v), yaw0 = v.yaw || 0, t0 = performance.now();
+      B.focus(f.c + s.dc, f.r + s.dr, 0);
+      (function g(){
+        if (orbit !== me) return;
+        var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, sec)*1000)), e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2;
+        look(Object.assign({}, v, { dist:s.d*1.04, yaw:yaw0 + (deg || 0)*e }));   // 回っても端が切れないように少しだけ引く
+        if (k < 1) raf = requestAnimationFrame(g);
+      })();
     }
     // 全体：マップの見える範囲（各マスの上面の四隅）を実際に映して測り、ページの飾り（o.frame の px）をよけた枠に、上下左右の余白をそろえて収める
     function fitMap(v){
@@ -231,6 +244,7 @@
         if (on){ held = true; stopOrbit(); if (B.limit) B.limit(null); var v = up(P('overview'), D.above); scr = 'look'; doOverview(v, 'look', false); if (B.pan) B.pan(true); mode = 'look'; }
         else { if (B.pan) B.pan(false); held = false; mode = ''; if (last) last(); }
       },
+      intro:function(sec, deg){ cmd(function(){ doIntro(sec, deg); }); },   // 始まりの見せ場：マップ全体を斜めからゆっくり回す
       center:function(u){ cmd(function(){ stopOrbit(); mode = 'center'; B.follow(u.id, 0, 0); }); },   // 寄りも角度もそのまま、キャラを画面の真ん中へ（手番のカットイン）
       follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
       ring:function(u, zoom, spin, style){ cmd(function(){ doRing(u, zoom, spin, style); }); },   // リング：キャラの向きから見て、ゆっくり回る
