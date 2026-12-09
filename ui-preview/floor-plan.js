@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.7.0';
+const VERSION='0.8.0';
 const rooms={hall:{name:'廊下',bg:'../assets/bg/corridor.webp',clip:'M420 440 L1089 440 L1095 522 L1002 528 L1002 516 L888 516 L895 750 L913 786 L891 790 L891 887 L716 887 L716 789 L683 787 L685 752 L714 752 L714 517 L422 526 Z',label:[765,493],pos:[801,653]},guest:{name:'客間',bg:'../assets/bg/house.webp',clip:'M165 315 L230 269 L264 263 L264 198 L343 198 L378 155 L464 154 L510 201 L575 202 L585 453 L428 453 L422 452 L266 456 L266 439 L228 420 L174 410 Z',label:[413,374],pos:[346,322]}};
 const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'unconnected'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'unconnected'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'unconnected'}];
 function createState(){
@@ -107,21 +107,16 @@ const css=`
 .plan-right .plan-doorart{animation:planFade .24s ease both}
 @media(prefers-reduced-motion:reduce){.plan-right .plan-doorart{animation:none}}
 `;
-function art(status,material){
- const metal=material==='鉄製';
- const closed=`<rect x="85" y="23" width="90" height="134" fill="url(#plWood)" stroke="#9d8255"/><rect x="85" y="23" width="90" height="134" fill="url(#plGrain)"/><path d="M95 33H165V86H95ZM95 98H165V147H95Z" fill="#322b20" fill-opacity=".5" stroke="#a0875b" stroke-width="1.5"/><path d="M100 38H160V81H100ZM100 103H160V142H100Z" fill="none" stroke="#1d1a14"/><circle cx="163" cy="92" r="4" fill="#b4a075" stroke="#322619"/><path d="M163 99V104" stroke="#1f1b12" stroke-width="2"/>`;
- const opened=`<path d="M85 23L116 35V145L85 157Z" fill="url(#plWood)" stroke="#aa8b5e"/><path d="M91 36L110 43V87L91 83ZM91 91L110 96V137L91 146Z" fill="#32271c" stroke="#947a52"/><circle cx="110" cy="91" r="3" fill="#c2a06b"/>`;
- return `<svg class="plan-doorart" viewBox="0 0 260 180" preserveAspectRatio="xMidYMid meet" role="img" aria-label="扉の試作用イラスト"><defs><linearGradient id="plWall" x2="1" y2="1"><stop stop-color="#4a4537"/><stop offset="1" stop-color="#131812"/></linearGradient><linearGradient id="plWood"><stop stop-color="${metal?'#3d4644':'#35271c'}"/><stop offset=".48" stop-color="${metal?'#68716a':'#695035'}"/><stop offset="1" stop-color="#251d16"/></linearGradient><radialGradient id="plShade"><stop offset=".15" stop-color="#080b08" stop-opacity="0"/><stop offset="1" stop-color="#070907" stop-opacity=".85"/></radialGradient><pattern id="plGrain" width="9" height="31" patternUnits="userSpaceOnUse"><path d="M2 0Q5 8 2 18T2 31M7 0V31" stroke="#c4aa76" stroke-opacity=".09" fill="none"/></pattern></defs><rect width="260" height="180" fill="url(#plWall)"/><path d="M0 149L76 140H186L260 149V180H0Z" fill="#352d20"/><path d="M0 153L260 153M14 180L93 145M246 180L165 145" stroke="#776445" stroke-opacity=".5" fill="none"/><path d="M77 157V15H183V157" stroke="#211b14" stroke-width="15" fill="none"/><path d="M77 157V15H183V157" stroke="#8c7651" stroke-width="2" fill="none"/><rect x="85" y="23" width="90" height="134" fill="#090d0a"/>${status==='open'?opened:closed}<rect width="260" height="180" fill="url(#plShade)" pointer-events="none"/></svg>`;
-}
 function mount(parent,model,opts){
+ PreviewDoor.init();
  if(!document.getElementById('planStyle')){const style=document.createElement('style');style.id='planStyle';style.textContent=css;document.head.append(style);}
  const layer=document.createElement('div');layer.id='planLayer';layer.hidden=true;layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');layer.setAttribute('aria-label','見取り図');parent.append(layer);
- let selected=null,message='',completeView=false,walking=false,frame=0,target=null,soundPlaying=false;
- function close(){cancelWalk();layer.hidden=true;opts.onClose?.();}
- function open(){cancelWalk();selected=null;message='';completeView=false;layer.hidden=false;render();}
+ let selected=null,message='',completeView=false,walking=false,frame=0,target=null,soundPlaying=false,transitioning=false,epoch=0;
+ function close(){epoch++;transitioning=false;cancelWalk();layer.hidden=true;opts.onClose?.();}
+ function open(){epoch++;transitioning=false;cancelWalk();selected=null;message='';completeView=false;layer.hidden=false;render();}
  function cancelWalk(){if(frame)cancelAnimationFrame(frame);frame=0;if(soundPlaying)opts.onWalkStop?.();soundPlaying=false;walking=false;target=null;}
  function select(id){
-  if(completeView||walking)return;const route=model.route(id);if(!route)return;
+  if(completeView||walking||transitioning)return;const route=model.route(id);if(!route)return;
   const pts=route.points,segments=[];let length=0;
   for(let j=1;j<pts.length;j++){const a=pts[j-1],b=pts[j],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len>0){segments.push({a,b,len,start:length});length+=len}}
   const end=pts[pts.length-1];
@@ -175,17 +170,36 @@ function mount(parent,model,opts){
   return `<g class="plan-target${active?' active':''}" data-door="${q.id}" transform="translate(${q.x} ${q.y}) rotate(${q.rot||0})" role="button" tabindex="${adj?0:-1}" aria-disabled="${!adj}" aria-label="${st==='locked'?'施錠された扉':st==='open'?'開いた扉':'閉じた扉'} ${q.id.toUpperCase()}"><ellipse class="halo" rx="55" ry="34" fill="url(#plHalo)"/><rect class="select-ring" x="-36" y="-21" width="72" height="42" rx="8" fill="none" stroke="#7d2e23" stroke-width="4" stroke-dasharray="10 5"/>${geom}${lock}<rect class="hit" x="-53" y="-35" width="106" height="70"/></g>`;
  }).join('');
  const pos=model.pose();
+ const other=d?rooms[current===d.from?d.to:d.from]:null;
+ const doorArt=d?PreviewDoor.html({open:status==='open',room:other?.bg||'',reverse:current===d.to}):'';
  const label=walking?'移動中…':completeView?'完成図（試作）':d?(status==='locked'?'施錠された扉':status==='open'?'開いた扉':'閉じた扉'):'扉を選択';
  const desc=walking?'':completeView?'美術確認用の全体図です。探索の発見状態には反映されません。':message||(d?(status==='locked'?'鍵が掛かっている。':status==='open'?'通行できる。':d.material+'の扉。'):'地図上の扉をタップしてください。');
  const actions=!walking&&!completeView&&d?(status==='open'?[['move','移動する'],['close','閉める'],['skill','技能']]:[['open','開ける'],['skill','技能']]):[];
- layer.innerHTML=`<div class="plan-sheet"><header class="plan-head"><button type="button" class="plan-preview-toggle" ${walking?'disabled':''} aria-pressed="${completeView}">${completeView?'探索図':'完成図'}</button><button type="button" class="plan-close" ${walking?'disabled':''} aria-label="閉じる">×</button></header><div class="plan-main"><div class="plan-left"><svg class="plan-map" viewBox="0 0 1536 1024" aria-label="見取り図"><defs><clipPath id="paintedReveal" clipPathUnits="userSpaceOnUse">${revealed}</clipPath><marker id="plRouteArrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="4.5" markerHeight="4.5" orient="auto" markerUnits="strokeWidth"><path d="M1 1L11 6 1 11 3.5 6Z" fill="#a12c24"/></marker><radialGradient id="plHalo"><stop stop-color="#9b291b" stop-opacity=".28"/><stop offset="1" stop-color="#9b291b" stop-opacity="0"/></radialGradient></defs><rect width="1536" height="1024" fill="#cbbda8"/><image href="${completeView?painting:paper}" width="1536" height="1024" preserveAspectRatio="none"/>${completeView?'':`<image href="${painting}" width="1536" height="1024" preserveAspectRatio="none" clip-path="url(#paintedReveal)" />${names}<polyline class="plan-trail" points="" opacity="0" fill="none" stroke="#a12c24" stroke-width="8" stroke-dasharray="13 19" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#plRouteArrow)" pointer-events="none"/>${marks}<g class="plan-player" transform="translate(${pos.x} ${pos.y}) rotate(${pos.angle})" pointer-events="none"><circle r="22" fill="#7e302126" stroke="#7e3021" stroke-width="4"/><circle r="10" fill="#7e3021" stroke="#dfd1bb" stroke-width="2"/><path d="M0 -39 L-10 -24 L10 -24 Z" fill="#7e3021" stroke="#dfd1bb" stroke-width="2" stroke-linejoin="round"/></g>`}<text x="78" y="960" font-size="39" font-family="'Yu Mincho',serif" font-weight="600" fill="#49382e" stroke="#d3c5af" stroke-width="5" paint-order="stroke">1F　｜　${rooms[current].name}</text></svg></div><section class="plan-right"><h2 class="plan-label">${label}</h2>${!walking&&!completeView&&d?art(status,d.material):'<div class="plan-doorart" style="display:grid;place-items:center;color:#a99775;font-family:serif;letter-spacing:.16em;min-height:40px" aria-hidden="true"><span style="font-size:clamp(12px,3cqh,16px);opacity:.7">見取り図</span></div>'}<p class="plan-message" aria-live="polite"></p><div class="plan-actions">${actions.map(a=>'<button type="button" data-action="'+a[0]+'">'+a[1]+'</button>').join('')}</div></section></div></div>`;
+ layer.innerHTML=`<div class="plan-sheet"><header class="plan-head"><button type="button" class="plan-preview-toggle" ${walking?'disabled':''} aria-pressed="${completeView}">${completeView?'探索図':'完成図'}</button><button type="button" class="plan-close" ${walking?'disabled':''} aria-label="閉じる">×</button></header><div class="plan-main"><div class="plan-left"><svg class="plan-map" viewBox="0 0 1536 1024" aria-label="見取り図"><defs><clipPath id="paintedReveal" clipPathUnits="userSpaceOnUse">${revealed}</clipPath><marker id="plRouteArrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="4.5" markerHeight="4.5" orient="auto" markerUnits="strokeWidth"><path d="M1 1L11 6 1 11 3.5 6Z" fill="#a12c24"/></marker><radialGradient id="plHalo"><stop stop-color="#9b291b" stop-opacity=".28"/><stop offset="1" stop-color="#9b291b" stop-opacity="0"/></radialGradient></defs><rect width="1536" height="1024" fill="#cbbda8"/><image href="${completeView?painting:paper}" width="1536" height="1024" preserveAspectRatio="none"/>${completeView?'':`<image href="${painting}" width="1536" height="1024" preserveAspectRatio="none" clip-path="url(#paintedReveal)" />${names}<polyline class="plan-trail" points="" opacity="0" fill="none" stroke="#a12c24" stroke-width="8" stroke-dasharray="13 19" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#plRouteArrow)" pointer-events="none"/>${marks}<g class="plan-player" transform="translate(${pos.x} ${pos.y}) rotate(${pos.angle})" pointer-events="none"><circle r="22" fill="#7e302126" stroke="#7e3021" stroke-width="4"/><circle r="10" fill="#7e3021" stroke="#dfd1bb" stroke-width="2"/><path d="M0 -39 L-10 -24 L10 -24 Z" fill="#7e3021" stroke="#dfd1bb" stroke-width="2" stroke-linejoin="round"/></g>`}<text x="78" y="960" font-size="39" font-family="'Yu Mincho',serif" font-weight="600" fill="#49382e" stroke="#d3c5af" stroke-width="5" paint-order="stroke">1F　｜　${rooms[current].name}</text></svg></div><section class="plan-right"><h2 class="plan-label">${label}</h2>${!walking&&!completeView&&d?doorArt:'<div class="plan-doorart" style="display:grid;place-items:center;color:#a99775;font-family:serif;letter-spacing:.16em;min-height:40px" aria-hidden="true"><span style="font-size:clamp(12px,3cqh,16px);opacity:.7">見取り図</span></div>'}<p class="plan-message" aria-live="polite"></p><div class="plan-actions">${actions.map(a=>'<button type="button" data-action="'+a[0]+'">'+a[1]+'</button>').join('')}</div></section></div></div>`;
  layer.querySelector('.plan-message').textContent=desc;
- layer.querySelector('.plan-close').onclick=()=>{if(!walking)close()};
- layer.querySelector('.plan-preview-toggle').onclick=()=>{if(walking)return;completeView=!completeView;selected=null;message='';render()};
+ layer.querySelector('.plan-close').onclick=()=>{if(!walking&&!transitioning)close()};
+ layer.querySelector('.plan-preview-toggle').onclick=()=>{if(walking||transitioning)return;completeView=!completeView;selected=null;message='';render()};
  layer.querySelectorAll('[data-door]').forEach(el=>{el.onclick=()=>select(el.dataset.door);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(el.dataset.door)}}});
- layer.querySelectorAll('[data-action]').forEach(el=>el.onclick=()=>{if(!d)return;const action=el.dataset.action;if(action==='skill'){opts.onSkill?.(d.id);return}const res=model.act(d.id,action);if(res.cost)opts.onTime?.(res.cost);if(res.moved){close();opts.onMove?.(model.room());return}message=res.message||'';render();});
+ layer.querySelectorAll('[data-action]').forEach(el=>el.onclick=async()=>{
+  if(!d||walking||transitioning)return;
+  const action=el.dataset.action;
+  if(action==='skill'){opts.onSkill?.(d.id);return}
+  const token=epoch,stage=layer.querySelector('.door-stage');
+  transitioning=true;layer.querySelectorAll('button').forEach(b=>b.disabled=true);
+  try{
+   if(action==='move'&&status==='open'){
+    await PreviewDoor.enter(stage,parent,()=>{if(token!==epoch)return;const res=model.act(d.id,action);if(res.cost)opts.onTime?.(res.cost);if(res.moved){close();opts.onMove?.(model.room());}});
+   }else{
+    const res=model.act(d.id,action);
+    if(res.cost)opts.onTime?.(res.cost);
+    if(res.ok&&(action==='open'||action==='close'))await PreviewDoor.swing(stage,action);
+    else if(action==='open'&&model.status(d.id)==='locked')await PreviewDoor.swing(stage,'locked');
+    if(token===epoch)message=res.message||'';
+   }
+  }finally{if(token===epoch){transitioning=false;render()}}
+ });
  }
- layer.addEventListener('click',e=>{e.stopPropagation();if(e.target===layer&&!walking)close()});
+ layer.addEventListener('click',e=>{e.stopPropagation();if(e.target===layer&&!walking&&!transitioning)close()});
  return {open,close,isOpen:()=>!layer.hidden,showMessage:t=>{message=t;render()},refresh:render};
 }
 window.PreviewFloorPlan={VERSION,createState,mount};
