@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.10.0';
+const VERSION='0.11.0';
 const rooms={hall:{name:'廊下',bg:'../assets/bg/corridor.webp',clip:'M420 440 L1089 440 L1095 522 L1002 528 L1002 516 L888 516 L895 750 L913 786 L891 790 L891 887 L716 887 L716 789 L683 787 L685 752 L714 752 L714 517 L422 526 Z',label:[765,493],pos:[801,653]},guest:{name:'客間',bg:'../assets/bg/house.webp',clip:'M165 315 L230 269 L264 263 L264 198 L343 198 L378 155 L464 154 L510 201 L575 202 L585 453 L428 453 L422 452 L266 456 L266 439 L228 420 L174 410 Z',label:[413,374],pos:[346,322]}};
 const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'unconnected'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'unconnected'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'unconnected'}];
 function createState(){
@@ -70,27 +70,34 @@ const css=`
 .door-top{position:absolute;inset:0 0 auto;z-index:3;display:flex;align-items:center;justify-content:space-between;padding:2.8cqh 2.8cqw;background:linear-gradient(#080b0dcc,transparent);pointer-events:none}
 .door-top .door-caption{font-size:clamp(14px,4.2cqh,22px);letter-spacing:.12em;color:#e3d6b9;text-shadow:0 2px 5px #000}
 .door-top .door-nav{display:flex;gap:6px;pointer-events:auto}
-.door-bottom{position:absolute;inset:auto 0 0;z-index:3;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:8cqh 2.8cqw 2.8cqh;background:linear-gradient(transparent,#080b0de0);pointer-events:none}
-.plan-message{margin:0;min-width:0;max-width:52%;font-size:clamp(12px,3.6cqh,19px);line-height:1.5;color:#e5d9bf;text-shadow:0 2px 5px #000}
+.door-bottom{position:absolute;inset:auto 0 0;z-index:3;display:grid;gap:6px;padding:1.4cqh 2.8cqw 2.8cqh;pointer-events:none}
+.door-bottom .door-narration{pointer-events:auto;min-height:clamp(70px,23cqh,126px);padding:2.5cqh 4cqw 3cqh;}
+.door-bottom .door-reading{animation:doorReadFade .35s .35s both;cursor:pointer}
+@keyframes doorReadFade{from{opacity:0}to{opacity:1}}
+.door-bottom .door-next{background:transparent;border:0;box-shadow:none;right:1.2cqw;bottom:0}
+.door-bottom .plan-actions[hidden]{display:none!important}
+.door-bottom .plan-actions{justify-self:end}
+@media(prefers-reduced-motion:reduce){.door-bottom .door-reading{animation:none}}
+.door-bottom .plan-message{margin:0;min-width:0;max-width:none;font-size:clamp(12px,3.65cqh,20px);line-height:1.55;color:#eee9df;text-shadow:0 1px 2px #000;white-space:pre-wrap;overflow-wrap:anywhere}
 .plan-actions{display:flex;gap:7px;flex-wrap:nowrap;justify-content:flex-end;pointer-events:auto}
 .plan-actions button{min-width:clamp(58px,12cqw,125px);min-height:clamp(34px,11cqh,49px);font-size:clamp(12px,3.7cqh,19px);padding:4px 10px;color:#ead8b1;border:1px solid #ad9369;border-radius:0;background:#1c1b18ed;box-shadow:inset 0 0 0 2px #22231b,inset 0 0 0 3px #a68c6255;white-space:nowrap}
 .plan-actions button:active{background:#51432d}
-@media(orientation:portrait){.plan-head button,.door-top button{min-height:24px;font-size:10px}.plan-actions{gap:4px}.plan-actions button{min-width:42px;padding:3px 5px;font-size:10px}.plan-message{font-size:10px}}
+@media(orientation:portrait){.plan-head button,.door-top button{min-height:24px;font-size:10px}.plan-actions{gap:4px}.plan-actions button{min-width:42px;padding:3px 5px;font-size:10px}.door-bottom .plan-message{font-size:11px}}
 @media(prefers-reduced-motion:reduce){#planLayer{animation:none}}
 `;
 function mount(parent,model,opts){
  PreviewDoor.init();
  if(!document.getElementById('planStyle')){const style=document.createElement('style');style.id='planStyle';style.textContent=css;document.head.append(style);}
  const layer=document.createElement('div');layer.id='planLayer';layer.hidden=true;layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');layer.setAttribute('aria-label','見取り図');parent.append(layer);
- let selected=null,message='',completeView=false,walking=false,frame=0,target=null,soundPlaying=false,transitioning=false,epoch=0,planned=null,previewFrame=0;
+ let selected=null,message='',completeView=false,walking=false,frame=0,target=null,soundPlaying=false,transitioning=false,epoch=0,planned=null,previewFrame=0,reading=false;
  function cancelPreview(){if(previewFrame)cancelAnimationFrame(previewFrame);previewFrame=0;planned=null;}
- function close(){epoch++;transitioning=false;cancelPreview();cancelWalk();layer.hidden=true;opts.onClose?.();}
- function open(){epoch++;transitioning=false;cancelPreview();cancelWalk();selected=null;message='';completeView=false;layer.hidden=false;render();paper(true);}
+ function close(){epoch++;reading=false;transitioning=false;cancelPreview();cancelWalk();layer.hidden=true;opts.onClose?.();}
+ function open(){epoch++;reading=false;transitioning=false;cancelPreview();cancelWalk();selected=null;message='';completeView=false;layer.hidden=false;render();paper(true);}
  function paper(opening,after){const token=epoch;transitioning=true;opts.onPaper?.(opening);Promise.resolve(opts.onMapCurl?.(layer,opening)).catch(()=>{}).then(()=>{if(token!==epoch||layer.hidden)return;transitioning=false;after?.()});}
  function dismiss(){if(walking||transitioning)return;if(layer.dataset.view==='map'){cancelPreview();paper(false,close)}else close();}
  function cancelWalk(){if(frame)cancelAnimationFrame(frame);frame=0;if(soundPlaying)opts.onWalkStop?.();soundPlaying=false;walking=false;target=null;}
  function arrive(id){
-  paper(false,()=>{selected=id;target=null;render();const scene=layer.querySelector('.door-scene');if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)scene?.animate?.([{opacity:0},{opacity:1}],{duration:380,easing:'ease-out'})});
+  paper(false,()=>{selected=id;target=null;reading=true;const q=doors.find(x=>x.id===id);opts.onNarration?.(PreviewDoorNarration.observe({status:model.status(id),reverse:model.current()===q.to}));render();const scene=layer.querySelector('.door-scene');if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)scene?.animate?.([{opacity:0},{opacity:1}],{duration:380,easing:'ease-out'})});
  }
  function preview(id,route){
   cancelPreview();planned=id;target=id;render();
@@ -160,22 +167,26 @@ function mount(parent,model,opts){
  const other=d?rooms[current===d.from?d.to:d.from]:null;
  const doorArt=d?PreviewDoor.html({open:status==='open',room:other?.bg||'',reverse:current===d.to}):'';
  const label=walking?'移動中…':completeView?'完成図（試作）':d?(status==='locked'?'施錠された扉':status==='open'?'開いた扉':'閉じた扉'):'扉を選択';
- const desc=walking?'':completeView?'美術確認用の全体図です。探索の発見状態には反映されません。':message||(d?(status==='locked'?'鍵が掛かっている。':status==='open'?'通行できる。':d.material+'の扉。'):'地図上の扉をタップしてください。');
+ const desc=walking?'':completeView?'美術確認用の全体図です。探索の発見状態には反映されません。':message||(d?PreviewDoorNarration.observe({status,reverse:current===d.to}):'地図上の扉をタップしてください。');
  const actions=!walking&&!completeView&&d?(status==='open'?[['move','移動する'],['close','閉める'],['skill','技能']]:[['open','開ける'],['skill','技能']]):[];
  const atDoor=!!d&&!walking&&!completeView;
  layer.dataset.view=atDoor?'door':'map';
  if(atDoor){
-  layer.innerHTML=`<div class="door-scene">${doorArt}<header class="door-top"><span class="door-caption">${label}</span><div class="door-nav"><button type="button" class="door-return">見取り図</button><button type="button" class="plan-close" aria-label="閉じる">×</button></div></header><footer class="door-bottom"><p class="plan-message" aria-live="polite"></p><div class="plan-actions">${actions.map(a=>'<button type="button" data-action="'+a[0]+'">'+a[1]+'</button>').join('')}</div></footer></div>`;
+  layer.innerHTML=`<div class="door-scene">${doorArt}<header class="door-top"><span class="door-caption">扉の前</span><div class="door-nav"><button type="button" class="door-return">見取り図</button><button type="button" class="plan-close" aria-label="閉じる">×</button></div></header><footer class="door-bottom"><div class="plan-actions" ${reading?'hidden':''}>${actions.map(a=>'<button type="button" data-action="'+a[0]+'">'+a[1]+'</button>').join('')}</div><div class="message door-narration${reading?' door-reading':''}" aria-live="polite"><svg class="window-frame" viewBox="0 0 1446 145" preserveAspectRatio="none" aria-hidden="true"><path d="M1 14Q15 14 15 1H1431Q1431 14 1445 14V131Q1431 131 1431 144H15Q15 131 1 131Z" fill="#141311" fill-opacity=".84" stroke="#b3a17d" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg><div class="copy plan-message"></div><button type="button" class="next door-next" aria-label="文章を進める" ${reading?'':'hidden'}>▼</button></div></footer></div>`;
  }else{
   layer.innerHTML=`<div class="plan-sheet"><header class="plan-head"><button type="button" class="plan-preview-toggle" ${walking?'disabled':''} aria-pressed="${completeView}">${completeView?'探索図':'完成図'}</button><button type="button" class="plan-close" ${walking?'disabled':''} aria-label="閉じる">×</button></header><svg class="plan-map" viewBox="0 0 1536 1024" aria-label="見取り図"><defs><clipPath id="paintedReveal" clipPathUnits="userSpaceOnUse">${revealed}</clipPath><marker id="plRouteArrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="4.5" markerHeight="4.5" orient="auto" markerUnits="strokeWidth"><path d="M1 1L11 6 1 11 3.5 6Z" fill="#a12c24"/></marker><radialGradient id="plHalo"><stop stop-color="#9b291b" stop-opacity=".28"/><stop offset="1" stop-color="#9b291b" stop-opacity="0"/></radialGradient></defs><rect width="1536" height="1024" fill="#cbbda8"/><image href="${completeView?painting:paper}" width="1536" height="1024" preserveAspectRatio="none"/>${completeView?'':`<image href="${painting}" width="1536" height="1024" preserveAspectRatio="none" clip-path="url(#paintedReveal)" />${names}<polyline class="plan-trail" points="" opacity="0" fill="none" stroke="#a12c24" stroke-width="8" stroke-dasharray="13 19" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#plRouteArrow)" pointer-events="none"/>${marks}<g class="plan-player" transform="translate(${pos.x} ${pos.y}) rotate(${pos.angle})" pointer-events="none"><circle r="22" fill="#7e302126" stroke="#7e3021" stroke-width="4"/><circle r="10" fill="#7e3021" stroke="#dfd1bb" stroke-width="2"/><path d="M0 -39 L-10 -24 L10 -24 Z" fill="#7e3021" stroke="#dfd1bb" stroke-width="2" stroke-linejoin="round"/></g>`}<text x="78" y="960" font-size="39" font-family="'Yu Mincho',serif" font-weight="600" fill="#49382e" stroke="#d3c5af" stroke-width="5" paint-order="stroke">1F　｜　${rooms[current].name}</text></svg>${!completeView&&!walking&&planned?'<span class="plan-confirm-hint">もう一度タップして移動</span>':''}</div>`;
  }
- const messageEl=layer.querySelector('.plan-message');if(messageEl)messageEl.textContent=desc;
+ const messageEl=layer.querySelector('.plan-message');if(messageEl)messageEl.textContent=desc+(!reading&&d?'\nではあなたの行動をお聞かせください。':'');
+ const next=layer.querySelector('.door-next');
+ const finishReading=()=>{if(!reading||transitioning)return;reading=false;const choices=layer.querySelector('.plan-actions'),narration=layer.querySelector('.door-narration');if(choices)choices.hidden=false;if(next)next.hidden=true;narration?.classList.remove('door-reading');if(messageEl)messageEl.textContent=desc+'\nではあなたの行動をお聞かせください。';choices?.animate?.([{opacity:0},{opacity:1}],{duration:240,easing:'ease-out'});};
+ if(next)next.onclick=finishReading;
+ const scene=layer.querySelector('.door-scene');if(scene)scene.onclick=e=>{if(!e.target.closest('button'))finishReading()};
  layer.querySelector('.plan-close').onclick=dismiss;
  const toggle=layer.querySelector('.plan-preview-toggle');if(toggle)toggle.onclick=()=>{if(walking||transitioning)return;cancelPreview();target=null;completeView=!completeView;selected=null;message='';render()};
  const back=layer.querySelector('.door-return');if(back)back.onclick=()=>{if(transitioning)return;open()};
  layer.querySelectorAll('[data-door]').forEach(el=>{el.onclick=()=>select(el.dataset.door);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(el.dataset.door)}}});
  layer.querySelectorAll('[data-action]').forEach(el=>el.onclick=async()=>{
-  if(!d||walking||transitioning)return;
+  if(!d||walking||transitioning||reading)return;
   const action=el.dataset.action;
   if(action==='skill'){opts.onSkill?.(d.id);return}
   const token=epoch,stage=layer.querySelector('.door-stage');
@@ -188,7 +199,7 @@ function mount(parent,model,opts){
     if(res.cost)opts.onTime?.(res.cost);
     if(res.ok&&(action==='open'||action==='close'))await PreviewDoor.swing(stage,action);
     else if(action==='open'&&model.status(d.id)==='locked')await PreviewDoor.swing(stage,'locked');
-    if(token===epoch)message=res.message||'';
+    if(token===epoch){message=PreviewDoorNarration.result(action,res,model.status(d.id),current===d.to);if(message)opts.onNarration?.(message);}
    }
   }finally{if(action==='move')opts.onEnterStop?.();if(token===epoch){transitioning=false;render()}}
  });
