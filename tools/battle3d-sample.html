@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.127.0">
+<meta name="page-ver" content="1.128.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -217,21 +217,21 @@
         { id:'e1', side:'enemy', c:12, r:7, dir:90, name:'狂信者A', model:FAN, body:'creature', height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:15, r:11, dir:90, name:'深きもの', model:DEEP, body:'creature', clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:19, r:8, dir:90, name:'狂信者C（銃）', model:FAN, body:'creature', weapon:'handgun', height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
-        { id:'e4', side:'enemy', c:10, r:6, dir:90, name:'グール', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
+        { id:'e4', side:'enemy', c:10, r:6, dir:90, name:'食屍鬼', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     room:{ name:'見本の部屋', make:sampleRoom, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:11 },
       units:[ { id:'a1', side:'ally', pts:99, c:2, r:6, dir:270, name:'探索者A', model:CHINPIRA, body:'human', weapon:'handgun', hp:12, dex:60 },
         { id:'a2', side:'ally', pts:99, c:3, r:6, dir:270, name:'探索者B', tachie:TACHIE_B, model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
         { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者A', model:FAN, body:'creature', height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:9, r:4, dir:180, name:'深きもの', model:DEEP, body:'creature', clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:9, r:2, dir:180, name:'狂信者C（銃）', model:FAN, body:'creature', weapon:'handgun', height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
-        { id:'e4', side:'enemy', c:8, r:3, dir:180, name:'グール', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
+        { id:'e4', side:'enemy', c:8, r:3, dir:180, name:'食屍鬼', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     terrace:{ name:'高台（0〜5段）', make:terrace, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:12 },
       units:[ { id:'a1', side:'ally', pts:99, c:3, r:8, dir:270, name:'探索者A', model:CHINPIRA, body:'human', weapon:'handgun', hp:12, dex:60 },
         { id:'a2', side:'ally', pts:99, c:6, r:8, dir:270, name:'探索者B', tachie:TACHIE_B, model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
         { id:'e1', side:'enemy', c:1, r:0, dir:90, name:'狂信者A', model:FAN, body:'creature', height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:10, r:6, dir:90, name:'深きもの', model:DEEP, body:'creature', clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:6, r:1, dir:90, name:'狂信者C（銃）', model:FAN, body:'creature', weapon:'handgun', height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
-        { id:'e4', side:'enemy', c:9, r:2, dir:90, name:'グール', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] } };
+        { id:'e4', side:'enemy', c:9, r:2, dir:90, name:'食屍鬼', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] } };
   var MAP_ORDER = ['dock', 'room', 'terrace'];
   // 仮の技能（本番は探索者シートの技能を渡す）。anim＝3Dキャラの動き、shoot＝見通しが要る
   var SKILLS = [
@@ -1126,7 +1126,7 @@
         if (my !== beginSeq) return;
         if (i < cuts.length){ var n = i, f = cuts[i++]; if (!CAM.handoff(INTRO.dis)) LC.dissolve(boardShot(), INTRO.dis); f(ez(n)); next(); return; }   // ディゾルブで次のカットへ
         camHome(); ciFade(null); LC.close().then(function(){ if (my === beginSeq) begin2(); });   // 文字がフェードで消える間に全体へ戻して、最初の手番へ
-      }, INTRO.sec*1000);
+      }, (i < cuts.length ? INTRO.sec : INTRO.sec + INTRO.dis + 1)*1000);   // 最後のカットは、じわっと止まりきってから1秒止めて見せる
     })();
   }
   function curtainStyle(){ try{ var v = localStorage.getItem('battle3dCurtain'); return LoadCurtain.STYLES[v] ? v : 'line'; }catch(_){ return 'line'; } }
