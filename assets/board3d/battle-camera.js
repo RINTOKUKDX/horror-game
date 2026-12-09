@@ -25,7 +25,7 @@
 //   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.20.0';
+  var VERSION = '3.21.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -92,6 +92,20 @@
         var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, sec)*1000)), e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2;
         look(Object.assign({}, v, { dist:s.d*1.04*(wide || 1), yaw:yaw0 + (deg || 0)*e }));   // 回っても端が切れないように少しだけ引く
         if (snap){ snap = false; if (B.snapView) B.snapView(); }   // カット：最初のこまで今すぐ切り替える
+        if (k < 1) raf = requestAnimationFrame(g);
+      })();
+    }
+    // 見上げるカット：（c, r）の低い所から yaw の向きを見て、sec 秒かけて pitch0→pitch1 度へ見上げる（遠くの巨体など）
+    function doGaze(c, r, o){
+      stopOrbit(); mode = 'gaze'; var me = {}; orbit = me; o = o || {};
+      var t0 = performance.now(), first = true;
+      B.focus(c, r, o.h || 0);
+      (function g(){
+        if (orbit !== me) return;
+        var k = Math.min(1, (performance.now() - t0)/(Math.max(.1, o.sec || 2.6)*1000)), e = k < .5 ? 2*k*k : 1 - Math.pow(-2*k + 2, 2)/2;
+        var p0 = o.pitch0 != null ? o.pitch0 : 4, p1 = o.pitch1 != null ? o.pitch1 : 30;
+        look({ tilt:o.tilt != null ? o.tilt : 6, dist:o.dist || 5, yaw:o.yaw || 0, lookY:o.lookY || 0, pitch:p0 + (p1 - p0)*e });
+        if (first){ first = false; if (B.snapView) B.snapView(); }
         if (k < 1) raf = requestAnimationFrame(g);
       })();
     }
@@ -281,6 +295,7 @@
         else { if (B.pan) B.pan(false); held = false; mode = ''; if (last) last(); }
       },
       intro:function(sec, deg, wide, snap){ cmd(function(){ doIntro(sec, deg, wide, snap); }); },
+      gaze:function(c, r, o){ cmd(function(){ doGaze(c, r, o); }); },   // 低い所から見上げるカット（巨体のボス）
       showcase:function(list, o){ cmd(function(){ doShowcase(list, o); }); },   // 見せ場のカット（敵・ボス）   // 始まりの見せ場：マップ全体を斜めからゆっくり回す
       center:function(u){ cmd(function(){ stopOrbit(); mode = 'center'; B.follow(u.id, 0, 0); }); },   // 寄りも角度もそのまま、キャラを画面の真ん中へ（手番のカットイン）
       follow:function(u, zoom, xc, tilt){ cmd(function(){ doFollow(u, zoom, xc, tilt); }); },
