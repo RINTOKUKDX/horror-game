@@ -1,8 +1,8 @@
 (function(){
 'use strict';
-const VERSION='0.3.0';
-const rooms={hall:{name:'廊下',rect:[48,145,420,84],bg:'../assets/bg/corridor.webp'},guest:{name:'客間',rect:[48,23,208,122],bg:'../assets/bg/house.webp'}};
-const doors=[{id:'a',from:'hall',to:'guest',x:148,y:145,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:360,y:145,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:260,y:229,side:1,material:'鉄製',initial:'locked'}];
+const VERSION='0.4.0';
+const rooms={hall:{name:'廊下',bg:'../assets/bg/corridor.webp',clip:'M420 440 L1089 440 L1095 522 L1002 528 L1002 516 L888 516 L895 750 L913 786 L891 790 L891 887 L716 887 L716 789 L683 787 L685 752 L714 752 L714 517 L422 526 Z',label:[765,493],pos:[801,653]},guest:{name:'客間',bg:'../assets/bg/house.webp',clip:'M165 315 L230 269 L264 263 L264 198 L343 198 L378 155 L464 154 L510 201 L575 202 L585 453 L428 453 L422 452 L266 456 L266 439 L228 420 L174 410 Z',label:[413,374],pos:[346,322]}};
+const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'unconnected'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'unconnected'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'unconnected'}];
 function createState(){
  let current,known,state,checked;
  function reset(){current='hall';known=new Set(['hall']);checked=new Set();state=Object.fromEntries(doors.map(d=>[d.id,d.initial]));}
@@ -12,6 +12,7 @@ function createState(){
   const d=doors.find(x=>x.id===id);if(!adjacent(d))return {ok:false,message:'ここからは操作できない。'};
   const s=state[id];
   if(action==='open'){
+   if(s==='unconnected')return {ok:false,message:'この扉の先は今回の試作では未接続です。'};
    if(s==='locked'){checked.add(id);return {ok:false,message:'扉は開かない。鍵が掛かっている。',cost:1};}
    if(s==='closed'){state[id]='open';checked.add(id);if(d.to)known.add(d.to);return {ok:true,message:'扉が開いた。',cost:1};}
   }
@@ -19,7 +20,7 @@ function createState(){
   if(action==='move'&&(s==='open'||s==='broken')&&d.to){current=d.from===current?d.to:d.from;known.add(current);return {ok:true,moved:true,cost:2};}
   return {ok:false,message:'今はその行動ができない。'};
  }
- return {reset,act,current:()=>current,room:()=>rooms[current],known:()=>[...known],visible:()=>doors.filter(d=>known.has(d.from)||known.has(d.to)),adjacent,status:id=>state[id]==='locked'&&!checked.has(id)?'closed':state[id]};
+ return {reset,act,current:()=>current,room:()=>rooms[current],known:()=>[...known],visible:()=>doors.filter(d=>known.has(d.from)||known.has(d.to)),adjacent,status:id=>state[id]==='unconnected'||(state[id]==='locked'&&!checked.has(id))?'closed':state[id]};
 }
 const css=`
 #planLayer{position:absolute;inset:0;z-index:12;background:#090b09bd;display:grid;place-items:center;padding:max(7px,2cqh) max(10px,2cqw);animation:planFade .24s ease both}
@@ -67,6 +68,15 @@ const css=`
 .plan-target.active .select-ring,.plan-target:focus-visible .select-ring{opacity:1}
 .plan-target[aria-disabled=true]{opacity:.53}
 @media(orientation:portrait){#planLayer{padding:5px 6px}.plan-main{gap:6px}.plan-head .plan-close{min-height:24px!important;min-width:25px!important;font-size:19px!important}.plan-right{padding:6px;gap:3px}.plan-label{font-size:12px;padding-right:20px}.plan-message{font-size:10px}.plan-actions button{font-size:10px;min-height:24px}}
+
+/* High resolution illustrated plan. Only selection and state markers are program drawn. */
+.plan-head{width:auto;right:0;top:0;gap:5px}
+.plan-preview-toggle{pointer-events:auto;background:#191a15ed!important;color:#e0cba6!important;border:1px solid #9c866280!important;border-radius:0!important;min-height:34px;padding:3px 10px!important;font-size:clamp(11px,3.1cqh,15px)!important}
+.plan-preview-toggle[aria-pressed=true]{background:#5d4935!important}
+.plan-label{padding-right:0;padding-top:26px}
+.plan-map .plan-target.active .mark,.plan-map .plan-target:focus-visible .mark{stroke:#802e25;stroke-width:4.5;fill:#b79575}
+.plan-map .plan-target .select-ring{stroke-width:4}
+@media(orientation:portrait){.plan-preview-toggle{min-height:24px;font-size:10px!important}.plan-label{padding-top:20px}}
 `;
 function art(status,material){
  const metal=material==='鉄製';
@@ -77,27 +87,29 @@ function art(status,material){
 function mount(parent,model,opts){
  if(!document.getElementById('planStyle')){const style=document.createElement('style');style.id='planStyle';style.textContent=css;document.head.append(style);}
  const layer=document.createElement('div');layer.id='planLayer';layer.hidden=true;layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');layer.setAttribute('aria-label','見取り図');parent.append(layer);
- let selected=null,message='';
+ let selected=null,message='',completeView=false;
  function close(){layer.hidden=true;opts.onClose?.();}
- function open(){selected=null;message='';layer.hidden=false;render();}
- function select(id){if(!model.adjacent(doors.find(x=>x.id===id)))return;selected=id;message='';render();}
+ function open(){selected=null;message='';completeView=false;layer.hidden=false;render();}
+ function select(id){if(completeView)return;if(!model.adjacent(doors.find(x=>x.id===id)))return;selected=id;message='';render();}
  function render(){
  const visible=model.visible(),known=model.known(),current=model.current(),d=doors.find(x=>x.id===selected),status=d?model.status(d.id):null;
- const furniture='<g fill="none" stroke="#644d35" stroke-width="1.1" opacity=".90"><rect x="60" y="36" width="80" height="23" rx="3"/><rect x="64" y="40" width="72" height="15" rx="2"/><path d="M70 40V55M92 40V55M114 40V55M130 40V55"/><rect x="62" y="75" width="25" height="44" rx="4"/><path d="M67 80H81V114H67ZM62 83H67M62 109H67"/><rect x="100" y="79" width="45" height="29" rx="7"/><rect x="104" y="83" width="37" height="21" rx="5"/><rect x="92" y="67" width="65" height="53" stroke-dasharray="2 2" opacity=".65"/><path d="M115 22H180M115 25H180M115 28H180"/><rect x="231" y="37" width="15" height="42"/><path d="M231 44H246M231 52H246M231 60H246M231 68H246"/><rect x="221" y="103" width="23" height="25"/><circle cx="232.5" cy="115" r="7"/></g>';
- const roomRects=known.map(id=>{const r=rooms[id],a=r.rect,[x,y,w,h]=a;return `<g class="known-room" data-room="${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${id===current?'#8b735823':'#a99c8522'}" stroke="#392e23" stroke-width="4.8"/><rect x="${x+4}" y="${y+4}" width="${w-8}" height="${h-8}" fill="none" stroke="#463526" stroke-width="1.1"/><path d="M${x+4} ${y+4}H${x+w-4}V${y+h-4}H${x+4}Z M${x+8} ${y+8}V${y+h-8}H${x+w-8}V${y+8}Z" fill="url(#plHatch)" fill-rule="evenodd" opacity=".8"/><rect x="${x+8}" y="${y+8}" width="${w-16}" height="${h-16}" fill="url(#plFloor)" opacity=".56"/>${id==='guest'?furniture:''}<text x="${id==='guest'?194:260}" y="${id==='guest'?82:190}" text-anchor="middle" font-size="18" font-weight="600" fill="#3c2b1d" stroke="#dcd0b9" stroke-opacity=".7" stroke-width="2.5" paint-order="stroke">${r.name}</text></g>`}).join('');
+ const paper='map-painted-paper.webp?v=0.4.0',painting='map-painted-full.webp?v=0.4.0';
+ const revealed=known.map(id=>`<path data-room="${id}" d="${rooms[id].clip}"/>`).join('');
+ const names=known.map(id=>{const r=rooms[id];return `<text x="${r.label[0]}" y="${r.label[1]}" class="painted-room-label" text-anchor="middle" font-size="39" fill="#392e25" stroke="#d1c2ad" stroke-width="10" stroke-linejoin="round" paint-order="stroke" font-family="'Yu Mincho',serif" font-weight="600">${r.name}</text>`}).join('');
  const marks=visible.map(q=>{
- const st=model.status(q.id),adj=model.adjacent(q),active=selected===q.id;
- const geom=st==='open'?`<path d="M-17 0H17" stroke="#d7c8ad" stroke-width="10"/><path d="M-17 0V${q.side*34}M17 0A34 34 0 0 ${q.side===-1?0:1} -17 ${q.side*34}" stroke="#533c26" stroke-width="1.6" fill="none"/><circle class="mark" r="5.5" fill="#a8875d" stroke="#58402c" stroke-width="1.5"/>`:`<rect class="mark" x="-17" y="-5.5" width="34" height="11" rx=".5" fill="#ac967a" stroke="#493627" stroke-width="2"/><path d="M-11 -3V3M-4 -3V3M4 -3V3M11 -3V3" stroke="#5c422b" stroke-width="1"/>`;
- const lock=st==='locked'?'<g transform="translate(0,-22)" stroke="#653b26" stroke-width="1.8"><path d="M-6 -1V-7A6 6 0 0 1 6 -7V-1" fill="none"/><rect x="-9" y="-1" width="18" height="13" rx="2" fill="#b48b59"/><path d="M0 3V8"/></g>':'';
- return `<g class="plan-target${active?' active':''}" data-door="${q.id}" transform="translate(${q.x} ${q.y})" role="button" tabindex="${adj?0:-1}" aria-disabled="${!adj}" aria-label="${st==='locked'?'施錠された扉':st==='open'?'開いた扉':'閉じた扉'} ${q.id.toUpperCase()}"><ellipse class="halo" rx="35" ry="25" fill="url(#plHalo)"/><rect class="select-ring" x="-27" y="-15" width="54" height="30" rx="4" fill="none" stroke="#7d2e23" stroke-width="1.7" stroke-dasharray="5 3"/>${geom}${lock}<rect class="hit" x="-33" y="-31" width="66" height="62"/></g>`;
+  const st=model.status(q.id),adj=model.adjacent(q),active=selected===q.id;
+  const geom=st==='open'?'<circle class="mark" r="11" fill="#d5c6af" stroke="#744234" stroke-width="4"/><path d="M-5 0L-1 5 7 -5" stroke="#744234" stroke-width="3" fill="none"/>':'<rect class="mark" x="-24" y="-8" width="48" height="16" rx="1" fill="#9a8b77" stroke="#43392d" stroke-width="3.5"/><path d="M-17 -4V4M-6 -4V4M6 -4V4M17 -4V4" stroke="#584a39" stroke-width="1.8"/>';
+  const lock=st==='locked'?'<g transform="translate(0,-37)" stroke="#5c4031" stroke-width="3.5"><path d="M-12 -2V-14A12 12 0 0 1 12 -14V-2" fill="none"/><rect x="-18" y="-2" width="36" height="26" rx="4" fill="#b29a78"/><path d="M0 5V17"/></g>':'';
+  return `<g class="plan-target${active?' active':''}" data-door="${q.id}" transform="translate(${q.x} ${q.y}) rotate(${q.rot||0})" role="button" tabindex="${adj?0:-1}" aria-disabled="${!adj}" aria-label="${st==='locked'?'施錠された扉':st==='open'?'開いた扉':'閉じた扉'} ${q.id.toUpperCase()}"><ellipse class="halo" rx="55" ry="34" fill="url(#plHalo)"/><rect class="select-ring" x="-36" y="-21" width="72" height="42" rx="8" fill="none" stroke="#7d2e23" stroke-width="4" stroke-dasharray="10 5"/>${geom}${lock}<rect class="hit" x="-53" y="-35" width="106" height="70"/></g>`;
  }).join('');
- const pos=current==='hall'?[77,187]:[173,115];
- const label=d?(status==='locked'?'施錠された扉':status==='open'?'開いた扉':'閉じた扉'):'扉を選択';
- const desc=message||(d?(status==='locked'?'鍵が掛かっている。':status==='open'?'通行できる。':d.material+'の扉。'):'地図上の扉をタップしてください。');
- const actions=d?(status==='open'?[['move','移動する'],['close','閉める'],['skill','技能']]:[['open','開ける'],['skill','技能']]):[];
- layer.innerHTML=`<div class="plan-sheet"><header class="plan-head"><button type="button" class="plan-close" aria-label="閉じる">×</button></header><div class="plan-main"><div class="plan-left"><svg class="plan-map" viewBox="0 0 560 375" aria-label="見取り図"><defs><filter id="paperGrade" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".6299 .3361 .0339 0 .00784 .0999 .8661 .0339 0 .01569 .0999 .3361 .5639 0 .01176 0 0 0 1 0"/></filter><pattern id="plHatch" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4L4 0" stroke="#423125" stroke-width=".9"/></pattern><pattern id="plFloor" width="16" height="9" patternUnits="userSpaceOnUse"><path d="M0 0H16M0 9H16M6 0V9" stroke="#8b6a43" stroke-opacity=".23" stroke-width=".6" fill="none"/></pattern><radialGradient id="plHalo"><stop stop-color="#a7331e" stop-opacity=".20"/><stop offset="1" stop-color="#a7331e" stop-opacity="0"/></radialGradient></defs><rect width="560" height="375" fill="#d8cbb1" rx="2"/><image href="map-ornate.webp?v=0.3.0" width="560" height="375" preserveAspectRatio="none" filter="url(#paperGrade)"/><text x="145" y="61" text-anchor="middle" font-size="20" font-family="'Yu Mincho','Hiragino Mincho ProN',serif" font-weight="600" letter-spacing="4" fill="#493b30">旧邸宅</text><g transform="translate(25 88) scale(.88)">${roomRects}<path d="M48 187H22" stroke="#735238" stroke-width="1.4"/><path d="M25 183L20 187 25 191" fill="none" stroke="#735238" stroke-width="1.3"/><text x="22" y="213" font-size="12" fill="#674a30" text-anchor="middle">入口</text><circle cx="${pos[0]}" cy="${pos[1]}" r="11" fill="#7f2f231a" stroke="#7b2b21" stroke-width="1.5"/><circle cx="${pos[0]}" cy="${pos[1]}" r="4.5" fill="#7b2b21"/>${marks}<g stroke="#6f5034" stroke-width=".8" fill="none" opacity=".75"><path d="M48 246V255M468 246V255M48 251H468M43 256L53 246M463 256L473 246"/><path d="M48 242V249M468 242V249"/></g></g><g fill="#493b30" font-family="serif"><path d="M35 335H258" stroke="#65513d" stroke-width=".8"/><circle cx="41" cy="347" r="3.8" fill="#7c2e23"/><text x="51" y="351" font-size="13.5" font-weight="600">1F　｜　${rooms[current].name}</text></g></svg></div><section class="plan-right"><h2 class="plan-label">${label}</h2>${d?art(status,d.material):'<div class="plan-doorart" style="display:grid;place-items:center;color:#a99775;font-family:serif;letter-spacing:.16em;min-height:40px" aria-hidden="true"><span style="font-size:clamp(12px,3cqh,16px);opacity:.7">扉を選択</span></div>'}<p class="plan-message" aria-live="polite"></p><div class="plan-actions">${actions.map(a=>'<button type="button" data-action="'+a[0]+'">'+a[1]+'</button>').join('')}</div></section></div></div>`;
+ const pos=rooms[current].pos;
+ const label=completeView?'完成図（試作）':d?(status==='locked'?'施錠された扉':status==='open'?'開いた扉':'閉じた扉'):'扉を選択';
+ const desc=completeView?'美術確認用の全体図です。探索の発見状態には反映されません。':message||(d?(status==='locked'?'鍵が掛かっている。':status==='open'?'通行できる。':d.material+'の扉。'):'地図上の扉をタップしてください。');
+ const actions=!completeView&&d?(status==='open'?[['move','移動する'],['close','閉める'],['skill','技能']]:[['open','開ける'],['skill','技能']]):[];
+ layer.innerHTML=`<div class="plan-sheet"><header class="plan-head"><button type="button" class="plan-preview-toggle" aria-pressed="${completeView}">${completeView?'探索図':'完成図'}</button><button type="button" class="plan-close" aria-label="閉じる">×</button></header><div class="plan-main"><div class="plan-left"><svg class="plan-map" viewBox="0 0 1536 1024" aria-label="見取り図"><defs><clipPath id="paintedReveal" clipPathUnits="userSpaceOnUse">${revealed}</clipPath><radialGradient id="plHalo"><stop stop-color="#9b291b" stop-opacity=".28"/><stop offset="1" stop-color="#9b291b" stop-opacity="0"/></radialGradient></defs><rect width="1536" height="1024" fill="#cbbda8"/><image href="${completeView?painting:paper}" width="1536" height="1024" preserveAspectRatio="none"/>${completeView?'':`<image href="${painting}" width="1536" height="1024" preserveAspectRatio="none" clip-path="url(#paintedReveal)" />${names}<circle cx="${pos[0]}" cy="${pos[1]}" r="22" fill="#7e302120" stroke="#7e3021" stroke-width="4"/><circle cx="${pos[0]}" cy="${pos[1]}" r="9" fill="#7e3021"/>${marks}`}<text x="78" y="960" font-size="39" font-family="'Yu Mincho',serif" font-weight="600" fill="#49382e" stroke="#d3c5af" stroke-width="5" paint-order="stroke">1F　｜　${rooms[current].name}</text></svg></div><section class="plan-right"><h2 class="plan-label">${label}</h2>${!completeView&&d?art(status,d.material):'<div class="plan-doorart" style="display:grid;place-items:center;color:#a99775;font-family:serif;letter-spacing:.16em;min-height:40px" aria-hidden="true"><span style="font-size:clamp(12px,3cqh,16px);opacity:.7">見取り図</span></div>'}<p class="plan-message" aria-live="polite"></p><div class="plan-actions">${actions.map(a=>'<button type="button" data-action="'+a[0]+'">'+a[1]+'</button>').join('')}</div></section></div></div>`;
  layer.querySelector('.plan-message').textContent=desc;
  layer.querySelector('.plan-close').onclick=close;
+ layer.querySelector('.plan-preview-toggle').onclick=()=>{completeView=!completeView;selected=null;message='';render()};
  layer.querySelectorAll('[data-door]').forEach(el=>{el.onclick=()=>select(el.dataset.door);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(el.dataset.door)}}});
  layer.querySelectorAll('[data-action]').forEach(el=>el.onclick=()=>{if(!d)return;const action=el.dataset.action;if(action==='skill'){opts.onSkill?.(d.id);return}const res=model.act(d.id,action);if(res.cost)opts.onTime?.(res.cost);if(res.moved){close();opts.onMove?.(model.room());return}message=res.message||'';render();});
  }
