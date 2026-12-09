@@ -22,6 +22,7 @@
 
 ## 今ある部品
 - `assets/sheet/investigator-sheet.js` 探索者シート
+- `ui-preview/evidence-board.js` ノベル試作用の調査資料（独立全画面。シナリオが指定した発見済みの紙・写真・現物の配列を open に渡す。任意の糸、資料拡大、端末素材の取り込み。セーブ・探索者資料は入口のみ。旧手記の紙めくりは地図用に維持）。
 - `assets/picker/asset-picker.js` 素材えらび（効果音・背景・BGM）
 - `assets/charmake/character-rules.js` 探索者づくりのルール（計算だけ。数値は DEFAULTS に集約）
 - `assets/charmake/growth-rules.js` 技能の成長ルール（計算だけ。そのシナリオで初めての成功・クリティカルの時に 1D100＞技能値なら＋1D6、上限90、成長しない技能。記録はシナリオごと newScenario。数値は DEFAULTS）
