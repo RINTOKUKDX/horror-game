@@ -4,12 +4,12 @@
 //   RingBack.veil(true|false)   出したまま一時的に見えなく・押せなくする（ほかの表示と重なる場面）
 //   見た目は行動の輪（brass）に合わせる。5つの区切りが真ん中へ吸い込まれ → 丸いボタンがふわっと出る
 (function(){
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var DEFAULTS = { size:.46, shrink:.32, appear:.28, label:'戻る' };   // size＝輪の半径に対するボタンの大きさ、時間は秒
   var T = { a:'#3a2a14', b:'#120c06', line:'#c7a35a', text:'#f3e3bd', glow:'rgba(255,190,90,.75)', rune:'#b08a45' };
   var NS = 'http://www.w3.org/2000/svg';
   var css = ''
-    + '.rb-wrap{position:absolute;z-index:22;pointer-events:none;}'
+    + '.rb-wrap{position:absolute;z-index:32;pointer-events:none;}'
     + '.rb-ghost{position:absolute;inset:0;opacity:.55;transform:scale(.85) rotate(15deg);transition:transform var(--sh) cubic-bezier(.5,0,.8,.4),opacity var(--sh) ease-in;}'
     + '.rb-btn{position:absolute;inset:0;opacity:0;transform:scale(.55);transition:transform var(--ap) cubic-bezier(.2,1.4,.4,1),opacity var(--ap) ease-out;pointer-events:none;cursor:pointer;}'
     + '.rb-btn.on{opacity:1;transform:scale(1);}.rb-hit{pointer-events:none;}.rb-btn.on .rb-hit{pointer-events:auto;}'
