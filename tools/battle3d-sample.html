@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.115.0">
+<meta name="page-ver" content="1.116.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -82,7 +82,7 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.107.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.107.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.116.0"></script>
 <script src="../assets/battle/enemy-recap.js?v=1.107.0"></script>
 <script src="../assets/board3d/unit-marks.js?v=1.101.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
@@ -1092,7 +1092,7 @@
   }
   // 戦闘の構えにしてから手番を始める（キャラの読み込みを少し待つ）
   // 読み込みが終わるまで「戦闘開始の幕」で待つ（部品 LoadCurtain）。そろったら幕がフェードで開いて始まる
-  var LC = null, beginSeq = 0;
+  var LC = null, beginSeq = 0, INTRO = { sec:3, deg:30 };   // 始まりの見せ場：秒・回る角度
   function loadedRate(){   // キャラの読み込みがどこまで進んだか（0〜1）
     if (!B || !UNITS.length) return 0;
     var n = 0; UNITS.forEach(function(u){ var k = chara(u); if (!u.model || (k && k.ready)) n++; });
@@ -1107,7 +1107,8 @@
   function begin2(){
     SND.amb(MAPS[mapId].amb, { vol:.6 }); SND.se('戦闘突入音'); playBgm();
     UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode(idleMode(u)); });
-    setTimeout(function(){ UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode(idleMode(u)); }); BT.start(); }, 900);
+    if (CAM && !LOOK) CAM.intro(INTRO.sec, INTRO.deg);   // 幕が開いたら、マップ全体を斜めからゆっくり回して見せてから始める
+    setTimeout(function(){ UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode(idleMode(u)); }); BT.start(); }, INTRO.sec*1000);
   }
 
   // 押した所：移動を選んでいる時は床のマスを優先（キャラの頭の向こうのマスも選べる）、それ以外は体に重なったキャラを優先
