@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.131.0">
+<meta name="page-ver" content="1.132.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -126,7 +126,7 @@
 <script src="../assets/items/ammo-box.js?v=1.73.0"></script>
 <script src="../assets/battle/search-area.js?v=1.73.0"></script>
 <script src="../assets/ring/sand-glass.js?v=1.73.0"></script>
-<script src="../assets/ring/ring-back.js?v=1.73.0"></script>
+<script src="../assets/ring/ring-back.js?v=1.132.0"></script>
 <script src="../assets/fx/hurt-fx.js?v=1.73.0"></script>
 <script src="../assets/fx/throw-fx.js?v=1.73.0"></script>
 <script src="../assets/fx/bullet-fx.js?v=1.73.0"></script>
@@ -1214,24 +1214,24 @@
   var CAM_NAMES = { idle:'何もしていない時', turnStart:'出番が来た時', ring:'リング', skill:'技能表', move:'移動を押した時', ghost:'移動の下見（半透明）', target:'相手を選ぶ時', enemy:'敵の手番', 
     all:'全体', above:'真上', look:'見渡す', turn:'手番', aside:'技能表', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
   // 手番のカットイン（部品 TurnCutin）：型は ⚙カメラで切り替え・端末に覚える
-  var CI_ST = { off:'なし', name:'名前を大きく', sepia:'セピア・縦書き', face:'顔を大きく' }, CI_ORDER = ['name', 'sepia', 'face', 'off'], TC = null, ciHud = [], ciTick = 0;
+  var CI_ST = { off:'なし', name:'名前を大きく', sepia:'セピア・縦書き', face:'顔を大きく' }, CI_ORDER = ['name', 'sepia', 'face', 'off'], CIN = null, ciHud = [], ciTick = 0;
   function cutinStyle(){ try{ var v = localStorage.getItem('battle3dCutin'); return CI_ST[v] ? v : 'name'; }catch(_){ return 'name'; } }
   function cutinLabel(){ return '手番のカットイン：' + CI_ST[cutinStyle()] + '（押すと切り替え）'; }
   function ciFade(op){   // 盤の上の飾り（HP・ボタン・頭上のバーなど）を薄く／消す。null で戻す
-    var keep = [$('cv'), TC && TC.el, $('diceBox')];
-    if (op == null){ ciHud.forEach(function(c){ c.style.filter = c._ciOp || ''; setTimeout(function(){ if (!TC || !TC.active()) c.style.transition = c._ciTr || ''; }, 500); }); ciHud = []; return; }
+    var keep = [$('cv'), CIN && CIN.el, $('diceBox')];
+    if (op == null){ ciHud.forEach(function(c){ c.style.filter = c._ciOp || ''; setTimeout(function(){ if (!CIN || !CIN.active()) c.style.transition = c._ciTr || ''; }, 500); }); ciHud = []; return; }
     Array.prototype.forEach.call(stage.children, function(c){ if (keep.indexOf(c) >= 0 || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') return;
       if (ciHud.indexOf(c) < 0){ c._ciOp = c.style.filter; c._ciTr = c.style.transition; ciHud.push(c); }
       c.style.transition = 'filter .35s ease'; c.style.filter = 'opacity(' + op + ')'; });   // 元の見え方（opacity）に掛け合わせる
   }
   function spOpen(){ var w = document.querySelector('.spWrap'); return !!(w && w.classList.contains('on')); }
   function cutinShow(u, o){
-    if (!TC) TC = TurnCutin.create({ parent:stage, scene:$('cv') });
+    if (!CIN) CIN = TurnCutin.create({ parent:stage, scene:$('cv') });
     var prev = { sc:SCREEN, o:SCREEN_O };
     camGo('cutin', { u:u }); hideInfo();
     ciFade(o.style === 'name' ? .22 : 0);
-    clearInterval(ciTick); ciTick = setInterval(function(){ if (TC) TC.pause(spOpen() || (CT && CT.editing())); }, 120);   // 設定・カメラの調整の間は止める
-    return TC.play({ name:u.name, side:u.side, img:u.tachie || null, style:o.style, sub:o.sub || '', hold:!!o.hold, wait:o.wait !== false,   // 押すまで止める（敵も味方も）
+    clearInterval(ciTick); ciTick = setInterval(function(){ if (CIN) CIN.pause(spOpen() || (CT && CT.editing())); }, 120);   // 設定・カメラの調整の間は止める
+    return CIN.play({ name:u.name, side:u.side, img:u.tachie || null, style:o.style, sub:o.sub || '', hold:!!o.hold, wait:o.wait !== false,   // 押すまで止める（敵も味方も）
       onKeep:function(){ ciFade(o.style === 'name' ? .22 : 0); camGo('cutin', { u:u }); },   // 消えかけを出したままに戻した時
       onOut:function(){ ciFade(null); if (o.back !== false && SCREEN === 'cutin') camGo(o.back ? o.back.sc : (u.side === 'enemy' ? 'enemy' : 'turnStart'), o.back ? o.back.o : { u:u }); } })
       .then(function(){ clearInterval(ciTick); });
@@ -1239,7 +1239,7 @@
   // カメラの調整：設定を閉じて、今の画面のまま指で位置・大きさ・角度を決める（部品 CameraTuner）
   function adjustCam(){
     if (!CAM || !CT || CT.editing()) return;
-    if (TC && TC.active()){ TC.skip(); }   // カットインは消してから
+    if (CIN && CIN.active()){ CIN.skip(); }   // カットインは消してから
     var st = BT && BT.state(), sc = CAM.scene() || 'idle';
     if (LOOK){   // 見渡す画面の調整：その間は指で動かすのを止める
       B.pan(false); function lre(){ CAM.lookAround(true); }
