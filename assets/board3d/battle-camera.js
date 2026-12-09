@@ -25,7 +25,7 @@
 //   cam.ring(u, zoom, 回る速さ 度/秒)  リング：キャラの後ろ寄りから見て、キャラを中心にゆっくり回る
 //   cam.scene()   今映している場面    cam.refresh()   最後の指示を今の調整でもう一度（調整している間も動く）
 (function(){
-  var VERSION = '3.15.0';
+  var VERSION = '3.16.0';
 
   // 数値はここに集める（場面ごとの画角の初めの値。登録すると上書きされる）
   var DEFAULTS = {
@@ -224,6 +224,7 @@
 
     return {
       overview:function(tilt){ cmd(function(){ var v = P('overview'); if (tilt) up(v, tilt); doOverview(v, tilt ? 'above' : 'all'); }); },
+      lookView:function(){ cmd(function(){ var v = up(P('overview'), D.above); doOverview(v, 'look', false); }); },   // 🎥と同じ全体の画角（指で動かす／止めるはしない）。敵の動きの見せ場などで使う
       fixed:function(){ cmd(function(){ doOverview(P('overview'), 'all', true); }); },
       // 見渡す：戦闘の流れからの指示を止めて真上からマップ全体。1本指で動かす・2本指で寄る（3D盤の pan）。false で最後の指示に戻る
       lookAround:function(on){
