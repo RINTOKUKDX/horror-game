@@ -82,6 +82,7 @@
 '.apk button:active{background:#2c2010}',
 '.apk-body{flex:1;display:flex;min-height:0}',
 '.apk-cats{flex:0 0 150px;overflow-y:auto;border-right:1px solid #3a2c1a;padding:4px;touch-action:pan-y;scrollbar-width:thin}',
+'@media (orientation:portrait){.apk-win{height:96dvh}.apk-cats{flex-basis:96px}.apk-ttl{max-width:40%}.apk-list .apk-row .nm{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:13px;letter-spacing:0;line-height:1.3}.apk-list .apk-row .ct{font-size:10px;max-width:64px;overflow:hidden;text-overflow:ellipsis}}',
 '.apk-cat{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:36px;margin-bottom:3px;padding:0 8px!important;font-size:13px!important;text-align:left}',
 '.apk-cat.on{border-color:#d4b060!important;color:#f0d890!important;background:#2a1e10!important}',
 '.apk-cat small{color:#8a7a60;font-size:11px}',
