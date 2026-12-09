@@ -4,14 +4,16 @@
 //
 // 使い方（ページ側）
 //   var lc = LoadCurtain.create({ parent:document.body });
-//   lc.show({ title:'物流の港', tip:'波の音が、さっきより近い。' })   幕を出す（フェード）
+//   lc.show({ title:'物流の港', tip:'波の音が、さっきより近い。', style:'line' })   幕を出す（フェード）
+//     style＝文字の出方：line 線が左から伸びる／rise 一文字ずつ浮かぶ／split 線から現れる／type 一文字ずつ打つ／focus ピントが合う（STYLES）
 //   lc.progress(0.6)          進み具合（0〜1）。線がなめらかに伸びる
 //   lc.open() → Promise       線を伸ばし切ってからフェードで開く
 //   lc.wait(ready, opt) → Promise  ready() が true か、進み具合の数（0〜1）を返す間待ち、そろったら open。
 //                              opt.min：最低でも出しておく秒、opt.max：これ以上は待たない秒
 (function(){
-  var VERSION = '1.0.0';
-  var DEFAULTS = { fadeIn:.5, fadeOut:.9, min:1.2, max:25,
+  var VERSION = '1.1.0';
+  var STYLES = { line:'線が左から伸びる', rise:'一文字ずつ浮かぶ', split:'線から現れる', type:'一文字ずつ打つ', focus:'ピントが合う' };
+  var DEFAULTS = { fadeIn:.5, fadeOut:.9, min:4, max:25,
     tips:['波の音が、さっきより近い。', '霧の向こうで、何かが息をひそめている。', '足音がひとつ、多い気がする。', '灯りの届かない所を、見てはいけない。'] };
   var css = '\
 .lcRoot{position:fixed;inset:0;z-index:150;opacity:0;transition:opacity .5s ease;pointer-events:auto;background:radial-gradient(ellipse at 50% 60%,#1b2228 0,#07090b 70%);color:#d8c7a2;font-family:inherit;text-align:center}\
@@ -21,6 +23,10 @@
 .lcRoot .lcBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,transparent,#d8c7a2)}\
 .lcRoot .lcTip{position:absolute;left:0;right:0;bottom:7.5%;font-size:min(2.8vh,15px);letter-spacing:.15em;color:#6f6450;opacity:0;transition:opacity 1.2s ease .4s}\
 .lcRoot.on .lcTip{opacity:1}\
+.lcRoot .lcT span{display:inline-block;transition:opacity .7s ease,transform .9s cubic-bezier(.2,.7,.2,1),filter .9s ease}\
+.lcRoot .lcLine{position:absolute;left:35%;width:30%;top:48.3%;height:1px;background:linear-gradient(90deg,transparent,#c9a868 20%,#c9a868 80%,transparent);transform:scaleX(0);transition:transform 1.3s cubic-bezier(.6,0,.2,1)}\
+.lcRoot .lcU{transition:opacity .9s ease,transform .9s cubic-bezier(.2,.7,.2,1),letter-spacing 1.4s ease}\
+.lcRoot .lcT{transition:letter-spacing 1.6s cubic-bezier(.2,.7,.2,1),filter 1.4s ease,opacity 1.2s ease,clip-path 1.1s cubic-bezier(.2,.7,.2,1)}\
 ';
   function addCss(){ if (document.getElementById('lcCss')) return; var s = document.createElement('style'); s.id = 'lcCss'; s.textContent = css; document.head.appendChild(s); }
 
@@ -28,7 +34,7 @@
     opt = opt || {}; addCss();
     var D = Object.assign({}, DEFAULTS, opt.tune || {});
     var root = document.createElement('div'); root.className = 'lcRoot'; root.style.display = 'none';
-    root.innerHTML = '<div class="lcT"></div><div class="lcU">ENCOUNTER</div><div class="lcBar"><i></i></div><div class="lcTip"></div>';
+    root.innerHTML = '<div class="lcT"></div><div class="lcLine"></div><div class="lcU">ENCOUNTER</div><div class="lcBar"><i></i></div><div class="lcTip"></div>';
     (opt.parent || document.body).appendChild(root);
     var bar = root.querySelector('.lcBar i'), goal = 0, shown = 0, raf = 0, t0 = 0, opening = null;
 
@@ -40,12 +46,53 @@
     function progress(v){ goal = Math.max(goal, Math.max(0, Math.min(1, v || 0))); if (!raf) raf = requestAnimationFrame(tick); }
     function show(o){
       o = o || {}; opening = null;
-      root.querySelector('.lcT').textContent = o.title || '';
+      setTitle(o.title || '', STYLES[o.style] ? o.style : 'line');
       root.querySelector('.lcTip').textContent = o.tip != null ? o.tip : D.tips[Math.floor(Math.random()*D.tips.length)];
       goal = shown = 0; bar.style.width = '0%';
       root.style.transition = 'opacity ' + D.fadeIn + 's ease';
       root.style.display = 'block'; void root.offsetWidth; root.style.opacity = '1'; root.classList.add('on'); root.style.pointerEvents = 'auto';
       t0 = performance.now();
+    }
+    // 文字の出方：最初の形を置いてから、次のこまで最後の形へ（CSS のなめらかな変化）
+    function setTitle(text, st){
+      var T = root.querySelector('.lcT'), L = root.querySelector('.lcLine'), U = root.querySelector('.lcU'), chars = text.split('');
+      T.innerHTML = chars.map(function(c){ return '<span>' + c.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</span>'; }).join('');
+      var sp = Array.prototype.slice.call(T.children);
+      function each(fn){ sp.forEach(fn); }
+      // 戻す
+      [T, L, U].forEach(function(e){ e.style.transition = 'none'; e.style.cssText = e.style.cssText.replace(/(transform|opacity|filter|clip-path|letter-spacing|transform-origin)[^;]*;?/g, ''); });
+      each(function(e){ e.style.transition = 'none'; e.style.opacity = ''; e.style.transform = ''; e.style.filter = ''; });
+      L.style.transform = 'scaleX(0)'; U.style.opacity = '0';
+      if (st === 'line'){ L.style.transformOrigin = '0 50%'; T.style.opacity = '0'; T.style.transform = 'translateY(10px)'; U.style.transform = 'translateY(-6px)'; }
+      else if (st === 'rise'){ each(function(e){ e.style.opacity = '0'; e.style.transform = 'translateY(14px)'; e.style.filter = 'blur(6px)'; }); L.style.transformOrigin = '50% 50%'; }
+      else if (st === 'split'){ L.style.transformOrigin = '50% 50%'; T.style.clipPath = 'inset(100% 0 0 0)'; T.style.transform = 'translateY(30px)'; U.style.transform = 'translateY(-14px)'; }
+      else if (st === 'type'){ each(function(e){ e.style.opacity = '0'; }); L.style.transformOrigin = '0 50%'; }
+      else if (st === 'focus'){ T.style.opacity = '0'; T.style.filter = 'blur(14px)'; T.style.letterSpacing = '1.4em'; U.style.letterSpacing = '1.6em'; L.style.transformOrigin = '50% 50%'; }
+      void root.offsetWidth;
+      requestAnimationFrame(function(){ requestAnimationFrame(function(){
+        [T, L, U].forEach(function(e){ e.style.transition = ''; }); each(function(e){ e.style.transition = ''; });
+        if (st === 'line'){
+          L.style.transform = 'scaleX(1)';
+          T.style.transition = 'opacity 1.1s ease .5s,transform 1.3s cubic-bezier(.2,.7,.2,1) .5s'; T.style.opacity = '1'; T.style.transform = 'none';
+          U.style.transition = 'opacity .9s ease 1.2s,transform .9s ease 1.2s'; U.style.opacity = '1'; U.style.transform = 'none';
+        } else if (st === 'rise'){
+          each(function(e, i){ e.style.transitionDelay = (.2 + i*.16) + 's'; e.style.opacity = '1'; e.style.transform = 'none'; e.style.filter = 'none'; });
+          var t1 = .2 + sp.length*.16 + .3; L.style.transition = 'transform 1.1s cubic-bezier(.6,0,.2,1) ' + t1 + 's'; L.style.transform = 'scaleX(1)';
+          U.style.transition = 'opacity .9s ease ' + (t1 + .4) + 's'; U.style.opacity = '1';
+        } else if (st === 'split'){
+          L.style.transition = 'transform .9s cubic-bezier(.6,0,.2,1)'; L.style.transform = 'scaleX(1)';
+          T.style.transition = 'clip-path 1.1s cubic-bezier(.2,.7,.2,1) .7s,transform 1.1s cubic-bezier(.2,.7,.2,1) .7s'; T.style.clipPath = 'inset(0 0 0 0)'; T.style.transform = 'none';
+          U.style.transition = 'opacity .9s ease .9s,transform 1s cubic-bezier(.2,.7,.2,1) .9s'; U.style.opacity = '1'; U.style.transform = 'none';
+        } else if (st === 'type'){
+          each(function(e, i){ e.style.transition = 'opacity .05s linear ' + (.3 + i*.22) + 's'; e.style.opacity = '1'; });
+          var t2 = .3 + sp.length*.22 + .2; L.style.transition = 'transform .8s ease ' + t2 + 's'; L.style.transform = 'scaleX(1)';
+          U.style.transition = 'opacity .6s ease ' + (t2 + .3) + 's'; U.style.opacity = '1';
+        } else {
+          T.style.transition = 'opacity 1.4s ease .2s,filter 1.6s ease .2s,letter-spacing 1.8s cubic-bezier(.2,.7,.2,1) .2s'; T.style.opacity = '1'; T.style.filter = 'none'; T.style.letterSpacing = '';
+          U.style.transition = 'opacity 1.2s ease .8s,letter-spacing 1.8s cubic-bezier(.2,.7,.2,1) .8s'; U.style.opacity = '1'; U.style.letterSpacing = '';
+          L.style.transition = 'transform 1.2s ease 1.2s'; L.style.transform = 'scaleX(1)';
+        }
+      }); });
     }
     function open(){
       if (opening) return opening;
@@ -74,5 +121,5 @@
     }
     return { el:root, show:show, progress:progress, open:open, wait:wait, active:function(){ return root.style.display !== 'none'; } };
   }
-  window.LoadCurtain = { create:create, DEFAULTS:DEFAULTS, VERSION:VERSION };
+  window.LoadCurtain = { create:create, DEFAULTS:DEFAULTS, STYLES:STYLES, VERSION:VERSION };
 })();
