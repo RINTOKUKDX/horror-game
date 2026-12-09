@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
-<meta name="page-ver" content="1.105.0">
+<meta name="page-ver" content="1.106.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -79,13 +79,14 @@
 <script src="../assets/dice/dice-engine.js?v=1.25.1"></script>
 <script src="../assets/fx/float-text.js?v=1.73.0"></script>
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
-<script src="../assets/battle/battle-turns.js?v=1.105.0"></script>
+<script src="../assets/battle/battle-turns.js?v=1.106.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.105.0"></script>
-<script src="../assets/battle/enemy-recap.js?v=1.105.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.106.0"></script>
+<script src="../assets/battle/enemy-recap.js?v=1.106.0"></script>
 <script src="../assets/board3d/unit-marks.js?v=1.101.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
 <script src="../assets/fx/look-frame.js?v=1.96.1"></script>
+<script src="../assets/fx/turn-cutin.js?v=1.106.0"></script>
 <script src="../assets/battle/target-cycle.js?v=1.101.1"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.96.0"></script>
@@ -196,6 +197,7 @@
     put(6,5,1); put(6,6,1); put(3,7,5); put(9,8,1);   // 木箱（1段ぶん）と樽
     return { cols:12, rows:10, cells:cells, obs:OBS, levels:levels };
   }
+  var TACHIE_B = '../assets/tachie/trial_b.png';   // お試しの立ち絵（手番のカットイン）
   var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb', GHOUL = '../assets/model3d/ghoul.glb', DEEP = '../assets/model3d/deep_one.glb', STUDENT = '../assets/model3d/student_m.glb', STUDENT_F = '../assets/model3d/student_f.glb', STUDENT_SD = '../assets/model3d/student_m_sd.glb', CHINPIRA = '../assets/model3d/chinpira_sd.glb', MAN1 = '../assets/model3d/man1.glb';   // チンピラは動き入り（登る・乗り越えるも）   // 大学生は骨の種類が違うので探索者の動きを移す（motion）   // グールは動きが無いので狂信者の動きを借りる（clips）
   var MAPS = {
     dock:{ name:'物流の港', make:dock, amb:'港', view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
@@ -208,21 +210,21 @@
         { type:'warehouse', c:52, r:44, rotY:180 },
         { type:'lamp', c:3, r:24.4, rotY:180 }, { type:'lamp', c:25, r:24.4, rotY:180, flicker:true }, { type:'lamp', c:9.5, r:4.6, rotY:0 }, { type:'lamp', c:19.5, r:4.6, rotY:0, flicker:true } ],
       units:[ { id:'a1', side:'ally', pts:99, c:14, r:21, dir:270, name:'探索者A', model:CHINPIRA, body:'human', weapon:'handgun', hp:12, dex:60 },
-        { id:'a2', side:'ally', pts:99, c:16, r:21, dir:270, name:'探索者B', model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
+        { id:'a2', side:'ally', pts:99, c:16, r:21, dir:270, name:'探索者B', tachie:TACHIE_B, model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
         { id:'e1', side:'enemy', c:12, r:7, dir:90, name:'狂信者A', model:FAN, body:'creature', height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:15, r:11, dir:90, name:'深きもの', model:DEEP, body:'creature', clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:19, r:8, dir:90, name:'狂信者C（銃）', model:FAN, body:'creature', weapon:'handgun', height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
         { id:'e4', side:'enemy', c:10, r:6, dir:90, name:'グール', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     room:{ name:'見本の部屋', make:sampleRoom, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:11 },
       units:[ { id:'a1', side:'ally', pts:99, c:2, r:6, dir:270, name:'探索者A', model:CHINPIRA, body:'human', weapon:'handgun', hp:12, dex:60 },
-        { id:'a2', side:'ally', pts:99, c:3, r:6, dir:270, name:'探索者B', model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
+        { id:'a2', side:'ally', pts:99, c:3, r:6, dir:270, name:'探索者B', tachie:TACHIE_B, model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
         { id:'e1', side:'enemy', c:8, r:1, dir:180, name:'狂信者A', model:FAN, body:'creature', height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:9, r:4, dir:180, name:'深きもの', model:DEEP, body:'creature', clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:9, r:2, dir:180, name:'狂信者C（銃）', model:FAN, body:'creature', weapon:'handgun', height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
         { id:'e4', side:'enemy', c:8, r:3, dir:180, name:'グール', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     terrace:{ name:'高台（0〜5段）', make:terrace, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:12 },
       units:[ { id:'a1', side:'ally', pts:99, c:3, r:8, dir:270, name:'探索者A', model:CHINPIRA, body:'human', weapon:'handgun', hp:12, dex:60 },
-        { id:'a2', side:'ally', pts:99, c:6, r:8, dir:270, name:'探索者B', model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
+        { id:'a2', side:'ally', pts:99, c:6, r:8, dir:270, name:'探索者B', tachie:TACHIE_B, model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
         { id:'e1', side:'enemy', c:1, r:0, dir:90, name:'狂信者A', model:FAN, body:'creature', height:1.55, hp:8, dex:55, kind:'fanatic' },
         { id:'e2', side:'enemy', c:10, r:6, dir:90, name:'深きもの', model:DEEP, body:'creature', clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:6, r:1, dir:90, name:'狂信者C（銃）', model:FAN, body:'creature', weapon:'handgun', height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
@@ -654,12 +656,12 @@
   var SCREEN_BASES = {
     idle:{ list:['map', 'none'], def:'map' }, turnStart:{ list:['chara', 'map', 'none'], def:'chara' }, ring:{ list:['chara', 'map', 'none'], def:'chara' },
     skill:{ list:['chara', 'map', 'none'], def:'chara' }, move:{ list:['chara', 'map', 'none'], def:'chara' }, ghost:{ list:['ghost', 'chara', 'map', 'none'], def:'ghost' },
-    target:{ list:['map', 'chara', 'none'], def:'map' }, enemy:{ list:['chara', 'map', 'none'], def:'chara' } };
+    target:{ list:['map', 'chara', 'none'], def:'map' }, enemy:{ list:['chara', 'map', 'none'], def:'chara' }, cutin:{ list:['chara', 'map', 'none'], def:'chara' } };
   function camBase(sc){ var b = CT && CT.base(sc); return b || (SCREEN_BASES[sc] || {}).def || 'map'; }
   function camGo(sc, o){
     SCREEN = sc; SCREEN_O = o || null; if (!CAM || LOOK) return;
     var b = camBase(sc), u = (o && o.u) || camU, at = o && o.at; CAMSC = sc;
-    if (b === 'chara' && u){ if (sc === 'move' || sc === 'ghost') CAM.top(u); else if (sc === 'skill') CAM.follow(u, RING_ZOOM, SKILLCAM ? SKILLCAM.follow : .5); else if (sc === 'ring') CAM.ring(u, RING_ZOOM, CT && CT.editing() ? 0 : RING_SPIN, ringStyle()); else CAM.follow(u, RING_ZOOM, .5); }   // リングはキャラの向きから見てゆっくり回る（調整している間は止める）
+    if (b === 'chara' && u){ if (sc === 'move' || sc === 'ghost') CAM.top(u); else if (sc === 'skill') CAM.follow(u, RING_ZOOM, SKILLCAM ? SKILLCAM.follow : .5); else if (sc === 'cutin') CAM.follow(u, RING_ZOOM, .68); else if (sc === 'ring') CAM.ring(u, RING_ZOOM, CT && CT.editing() ? 0 : RING_SPIN, ringStyle()); else CAM.follow(u, RING_ZOOM, .5); }   // リングはキャラの向きから見てゆっくり回る（調整している間は止める）
     else if (b === 'ghost' && at) CAM.ghost(at);
     else if (b === 'none') CAM.fixed();
     else if (sc === 'skill' && SKILLCAM) CAM.aside(SKILLCAM.size, SKILLCAM.xc, SKILLCAM.yc, 0);
@@ -924,6 +926,10 @@
     undoBtn: function(on, n){ if (curRing && curRing.setUndo) curRing.setUndo(on ? function(){ if (BT) BT.undo(); } : null); },
     place: function(u){ B.moveUnit(u.id, u.c, u.r, .3, 'walk').then(function(){ var k = chara(u); if (k) k.play('idle'); var f = nearestFoe(u); if (f) B.faceUnit(u.id, dirTo(u, f)); badges(); }); },
     // 敵が動く前に、動ける範囲を紫で
+    turnCutin: function(u, round, newRound){   // 手番のカットイン（部品 TurnCutin）：立ち絵と名前をそっと出す。HPなどの飾りは薄く／消す。カメラは場面「手番のカットイン」
+      var st = cutinStyle(); if (st === 'off' || !window.TurnCutin || !B) return null;
+      return cutinShow(u, { style:st, sub:newRound ? '第' + round + '巡' : '' });
+    },
     enemyRecap: function(e, rec){   // 敵の手番のあと：真上から動いた道・撃った軌跡を見せ、タップするまで進まない（部品 EnemyRecap）
       if (!window.EnemyRecap || !B) return null; hideInfo(); if (HF) HF.clear(); if (BF) BF.clear(); B.markCells(null);
       if (!RC) RC = EnemyRecap.create({ board:B, parent:stage });
@@ -1149,11 +1155,47 @@
     onStart:function(){ var D = diceBox(); if (D && D.rattle) D.rattle(QuickDice.DEFAULTS.spin); else SND.se(DICE_SE.spin[0], DICE_SE.spin[1]); },   // 転がる音は味方のダイスと同じ
     onStop:function(){ SND.se(DICE_SE.stop[0], DICE_SE.stop[1]); } }, o); }   // 敵が構えた時の暗さ（味方の狙いより明るめ）・照準が絞れてからダイスまでの間（ミリ秒）   // 銃の動き：aim＝構え終わる秒（ここで止めてダイス）、lower＝撃ち終わって下ろすまでのミリ秒
   var lastRound = 0, approachZ = 0, FX = null, HF = null, BF = null, QD = null, TF = null, SP = null, CT = null;
-  var CAM_NAMES = { idle:'何もしていない時', turnStart:'出番が来た時', ring:'リング', skill:'技能表', move:'移動を押した時', ghost:'移動の下見（半透明）', target:'相手を選ぶ時', enemy:'敵の手番',
+  var CAM_NAMES = { idle:'何もしていない時', turnStart:'出番が来た時', ring:'リング', skill:'技能表', move:'移動を押した時', ghost:'移動の下見（半透明）', target:'相手を選ぶ時', enemy:'敵の手番', cutin:'手番のカットイン',
     all:'全体', above:'真上', look:'見渡す', turn:'手番', aside:'技能表', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
+  // 手番のカットイン（部品 TurnCutin）：型は ⚙カメラで切り替え・端末に覚える
+  var CI_ST = { off:'なし', name:'名前を大きく', sepia:'セピア・縦書き', face:'顔を大きく' }, CI_ORDER = ['name', 'sepia', 'face', 'off'], TC = null, ciHud = [], ciTick = 0;
+  function cutinStyle(){ try{ var v = localStorage.getItem('battle3dCutin'); return CI_ST[v] ? v : 'name'; }catch(_){ return 'name'; } }
+  function cutinLabel(){ return '手番のカットイン：' + CI_ST[cutinStyle()] + '（押すと切り替え）'; }
+  function ciFade(op){   // 盤の上の飾り（HP・ボタン・頭上のバーなど）を薄く／消す。null で戻す
+    var keep = [$('cv'), TC && TC.el, $('diceBox')];
+    if (op == null){ ciHud.forEach(function(c){ c.style.filter = c._ciOp || ''; setTimeout(function(){ if (!TC || !TC.active()) c.style.transition = c._ciTr || ''; }, 500); }); ciHud = []; return; }
+    Array.prototype.forEach.call(stage.children, function(c){ if (keep.indexOf(c) >= 0 || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') return;
+      if (ciHud.indexOf(c) < 0){ c._ciOp = c.style.filter; c._ciTr = c.style.transition; ciHud.push(c); }
+      c.style.transition = 'filter .35s ease'; c.style.filter = 'opacity(' + op + ')'; });   // 元の見え方（opacity）に掛け合わせる
+  }
+  function spOpen(){ var w = document.querySelector('.spWrap'); return !!(w && w.classList.contains('on')); }
+  function cutinShow(u, o){
+    if (!TC) TC = TurnCutin.create({ parent:stage, scene:$('cv') });
+    var prev = { sc:SCREEN, o:SCREEN_O };
+    camGo('cutin', { u:u }); hideInfo();
+    ciFade(o.style === 'name' ? .22 : 0);
+    clearInterval(ciTick); ciTick = setInterval(function(){ if (TC) TC.pause(spOpen() || (CT && CT.editing())); }, 120);   // 設定・カメラの調整の間は止める
+    return TC.play({ name:u.name, side:u.side, img:u.tachie || null, style:o.style, sub:o.sub || '', hold:!!o.hold,
+      onKeep:function(){ ciFade(o.style === 'name' ? .22 : 0); camGo('cutin', { u:u }); },   // 消えかけを出したままに戻した時
+      onOut:function(){ ciFade(null); if (o.back !== false && SCREEN === 'cutin') camGo(o.back ? o.back.sc : (u.side === 'enemy' ? 'enemy' : 'turnStart'), o.back ? o.back.o : { u:u }); } })
+      .then(function(){ clearInterval(ciTick); });
+  }
+  // カットインのカメラを調整：今のキャラ（いなければ味方の1人目）でカットインを出したまま、カメラの調整を開く
+  function adjustCutinCam(){
+    if (!CAM || !CT || CT.editing() || !window.TurnCutin) return;
+    var st = BT && BT.state(), u = (st && st.cur) || UNITS.filter(function(x){ return x.side === 'ally' && x.hp > 0; })[0]; if (!u) return;
+    var back = { sc:SCREEN, o:SCREEN_O }, sty = cutinStyle() === 'off' ? 'name' : cutinStyle();
+    if (!TC || !TC.keep()) cutinShow(u, { style:sty, hold:true, back:back });   // 出ていればそのまま止める
+    function re(){ camGo('cutin', { u:u }); }
+    function end(){ if (TC) TC.hide(); }
+    CT.edit('cutin', { refresh:re, view:function(){ return B.getView(); },
+      done:function(v, on){ re(); end(); say('「手番のカットイン」のカメラを' + (on ? 'デフォルトに設定した' : 'このマップに覚えた')); },
+      cancel:function(){ re(); end(); } });
+  }
   // カメラの調整：設定を閉じて、今の画面のまま指で位置・大きさ・角度を決める（部品 CameraTuner）
   function adjustCam(){
     if (!CAM || !CT || CT.editing()) return;
+    if (TC && TC.active()){ adjustCutinCam(); return; }   // カットインが出ている間はそのカメラを
     var st = BT && BT.state(), sc = CAM.scene() || 'idle';
     if (LOOK){   // 見渡す画面の調整：その間は指で動かすのを止める
       B.pan(false); function lre(){ CAM.lookAround(true); }
@@ -1187,6 +1229,7 @@
           { type:'button', key:'camAdjust', label:'今の画面のカメラを調整する' },
           { type:'button', key:'ghostCam', label:ghostLabel() },
           { type:'button', key:'ringStyle', label:ringLabel() },
+          { type:'button', key:'cutin', label:cutinLabel() }, { type:'button', key:'ciCam', label:'手番のカットインのカメラを調整する' },
           { type:'button', key:'unitMarks', label:marksLabel() },
           { key:'ringSpin', label:'リングの時にキャラの周りを回る速さ（0で止まる）', min:0, max:30, step:1, value:6 },
           { type:'button', key:'camReset', label:'このマップのカメラの調整を消す' } ] },
@@ -1215,7 +1258,9 @@
         if (k==='ringStyle'){ var o = ['right','left','sway'], n = o[(o.indexOf(ringStyle()) + 1) % 3]; try{ localStorage.setItem('battle3dRingStyle', n); }catch(_){} SP.setLabel('ringStyle', ringLabel()); if (CAM && SCREEN === 'ring' && !LOOK) camNow(); return; }
         if (k==='ghostCam'){ try{ localStorage.setItem('battle3dGhostCam', ghostCam() === 'turn' ? 'fixed' : 'turn'); }catch(_){} SP.setLabel('ghostCam', ghostLabel()); if (CAM){ CAM.ghostStyle(ghostCam()); CAM.refresh(); } return; }
         if (k==='camReset'){ CT.resetMap(); CAM.refresh(); say('このマップのカメラの調整を消した'); return; }
-        if (k==='camAdjust'){ setTimeout(adjustCam, 300); return true; }
+        if (k==='camAdjust'){ if (TC) TC.keep(); setTimeout(adjustCam, 300); return true; }
+        if (k==='cutin'){ var n2 = CI_ORDER[(CI_ORDER.indexOf(cutinStyle()) + 1) % CI_ORDER.length]; try{ localStorage.setItem('battle3dCutin', n2); }catch(_){} SP.setLabel('cutin', cutinLabel()); return; }
+        if (k==='ciCam'){ if (TC) TC.keep(); setTimeout(adjustCutinCam, 300); return true; }
       } });
     SP.setLabel('map', 'マップ：' + MAPS[mapId].name + '（押すと切り替え）'); bgmLabel();
   }
