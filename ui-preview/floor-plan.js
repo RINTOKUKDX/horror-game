@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.14.0';
+const VERSION='0.15.0';
 const rooms={hall:{name:'廊下',bg:'../assets/bg/corridor.webp',clip:'M420 440 L1089 440 L1095 522 L1002 528 L1002 516 L888 516 L895 750 L913 786 L891 790 L891 887 L716 887 L716 789 L683 787 L685 752 L714 752 L714 517 L422 526 Z',label:[765,493],pos:[801,653]},guest:{name:'客間',bg:'../assets/bg/house.webp',clip:'M165 315 L230 269 L264 263 L264 198 L343 198 L378 155 L464 154 L510 201 L575 202 L585 453 L428 453 L422 452 L266 456 L266 439 L228 420 L174 410 Z',label:[413,374],pos:[346,322]}};
 const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'locked'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'locked'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'locked'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'locked'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'locked'}];
 function createState(){
@@ -97,8 +97,12 @@ function mount(parent,model,opts){
  function paper(opening,after){const token=epoch;transitioning=true;opts.onPaper?.(opening);Promise.resolve(opts.onMapCurl?.(layer,opening)).catch(()=>{}).then(()=>{if(token!==epoch||layer.hidden)return;transitioning=false;after?.()});}
  function dismiss(){if(walking||transitioning)return;if(layer.dataset.view==='map'){cancelPreview();paper(false,close)}else if(opts.isMapOnly?.(model.current()))open();else close();}
  function cancelWalk(){if(frame)cancelAnimationFrame(frame);frame=0;if(soundPlaying)opts.onWalkStop?.();soundPlaying=false;walking=false;target=null;}
+ function withPrompt(text,context){
+  const prompt=opts.onDecisionPrompt?.(context);
+  return prompt?text+'\n'+prompt:text;
+ }
  function arrive(id){
-  paper(false,()=>{selected=id;target=null;reaction=null;reactionActive=false;reading=true;const q=doors.find(x=>x.id===id);opts.onNarration?.(PreviewDoorNarration.observe({status:model.status(id),reverse:model.current()===q.to,doorId:id}));render();const scene=layer.querySelector('.door-scene');if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)scene?.animate?.([{opacity:0},{opacity:1}],{duration:380,easing:'ease-out'})});
+  paper(false,()=>{selected=id;target=null;reaction=null;reactionActive=false;reading=true;const q=doors.find(x=>x.id===id),status=model.status(id),room=model.current();message=withPrompt(PreviewDoorNarration.observe({status,reverse:room===q.to,doorId:id}),{phase:'arrival',room,doorId:id,status});opts.onNarration?.(message);render();const scene=layer.querySelector('.door-scene');if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)scene?.animate?.([{opacity:0},{opacity:1}],{duration:380,easing:'ease-out'})});
  }
  function preview(id,route){
   cancelPreview();planned=id;target=id;render();
@@ -177,10 +181,10 @@ function mount(parent,model,opts){
  }else{
   layer.innerHTML=`<div class="plan-sheet"><header class="plan-head"><button type="button" class="plan-preview-toggle" ${walking?'disabled':''} aria-pressed="${completeView}">${completeView?'探索図':'完成図'}</button><button type="button" class="plan-close" ${walking?'disabled':''} aria-label="閉じる">×</button></header><svg class="plan-map" viewBox="0 0 1536 1024" aria-label="見取り図"><defs><clipPath id="paintedReveal" clipPathUnits="userSpaceOnUse">${revealed}</clipPath><marker id="plRouteArrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="4.5" markerHeight="4.5" orient="auto" markerUnits="strokeWidth"><path d="M1 1L11 6 1 11 3.5 6Z" fill="#a12c24"/></marker><radialGradient id="plHalo"><stop stop-color="#9b291b" stop-opacity=".28"/><stop offset="1" stop-color="#9b291b" stop-opacity="0"/></radialGradient></defs><rect width="1536" height="1024" fill="#cbbda8"/><image href="${completeView?painting:paper}" width="1536" height="1024" preserveAspectRatio="none"/>${completeView?'':`<image href="${painting}" width="1536" height="1024" preserveAspectRatio="none" clip-path="url(#paintedReveal)" />${names}<polyline class="plan-trail" points="" opacity="0" fill="none" stroke="#a12c24" stroke-width="8" stroke-dasharray="13 19" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#plRouteArrow)" pointer-events="none"/>${marks}<g class="plan-player" transform="translate(${pos.x} ${pos.y}) rotate(${pos.angle})" pointer-events="none"><circle r="22" fill="#7e302126" stroke="#7e3021" stroke-width="4"/><circle r="10" fill="#7e3021" stroke="#dfd1bb" stroke-width="2"/><path d="M0 -39 L-10 -24 L10 -24 Z" fill="#7e3021" stroke="#dfd1bb" stroke-width="2" stroke-linejoin="round"/></g>`}<text x="78" y="960" font-size="39" font-family="'Yu Mincho',serif" font-weight="600" fill="#49382e" stroke="#d3c5af" stroke-width="5" paint-order="stroke">1F　｜　${rooms[current].name}</text></svg>${!completeView&&!walking&&planned?'<span class="plan-confirm-hint">もう一度タップして移動</span>':''}</div>`;
  }
- const messageEl=layer.querySelector('.plan-message');if(messageEl)messageEl.textContent=reactionActive?reaction.text:desc+(!reading&&d&&desc!=='ではあなたの行動をお聞かせください。'?'\nではあなたの行動をお聞かせください。':'');
+ const messageEl=layer.querySelector('.plan-message');if(messageEl)messageEl.textContent=reactionActive?reaction.text:desc;
  const nameEl=layer.querySelector('.door-speaker-name');if(nameEl&&reactionActive)nameEl.textContent=reaction.speaker;
  const next=layer.querySelector('.door-next');
- const finishReading=()=>{if(!reading||transitioning)return;if(reaction&&!reactionActive){reactionActive=true;opts.onNarration?.(reaction.speaker+'：'+reaction.text);render();return}if(reactionActive){reaction=null;reactionActive=false;message='ではあなたの行動をお聞かせください。';reading=false;render();return}reading=false;const choices=layer.querySelector('.plan-actions'),narration=layer.querySelector('.door-narration');if(choices)choices.hidden=false;if(next)next.hidden=true;narration?.classList.remove('door-reading');if(messageEl)messageEl.textContent=desc+'\nではあなたの行動をお聞かせください。';choices?.animate?.([{opacity:0},{opacity:1}],{duration:240,easing:'ease-out'});};
+ const finishReading=()=>{if(!reading||transitioning)return;if(reaction&&!reactionActive){reactionActive=true;opts.onNarration?.(reaction.speaker+'：'+reaction.text);render();return}reading=false;const choices=layer.querySelector('.plan-actions'),narration=layer.querySelector('.door-narration');if(choices)choices.hidden=false;if(next)next.hidden=true;narration?.classList.remove('door-reading');choices?.animate?.([{opacity:0},{opacity:1}],{duration:240,easing:'ease-out'});};
  if(next)next.onclick=finishReading;
  const scene=layer.querySelector('.door-scene');if(scene)scene.onclick=e=>{if(!e.target.closest('button'))finishReading()};
  layer.querySelector('.plan-close').onclick=dismiss;
@@ -190,7 +194,6 @@ function mount(parent,model,opts){
  layer.querySelectorAll('[data-action]').forEach(el=>el.onclick=async()=>{
   if(!d||walking||transitioning||reading)return;
   const action=el.dataset.action;
-  reaction=null;reactionActive=false;
   if(action==='skill'){opts.onSkill?.(d.id);return}
   const token=epoch,stage=layer.querySelector('.door-stage');
   transitioning=true;layer.querySelectorAll('button').forEach(b=>b.disabled=true);
@@ -202,7 +205,7 @@ function mount(parent,model,opts){
     if(res.cost)opts.onTime?.(res.cost);
     if(res.ok&&(action==='open'||action==='close'))await PreviewDoor.swing(stage,action);
     else if(action==='open'&&model.status(d.id)==='locked')await PreviewDoor.swing(stage,'locked');
-    if(token===epoch){message=PreviewDoorNarration.result(action,res,model.status(d.id),current===d.to,d.id);if(message){reading=true;opts.onNarration?.(message);}reaction=opts.onDoorReaction?.({room:current,doorId:d.id,action,status:model.status(d.id),ok:res.ok})||null;reactionActive=false;}
+    if(token===epoch){const status=model.status(d.id);reaction=opts.onDoorReaction?.({room:current,doorId:d.id,action,status,ok:res.ok})||null;reactionActive=false;message=PreviewDoorNarration.result(action,res,status,current===d.to,d.id);if(message){if(!reaction&&res.ok)message=withPrompt(message,{phase:action,room:current,doorId:d.id,status});reading=true;opts.onNarration?.(message);}}
    }
   }finally{if(action==='move')opts.onEnterStop?.();if(token===epoch){transitioning=false;render()}}
  });

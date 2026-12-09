@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.2.0',npc='志乃',title='返事';
+const VERSION='0.3.0',npc='志乃',title='返事';
 const intro=[
  ['','十月二十四日。三日前に届いた手紙を頼りに、あなたは郊外の古い洋館を訪れました。'],
  ['','依頼人は、傍らに立つ志乃という女性。亡くなった祖父の遺品を引き取りたいという、ささやかな頼みです。'],
@@ -68,6 +68,15 @@ function doorReaction({room,doorId,action,status,ok}){
  else line='あ、そちらじゃないです。客間は廊下の左の突き当たりに近い方です。';
  return {speaker:npc,text:line,portrait:'../assets/tachie/trial_b.png'};
 }
+// A question is part of the scene's writing, not an automatic UI suffix.
+// Most observations and all skill results need no question at all.
+function decisionPrompt({phase,room,doorId,status}){
+ if(doorId!=='a')return '';
+ if(phase==='arrival'&&room==='hall'&&status==='closed')return 'どうしますか。';
+ if(phase==='open'&&room==='hall'&&status==='open')return 'このまま中へ入りますか。';
+ if(phase==='arrival'&&room==='guest'&&status==='open')return '廊下へ出ますか。';
+ return '';
+}
 function mapOnly(room){return room==='hall'}
-window.PreviewScenario={VERSION,title,npc,intro,spots,arrival,talk,decision,choices,ending,rollText,doorReaction,mapOnly};
+window.PreviewScenario={VERSION,title,npc,intro,spots,arrival,talk,decision,choices,ending,rollText,doorReaction,decisionPrompt,mapOnly};
 })();
