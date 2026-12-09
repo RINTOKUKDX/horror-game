@@ -43,6 +43,7 @@
 //   b.aimLook(横の角度, 縦の角度)  今の画角のまま、カメラをその場で右・上へ向ける（度。照準のミニゲーム用。すぐ効く）。b.aimLook(null) でゆっくり戻す
 //   b.focusSee([id…], 透かさないキャラのid)  狙う時：このキャラたち（敵）をしっかり見せる。隠す物は低くても透かし、隠すキャラ（味方など）も透かす（3Dキャラの ghost）。b.focusSee(null) で戻す
 //   b.snapView()  なめらかに追わず、決めた画角へ今すぐ切り替える（カット割り）
+//   b.crossfade(秒)  今の画角を「前のカメラ」として残し、秒をかけて新しい画角へ溶かす（前のカメラも b.viewOld(v) で動かし続けられる）
 //   b.getView() → 今の画角 { tilt, yaw, dist, lookY, pitch }（指で動かした後の値。画角を登録する時に使う）
 //   b.focus(c, r, h)  そのマス（小数も可）・高さ h を画面の中心へなめらかに（追うのはやめる。follow で戻る）
 //   b.follow(id, ox, oz)  キャラを追う（立つ高さも含めて画面の中心へ）。ox・oz＝見る所をキャラからずらす（マス）。null でやめる
@@ -66,7 +67,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.44.0';
+var VERSION = '0.45.0';
 var WALK0 = .32;   // 歩きの動きが合う、もとの1マスの秒数
 
 var DEFAULTS = {
@@ -794,19 +795,42 @@ function create(opt){
       p.g.position.y = p.y + Math.sin(a)*.25*p.sway + bob; p.g.rotation.z = Math.sin(a*.7)*.012*p.sway; p.g.rotation.x = Math.cos(a*.5)*.01*p.sway; });
     var F = followId && units[followId];
     if (F){ cam.gx = F.x + cam.ox; cam.gz = F.z + cam.oz; cam.gfy = F.y; }
-    cam.tx = ease(cam.tx, cam.gx, C.follow, dt); cam.tz = ease(cam.tz, cam.gz, C.follow, dt); cam.fy = ease(cam.fy, cam.gfy, C.follow, dt);
-    cam.tilt = ease(cam.tilt, cam.gt, C.ease, dt); cam.dist = ease(cam.dist, cam.gd, C.ease, dt);
-    cam.yaw += angDiff(cam.yaw, cam.gy) * (1 - Math.exp(-C.ease*dt));
-    var tr = cam.tilt*Math.PI/180, yr = cam.yaw*Math.PI/180, hd = Math.cos(tr)*cam.dist;
-    camera.position.set(cam.tx + Math.sin(yr)*hd, Math.sin(tr)*cam.dist + cam.fy, cam.tz + Math.cos(yr)*hd);
-    cam.ly = ease(cam.ly, cam.gly, C.ease, dt);
-    camera.lookAt(cam.tx, .4 + cam.ly + cam.fy, cam.tz);
-    cam.pi = ease(cam.pi, cam.gpi, C.ease, dt); if (cam.pi > .01) camera.rotateX(cam.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
+    placeCam(cam, camera, dt);
     if (!aimL.on){ aimL.x = ease(aimL.x, 0, C.ease, dt); aimL.y = ease(aimL.y, 0, C.ease, dt); }
     if (Math.abs(aimL.x) > .001 || Math.abs(aimL.y) > .001){ camera.rotateY(-aimL.x*Math.PI/180); camera.rotateX(aimL.y*Math.PI/180); }   // 照準のミニゲーム：その場で向きを変える
-    MistFog.attach(scene); MistFog.tick(now); dome.position.copy(camera.position);
+    MistFog.attach(scene); MistFog.tick(now);
+    if (xf){   // 重ねて切り替え中：前のカメラも動かし続けて描き、上に重ねて薄くしていく
+      placeCam(xf.st, xf.cam, dt); dome.position.copy(xf.cam.position);
+      R.setRenderTarget(xf.rt); R.render(scene, xf.cam); R.setRenderTarget(null);
+    }
+    dome.position.copy(camera.position);
     R.render(scene, camera);
+    if (xf){ xf.t += dt; var xk = Math.min(1, xf.t/xf.d); xf.mat.opacity = 1 - xk*xk*(3 - 2*xk);
+      var ac = R.autoClear; R.autoClear = false; R.render(xf.qs, xf.qc); R.autoClear = ac;
+      if (xk >= 1) endCrossfade(); }
   }
+  function placeCam(st, cm, dt){   // 見る所・角度・距離を目標へなめらかに寄せて、カメラ cm を置く（st＝そのカメラの状態）
+    st.tx = ease(st.tx, st.gx, C.follow, dt); st.tz = ease(st.tz, st.gz, C.follow, dt); st.fy = ease(st.fy, st.gfy, C.follow, dt);
+    st.tilt = ease(st.tilt, st.gt, C.ease, dt); st.dist = ease(st.dist, st.gd, C.ease, dt);
+    st.yaw += angDiff(st.yaw, st.gy) * (1 - Math.exp(-C.ease*dt));
+    var tr = st.tilt*Math.PI/180, yr = st.yaw*Math.PI/180, hd = Math.cos(tr)*st.dist;
+    cm.position.set(st.tx + Math.sin(yr)*hd, Math.sin(tr)*st.dist + st.fy, st.tz + Math.cos(yr)*hd);
+    st.ly = ease(st.ly, st.gly, C.ease, dt);
+    cm.lookAt(st.tx, .4 + st.ly + st.fy, st.tz);
+    st.pi = ease(st.pi, st.gpi, C.ease, dt); if (st.pi > .01) cm.rotateX(st.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
+  }
+  // ===== 重ねて切り替え（ディゾルブ）：今のカメラを「前のカメラ」として残し、sec 秒かけて新しいカメラの絵へ溶かす。前のカメラは viewOld で動かし続けられる =====
+  var xf = null;
+  function crossfade(sec){
+    endCrossfade();
+    var sz = R.getDrawingBufferSize(new THREE.Vector2());
+    var rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type:THREE.HalfFloatType, samples:R.capabilities.isWebGL2 ? 4 : 0 });
+    var mat = new THREE.MeshBasicMaterial({ map:rt.texture, transparent:true, depthTest:false, depthWrite:false, opacity:1 });
+    var qs = new THREE.Scene(); qs.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    xf = { st:Object.assign({}, cam), cam:camera.clone(), rt:rt, mat:mat, qs:qs, qc:new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), t:0, d:Math.max(.1, sec || 1) };
+  }
+  function endCrossfade(){ if (!xf) return; xf.rt.dispose(); xf.mat.dispose(); xf.qs.children[0].geometry.dispose(); xf = null; }
+  function viewOld(v){ if (!xf) return; var c = xf.st; if (v.tilt!=null) c.gt = v.tilt; if (v.yaw!=null) c.gy = v.yaw; if (v.dist!=null) c.gd = v.dist; c.gly = v.lookY || 0; c.gpi = v.pitch || 0; }
   // ===== 手前の物を薄くする：カメラからキャラと動けるマスへ線を引き、間にある物を薄くする =====
   var seeT = 0, sRay = new THREE.Ray(), sv = new THREE.Vector3(), sh = new THREE.Vector3();
   var focusIds = null, focusKeep = [], ghosted = {};
@@ -941,7 +965,7 @@ function create(opt){
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, limit:limit, pan:pan, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    level:level, height:height, stand:stand, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, snapView:function(){ cam.tx = cam.gx; cam.tz = cam.gz; cam.fy = cam.gfy; cam.tilt = cam.gt; cam.dist = cam.gd; cam.yaw = cam.gy; cam.ly = cam.gly; cam.pi = cam.gpi; },   // なめらかに追わず、今すぐその画角へ（カットの切り替え）
+    level:level, height:height, stand:stand, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, crossfade:crossfade, viewOld:viewOld, snapView:function(){ cam.tx = cam.gx; cam.tz = cam.gz; cam.fy = cam.gfy; cam.tilt = cam.gt; cam.dist = cam.gd; cam.yaw = cam.gy; cam.ly = cam.gly; cam.pi = cam.gpi; },   // なめらかに追わず、今すぐその画角へ（カットの切り替え）
     getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
