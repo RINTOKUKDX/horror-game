@@ -4,12 +4,13 @@
 //   <script src="../assets/store/asset-store-panel.js"></script>
 //   AssetStorePanel.open({ parent, closable:true, onClose })  → { close }
 //   ・ZIPを取り込む（いくつでも選べる・順番に入れる）／フォルダから／ファイルを足す（入れる場所を選ぶ）／ZIPでバックアップ／全部消す
+//   ・ゲームの素材フォルダ以外にできたフォルダは「入れる場所へ移す」でまとめて移せる
 //   ・フォルダごとに開いて、試す（音・画像）・上書き・削除（削除と全部消すは2回押す）
 //   ・同じ場所の素材は上書きするか選べる（端末に覚える）
 //   ・「一覧をコピー」で、倉庫の素材の場所の一覧と使い方をコピー（ChatGPT などに渡す用）
 (function(){
   'use strict';
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var KEY = 'assetStorePanel';
   var FOLDERS = ['sfx', 'se', 'bg', 'bgm', 'model3d', 'chara', 'tachie', 'event', 'fx', 'nakoto', 'scenario'];
   var FOLDER_NAMES = { sfx:'効果音', se:'効果音（se）', bg:'背景', bgm:'BGM', model3d:'3Dモデル', chara:'キャラ', tachie:'立ち絵', event:'イベント絵', fx:'演出', nakoto:'机メニュー', scenario:'シナリオ', dice:'ダイス' };
@@ -156,6 +157,12 @@
           fb.appendChild(h('span', 'asp-stat', g.length + '件・' + mb(size)));
           fb.onclick = function(){ openFold[f] = !openFold[f]; render(); };
           list.appendChild(fb);
+          if (f !== '（いちばん上）' && (f.indexOf('/') > 0 || (FOLDERS.indexOf(f) < 0 && !FOLDER_NAMES[f]))){   // ゲームの素材フォルダ以外・フォルダの中のフォルダ
+            var to = O.folder, mv = h('button', '', '↳ この' + g.length + '件を「' + (FOLDER_NAMES[to] || to) + '（' + to + '）」へ移す');
+            mv.style.cssText = 'margin:2px 0 6px 18px;font-size:12px;min-height:32px';
+            mv.onclick = function(){ if (!busy) run('移しています', S.moveFolder(f, to, prog).then(function(n){ return '「' + f + '」の' + n + '件を ' + to + ' へ移しました'; })); };
+            list.appendChild(mv);
+          }
           if (openFold[f]) g.forEach(function(r){ list.appendChild(row(r)); });
         });
       });

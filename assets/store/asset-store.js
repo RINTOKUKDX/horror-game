@@ -14,6 +14,7 @@
 //   しまう・消す
 //     AssetStore.put(path, blob, { overwrite })  → Promise<'added'|'replaced'|'skipped'>
 //     AssetStore.remove(path) / clear()
+//     AssetStore.moveFolder(from, to, onProgress)  フォルダの中身をまとめて移す（平らに並べる）
 //     AssetStore.importZip(file, opt) / importFiles(files, opt)   opt：{ overwrite:true, folder:'sfx', onProgress(done, total, name) }
 //     AssetStore.backup(onProgress) → Promise<Blob>   全部をZIPに（assets/〇〇 の形）
 //   見る
@@ -25,7 +26,7 @@
 (function(){
   'use strict';
   if (window.AssetStore) return;
-  var VERSION = '1.0.0';
+  var VERSION = '1.1.0';
   var DB = 'assetStore', STORE = 'files', CH = 'assetStore', RELOAD_KEY = 'assetStore:reloaded';
   var me = (document.currentScript && document.currentScript.src) || '';
   var ROOT = me ? me.replace(/assets\/store\/asset-store\.js.*$/, '') : new URL('./', location.href).href;
@@ -157,10 +158,18 @@
     paths.forEach(function(x){ if (x.hadAssets) return; if (x.s.length < 2) deep = false; else tops[x.s[0]] = 1; });
     var t = Object.keys(tops);
     if (deep && t.length === 1 && !KNOWN_TOP.test(t[0])) paths.forEach(function(x){ if (!x.hadAssets) x.s = x.s.slice(1); });
+    // 入れる場所が決まっていて、ゲームの素材フォルダ（sfx・bg…）で始まらない物は、入れる場所の直下に平らに並べる
+    // （ZIPの中の「Airport/〇〇.mp3」なども sfx/〇〇.mp3 へ。同じ名前が重なる時だけ「Airport_〇〇.mp3」）
+    var F = folder ? norm(folder).split('/').filter(Boolean) : [], seen = {};
     return paths.map(function(x){
       var s = x.s.slice();
-      if (s.length === 1 && folder) s.unshift.apply(s, norm(folder).split('/').filter(Boolean));
-      return s.join('/').normalize('NFC');
+      if (F.length && (s.length === 1 || !KNOWN_TOP.test(s[0]))){
+        var name = s[s.length - 1], key = F.concat(name).join('/').normalize('NFC');
+        if (seen[key] && s.length > 1) name = s.slice(0, -1).join('_') + '_' + name;
+        s = F.concat(name);
+      }
+      var out = s.join('/').normalize('NFC'); seen[out] = 1;
+      return out;
     });
   }
   function persist(){ try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(_){} }
@@ -215,6 +224,24 @@
 
     put:function(p, blob, opt){ persist(); return putOne(p, blob, !(opt && opt.overwrite === false)).then(function(r){ return changed(true).then(function(){ return r; }); }); },
     remove:function(p){ p = norm(p); return tx('readwrite', function(s){ s.delete(p); }).then(function(){ return changed(true); }); },
+    // フォルダの中身をまとめて別のフォルダへ移す（中のフォルダは名前を _ でつなげて平らに。同じ名前があれば「元のフォルダ名_」を付ける）
+    moveFolder:function(from, to, onProgress){
+      from = norm(from); to = norm(to);
+      return index().then(function(ix){
+        var list = Object.keys(ix).filter(function(p){ return p.indexOf(from + '/') === 0; }), i = 0, moved = 0;
+        function next(){
+          if (i >= list.length) return changed(true).then(function(){ return moved; });
+          var p = list[i++], rest = p.slice(from.length + 1).split('/').join('_'), q = to + '/' + rest;
+          if (ix[q] && q !== p) q = to + '/' + from.split('/').pop() + '_' + rest;
+          if (onProgress) onProgress(i - 1, list.length, p);
+          return window.AssetStore.get(p).then(function(b){
+            if (!b) return;
+            return putOne(q, b, true).then(function(){ return tx('readwrite', function(s){ s.delete(p); }); }).then(function(){ delete idx[p]; moved++; });
+          }).then(next);
+        }
+        return next();
+      });
+    },
     clear:function(){ return tx('readwrite', function(s){ s.clear(); }).then(function(){ return changed(true); }); },
 
     importFiles:function(files, opt){
