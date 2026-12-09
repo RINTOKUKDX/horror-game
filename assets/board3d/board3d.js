@@ -67,7 +67,7 @@ import { mergeGeometries } from '../lib/three/jsm/utils/BufferGeometryUtils.js';
 import * as XrayOutline from './xray-outline.js';
 import { clone as skClone } from '../lib/three/jsm/utils/SkeletonUtils.js';   // 半透明の分身（移動の下見）を作る   // 物の向こうのキャラの輪郭を光らせる
 
-var VERSION = '0.45.0';
+var VERSION = '0.46.0';
 var WALK0 = .32;   // 歩きの動きが合う、もとの1マスの秒数
 
 var DEFAULTS = {
@@ -805,7 +805,7 @@ function create(opt){
     }
     dome.position.copy(camera.position);
     R.render(scene, camera);
-    if (xf){ xf.t += dt; var xk = Math.min(1, xf.t/xf.d); xf.mat.opacity = 1 - xk*xk*(3 - 2*xk);
+    if (xf){ xf.t += dt; var xk = Math.min(1, xf.t/xf.d); xf.mat.opacity = 1 - xk*xk*xk*(xk*(xk*6 - 15) + 10);   // 出だしと終わりをよりゆっくり（新しい絵がふわっと出る）
       var ac = R.autoClear; R.autoClear = false; R.render(xf.qs, xf.qc); R.autoClear = ac;
       if (xk >= 1) endCrossfade(); }
   }
@@ -820,16 +820,26 @@ function create(opt){
     st.pi = ease(st.pi, st.gpi, C.ease, dt); if (st.pi > .01) cm.rotateX(st.pi*Math.PI/180);   // 見上げる（カメラはその場で上を向く）
   }
   // ===== 重ねて切り替え（ディゾルブ）：今のカメラを「前のカメラ」として残し、sec 秒かけて新しいカメラの絵へ溶かす。前のカメラは viewOld で動かし続けられる =====
-  var xf = null;
-  function crossfade(sec){
-    endCrossfade();
+  var xf = null, xfKit = null;
+  function xfPrep(){   // 重ねるための下準備（絵をためる所・重ねる板）。前もって一度だけ作り、描き方も先に覚えさせておく（重ねる瞬間にカクつかないように）
     var sz = R.getDrawingBufferSize(new THREE.Vector2());
-    var rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type:THREE.HalfFloatType, samples:R.capabilities.isWebGL2 ? 4 : 0 });
-    var mat = new THREE.MeshBasicMaterial({ map:rt.texture, transparent:true, depthTest:false, depthWrite:false, opacity:1 });
-    var qs = new THREE.Scene(); qs.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
-    xf = { st:Object.assign({}, cam), cam:camera.clone(), rt:rt, mat:mat, qs:qs, qc:new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), t:0, d:Math.max(.1, sec || 1) };
+    if (xfKit && xfKit.w === sz.x && xfKit.h === sz.y) return xfKit;
+    if (xfKit){ xfKit.rt.dispose(); }
+    var rt = new THREE.WebGLRenderTarget(sz.x, sz.y, { type:THREE.HalfFloatType });
+    var mat = xfKit ? xfKit.mat : new THREE.MeshBasicMaterial({ transparent:true, depthTest:false, depthWrite:false, opacity:0 });
+    mat.map = rt.texture; mat.needsUpdate = true;
+    var qs = xfKit ? xfKit.qs : new THREE.Scene(); if (!xfKit) qs.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat));
+    xfKit = { w:sz.x, h:sz.y, rt:rt, mat:mat, qs:qs, qc:xfKit ? xfKit.qc : new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) };
+    try{ R.setRenderTarget(rt); R.render(scene, camera); R.setRenderTarget(null); var ac = R.autoClear; R.autoClear = false; mat.opacity = 0; R.render(qs, xfKit.qc); R.autoClear = ac; if (R.compile){ R.compile(qs, xfKit.qc); R.compile(scene, camera); }   // 画面の外の物（遠くの巨体など）の描き方も先に覚えさせる
+      scene.traverse(function(o){ var m = o.material; if (m && R.initTexture) [].concat(m).forEach(function(x){ ['map','normalMap','roughnessMap','emissiveMap','alphaMap'].forEach(function(k){ if (x[k]) R.initTexture(x[k]); }); }); }); }catch(_){ R.setRenderTarget(null); }
+    return xfKit;
   }
-  function endCrossfade(){ if (!xf) return; xf.rt.dispose(); xf.mat.dispose(); xf.qs.children[0].geometry.dispose(); xf = null; }
+  function crossfade(sec){
+    endCrossfade(); var K = xfPrep();
+    xf = { st:Object.assign({}, cam), cam:camera.clone(), rt:K.rt, mat:K.mat, qs:K.qs, qc:K.qc, t:0, d:Math.max(.1, sec || 1) };
+    K.mat.opacity = 1;
+  }
+  function endCrossfade(){ if (!xf) return; xf.mat.opacity = 0; xf = null; }
   function viewOld(v){ if (!xf) return; var c = xf.st; if (v.tilt!=null) c.gt = v.tilt; if (v.yaw!=null) c.gy = v.yaw; if (v.dist!=null) c.gd = v.dist; c.gly = v.lookY || 0; c.gpi = v.pitch || 0; }
   // ===== 手前の物を薄くする：カメラからキャラと動けるマスへ線を引き、間にある物を薄くする =====
   var seeT = 0, sRay = new THREE.Ray(), sv = new THREE.Vector3(), sh = new THREE.Vector3();
@@ -965,7 +975,7 @@ function create(opt){
 
   return { moveProp:moveProp, setSky:setSky, setSurface:setSurface, setLighting:setLighting, lighting:function(){ return mode; }, showGrid:function(on){ gridGoal = on ? 1 : 0; }, tune:tune, setStage:setStage, addProp:addProp, addScenery:addScenery, lookUp:function(d){ cam.gpi = Math.max(0, Math.min(C.maxPitch, d||0)); }, pitch:function(){ return cam.gpi; }, addUnit:addUnit, removeUnit:removeUnit, moveUnit:moveUnit, faceUnit:faceUnit, setLight:setLight,
     follow:follow, focus:focus, limit:limit, pan:pan, mapBounds:mapBounds, view:view, aimLook:aimLook, focusSee:focusSee, screenPos:screenPos, cellScreen:cellScreen, markCells:markCells, yaw:function(){ return cam.gy; },
-    level:level, height:height, stand:stand, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, crossfade:crossfade, viewOld:viewOld, snapView:function(){ cam.tx = cam.gx; cam.tz = cam.gz; cam.fy = cam.gfy; cam.tilt = cam.gt; cam.dist = cam.gd; cam.yaw = cam.gy; cam.ly = cam.gly; cam.pi = cam.gpi; },   // なめらかに追わず、今すぐその画角へ（カットの切り替え）
+    level:level, height:height, stand:stand, jumpUnit:jumpUnit, ghost:ghost, zone:zone, turnMark:turnMark, crossfade:crossfade, crossfadePrep:xfPrep, viewOld:viewOld, snapView:function(){ cam.tx = cam.gx; cam.tz = cam.gz; cam.fy = cam.gfy; cam.tilt = cam.gt; cam.dist = cam.gd; cam.yaw = cam.gy; cam.ly = cam.gly; cam.pi = cam.gpi; },   // なめらかに追わず、今すぐその画角へ（カットの切り替え）
     getView:function(){ return { tilt:cam.gt, yaw:cam.gy, dist:cam.gd, lookY:cam.gly, pitch:cam.gpi }; }, fadeOutUnit:fadeOutUnit, setShadows:setShadows, pick:pick, dispose:dispose,
     pause:function(on){ paused = !!on; }, cellWorld:function(c, r, h){ return { x:cx(c), y:stand(Math.round(c), Math.round(r)) + (h || 0), z:cz(r) }; },
     isBlocked:function(c, r){ return !!blocked[r*100+c]; }, chara:function(id){ var U = units[id]; return U ? U.k3 : null; }, unit:function(id){ var U = units[id]; return U ? { c:U.c, r:U.r, dir:U.dir } : null; },
