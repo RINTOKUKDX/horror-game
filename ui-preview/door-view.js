@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.2.0',ART='door-wide.webp?v=0.2.0',OPEN=82;
+const VERSION='0.3.0',ART='door-wide.webp?v=0.2.0',OPEN=82;
 const CSS=`
 .door-preview{display:grid;place-items:center;overflow:hidden;container-type:size;background:#090d10!important;padding:0;min-height:40px}
 .door-stage{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);isolation:isolate;width:max(100cqw,200cqh);height:max(50cqw,100cqh);overflow:hidden;background:#080b0e;perspective:140cqh}
@@ -32,6 +32,7 @@ function html({open=false,room='',reverse=false}={}){
  return `<div class="plan-doorart door-preview"><div class="door-stage${reverse?' reverse':''}" data-open="${open}" role="img" aria-label="${open?'開いた扉とその奥の景色':'閉じた木製扉'}"><div class="door-frame-art"></div><div class="door-opening"><div class="door-room"${room?' style="background-image:url(&quot;'+room+'&quot;)"':''}></div></div><div class="door-leaf"></div></div></div>`;
 }
 function se(name,ms){
+ if(window.PreviewSE?.play(name,ms,.78))return;
  try{if(sound){sound.pause();clearInterval(soundTimer)}const a=new Audio('../assets/sfx/'+encodeURIComponent(name)+'.mp3');sound=a;a.volume=.8;const play=a.play();play?.catch?.(()=>{});const t=performance.now();soundTimer=setInterval(()=>{const remain=ms-(performance.now()-t);if(remain<=0){clearInterval(soundTimer);a.pause();if(sound===a)sound=null;}else if(remain<150){try{a.volume=.8*remain/150}catch{}}},35);}catch{}
 }
 const reduced=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -41,7 +42,7 @@ async function swing(stage,kind){
  const leaf=stage.querySelector('.door-leaf');
  if(kind==='locked'){se('開かないドア1',700);await animation(leaf,[{transform:'translateX(0)'},{transform:'translateX(1.8%)'},{transform:'translateX(-.8%)'},{transform:'translateX(1%)'},{transform:'translateX(0)'}],{duration:440,easing:'ease-in-out'});return}
  const opening=kind==='open',duration=opening?1150:750;
- se(opening?'古びたドアを開ける':'ドアを閉める1',duration);
+ se(opening?'old_wood_BR_door':'close_door_slowly',duration);
  stage.dataset.moving='true';
  await animation(leaf,[{transform:'rotateY('+(opening?0:OPEN)+'deg)',filter:'brightness('+(opening?1:.78)+')'},{transform:'rotateY('+(opening?OPEN:0)+'deg)',filter:'brightness('+(opening?.78:1)+')'}],{duration,easing:'cubic-bezier(.37,.03,.25,1)',fill:'forwards'});
  stage.dataset.open=String(opening);delete stage.dataset.moving;
@@ -53,13 +54,20 @@ async function enter(stage,host,reveal){
  const overlay=document.createElement('div');overlay.className='door-transit';
  const clone=stage.cloneNode(true),x=a.left-b.left,y=a.top-b.top;
  Object.assign(clone.style,{width:a.width+'px',height:a.height+'px',left:x+'px',top:y+'px'});overlay.append(clone);host.append(overlay);
- const scale=Math.max(b.width/(a.width*.19119),b.height/(a.height*.7917))*1.10;
- const center=stage.classList.contains('reverse')?.485:.515;
+ const scale=Math.max(b.width/(a.width*.19119*.92),b.height/(a.height*.7917))*1.10;
+ const center=stage.classList.contains('reverse')?.465:.535;
  const tx=b.width/2-x-a.width*center*scale,ty=b.height/2-y-a.height*.50*scale;
  try{
-  await Promise.all([animation(overlay,[{opacity:0},{opacity:1}],{duration:180,fill:'forwards'}),animation(clone,[{transform:'translate(0px,0px) scale(1)'},{transform:'translate('+tx+'px,'+ty+'px) scale('+scale+')'}],{duration:850,easing:'cubic-bezier(.32,.06,.2,1)',fill:'forwards'})]);
+  // Hold at the threshold, then advance slowly with two subtle steps.
+  await Promise.all([animation(overlay,[{opacity:0},{opacity:1}],{duration:220,fill:'forwards'}),animation(clone,[
+   {transform:'translate(0px,0px) scale(1)',offset:0},
+   {transform:'translate('+tx*.035+'px,'+ty*.035+'px) scale('+(1+(scale-1)*.035)+')',offset:.19},
+   {transform:'translate('+tx*.25+'px,'+(ty*.25+3)+'px) scale('+(1+(scale-1)*.25)+')',offset:.47},
+   {transform:'translate('+tx*.60+'px,'+(ty*.60-2)+'px) scale('+(1+(scale-1)*.60)+')',offset:.74},
+   {transform:'translate('+tx+'px,'+ty+'px) scale('+scale+')',offset:1}
+  ],{duration:2400,easing:'ease-in-out',fill:'forwards'})]);
   reveal();
-  await animation(overlay,[{opacity:1},{opacity:0}],{duration:320,easing:'ease-in-out',fill:'forwards'});
+  await animation(overlay,[{opacity:1},{opacity:0}],{duration:650,easing:'ease-in-out',fill:'forwards'});
  }finally{overlay.remove()}
 }
 window.PreviewDoor={VERSION,init,html,swing,enter};

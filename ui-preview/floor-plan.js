@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.9.0';
+const VERSION='0.10.0';
 const rooms={hall:{name:'廊下',bg:'../assets/bg/corridor.webp',clip:'M420 440 L1089 440 L1095 522 L1002 528 L1002 516 L888 516 L895 750 L913 786 L891 790 L891 887 L716 887 L716 789 L683 787 L685 752 L714 752 L714 517 L422 526 Z',label:[765,493],pos:[801,653]},guest:{name:'客間',bg:'../assets/bg/house.webp',clip:'M165 315 L230 269 L264 263 L264 198 L343 198 L378 155 L464 154 L510 201 L575 202 L585 453 L428 453 L422 452 L266 456 L266 439 L228 420 L174 410 Z',label:[413,374],pos:[346,322]}};
 const doors=[{id:'a',from:'hall',to:'guest',x:470,y:445,side:-1,material:'木製',initial:'closed'},{id:'b',from:'hall',to:null,x:732,y:445,side:-1,material:'木製',initial:'locked'},{id:'c',from:'hall',to:null,x:465,y:521,side:1,material:'木製',initial:'locked'},{id:'d',from:'hall',to:null,x:668,y:521,side:1,material:'木製',initial:'unconnected'},{id:'e',from:'hall',to:null,x:1027,y:521,side:1,material:'木製',initial:'unconnected'},{id:'f',from:'hall',to:null,x:1090,y:480,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'g',from:'hall',to:null,x:714,y:666,side:1,rot:90,material:'木製',initial:'unconnected'},{id:'h',from:'hall',to:null,x:890,y:666,side:1,rot:90,material:'木製',initial:'unconnected'}];
 function createState(){
@@ -57,12 +57,13 @@ const css=`
 .plan-head .plan-close,.door-top .plan-close{min-width:34px;padding:0 8px;font-size:22px}
 .plan-head button:disabled,.door-scene button:disabled{opacity:.45;pointer-events:none}
 .plan-preview-toggle[aria-pressed=true]{background:#5d4935}
-.plan-map{display:block;width:100%;height:100%;overflow:visible}
+.plan-map{display:block;width:100%;height:100%;overflow:visible}.plan-confirm-hint{position:absolute;bottom:2.5%;right:4%;font:clamp(10px,2.8cqh,15px) serif;color:#50372b;background:#cbbda8d9;padding:4px 8px;pointer-events:none}
 .plan-target{cursor:pointer;outline:none}.plan-target .hit{fill:transparent;stroke:none}
 .plan-target .halo,.plan-target .select-ring{opacity:0;pointer-events:none;transition:opacity .15s}
 .plan-target.active .halo,.plan-target.active .select-ring,.plan-target:focus-visible .select-ring{opacity:1}
 .plan-target.active .mark,.plan-target:focus-visible .mark{stroke:#802e25;stroke-width:4.5;fill:#b79575}
 .plan-target[aria-disabled=true]{opacity:.53}
+.plan-sheet.map-curling{visibility:hidden}.map-curl-canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4}
 #planLayer[data-view="door"]{display:block;background:#080b0d}
 .door-scene{position:absolute;inset:0;isolation:isolate;overflow:hidden}
 .door-scene .door-preview{position:absolute;inset:0;width:100%;height:100%;border:0;box-shadow:none}
@@ -81,28 +82,34 @@ function mount(parent,model,opts){
  PreviewDoor.init();
  if(!document.getElementById('planStyle')){const style=document.createElement('style');style.id='planStyle';style.textContent=css;document.head.append(style);}
  const layer=document.createElement('div');layer.id='planLayer';layer.hidden=true;layer.setAttribute('role','dialog');layer.setAttribute('aria-modal','true');layer.setAttribute('aria-label','見取り図');parent.append(layer);
- let selected=null,message='',completeView=false,walking=false,frame=0,target=null,soundPlaying=false,transitioning=false,epoch=0;
- function close(){epoch++;transitioning=false;cancelWalk();layer.hidden=true;opts.onClose?.();}
- function open(){epoch++;transitioning=false;cancelWalk();selected=null;message='';completeView=false;layer.hidden=false;render();}
+ let selected=null,message='',completeView=false,walking=false,frame=0,target=null,soundPlaying=false,transitioning=false,epoch=0,planned=null,previewFrame=0;
+ function cancelPreview(){if(previewFrame)cancelAnimationFrame(previewFrame);previewFrame=0;planned=null;}
+ function close(){epoch++;transitioning=false;cancelPreview();cancelWalk();layer.hidden=true;opts.onClose?.();}
+ function open(){epoch++;transitioning=false;cancelPreview();cancelWalk();selected=null;message='';completeView=false;layer.hidden=false;render();paper(true);}
+ function paper(opening,after){const token=epoch;transitioning=true;opts.onPaper?.(opening);Promise.resolve(opts.onMapCurl?.(layer,opening)).catch(()=>{}).then(()=>{if(token!==epoch||layer.hidden)return;transitioning=false;after?.()});}
+ function dismiss(){if(walking||transitioning)return;if(layer.dataset.view==='map'){cancelPreview();paper(false,close)}else close();}
  function cancelWalk(){if(frame)cancelAnimationFrame(frame);frame=0;if(soundPlaying)opts.onWalkStop?.();soundPlaying=false;walking=false;target=null;}
  function arrive(id){
-  const token=epoch;transitioning=true;
-  const finish=()=>{
-   if(token!==epoch||layer.hidden)return;
-   selected=id;target=null;transitioning=false;render();
-   if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
-    const scene=layer.querySelector('.door-scene');
-    scene?.animate?.([{opacity:0},{opacity:1}],{duration:280,easing:'ease-out'});
-   }
-  };
-  const sheet=layer.querySelector('.plan-sheet');
-  if(sheet?.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){
-   const anim=sheet.animate([{opacity:1,transform:'translateY(0)'},{opacity:0,transform:'translateY(2cqh)'}],{duration:280,easing:'ease-in-out',fill:'forwards'});
-   anim.finished.then(finish,finish);
-  }else finish();
+  paper(false,()=>{selected=id;target=null;render();const scene=layer.querySelector('.door-scene');if(!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)scene?.animate?.([{opacity:0},{opacity:1}],{duration:380,easing:'ease-out'})});
+ }
+ function preview(id,route){
+  cancelPreview();planned=id;target=id;render();
+  const trail=layer.querySelector('.plan-trail'),full=route.points.map(a=>a.join(',')).join(' ');
+  trail?.setAttribute('points',full);
+  if(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches){trail?.setAttribute('opacity','1');return}
+  const started=performance.now(),smooth=t=>.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,t)));
+  const tick=now=>{
+   if(planned!==id||walking||layer.hidden)return;
+   const e=Math.max(0,now-started);
+   const alpha=e<400?smooth(e/400):e<800?1-smooth((e-400)/400):smooth((e-800)/400);
+   trail?.setAttribute('opacity',String(alpha));
+   if(e<1200)previewFrame=requestAnimationFrame(tick);else previewFrame=0;
+  };tick(started);
  }
  function select(id){
   if(completeView||walking||transitioning)return;const route=model.route(id);if(!route)return;
+  if(planned!==id){preview(id,route);return;}
+  cancelPreview();
   const pts=route.points,segments=[];let length=0;
   for(let j=1;j<pts.length;j++){const a=pts[j-1],b=pts[j],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len>0){segments.push({a,b,len,start:length});length+=len}}
   const end=pts[pts.length-1];
@@ -112,22 +119,16 @@ function mount(parent,model,opts){
   }
   walking=true;
   // Two broad, gentle fades; the second stays visible.
-  const previewMs=1200,duration=Math.min(1600,Math.max(250,length*2.0)),started=performance.now();
+  const previewMs=0,duration=Math.min(1600,Math.max(250,length*2.0)),started=performance.now();
   soundPlaying=true;opts.onWalkStart?.(duration,previewMs);
   render();
   const trail=layer.querySelector('.plan-trail'),marker=layer.querySelector('.plan-player');
   const full=pts.map(a=>a.join(',')).join(' ');
   trail?.setAttribute('points',full);
-  trail?.setAttribute('opacity','0');
-  const smooth=t=>{t=Math.max(0,Math.min(1,t));return .5-.5*Math.cos(Math.PI*t)};
+  trail?.setAttribute('opacity','1');
   const tick=now=>{
    if(!walking||layer.hidden){cancelWalk();return;}
    const elapsed=Math.max(0,now-started);
-   if(elapsed<previewMs){
-    const alpha=elapsed<400?smooth(elapsed/400):elapsed<800?1-smooth((elapsed-400)/400):smooth((elapsed-800)/400);
-    trail?.setAttribute('opacity',String(alpha));
-    frame=requestAnimationFrame(tick);return;
-   }
    const t=Math.min(1,(elapsed-previewMs)/duration),dist=t*length;
    const seg=segments.find(a=>dist<a.start+a.len)||segments[segments.length-1],u=Math.max(0,Math.min(1,(dist-seg.start)/seg.len));
    const x=seg.a[0]+(seg.b[0]-seg.a[0])*u,y=seg.a[1]+(seg.b[1]-seg.a[1])*u,angle=Math.atan2(seg.b[0]-seg.a[0],seg.a[1]-seg.b[1])*180/Math.PI;
@@ -166,12 +167,12 @@ function mount(parent,model,opts){
  if(atDoor){
   layer.innerHTML=`<div class="door-scene">${doorArt}<header class="door-top"><span class="door-caption">${label}</span><div class="door-nav"><button type="button" class="door-return">見取り図</button><button type="button" class="plan-close" aria-label="閉じる">×</button></div></header><footer class="door-bottom"><p class="plan-message" aria-live="polite"></p><div class="plan-actions">${actions.map(a=>'<button type="button" data-action="'+a[0]+'">'+a[1]+'</button>').join('')}</div></footer></div>`;
  }else{
-  layer.innerHTML=`<div class="plan-sheet"><header class="plan-head"><button type="button" class="plan-preview-toggle" ${walking?'disabled':''} aria-pressed="${completeView}">${completeView?'探索図':'完成図'}</button><button type="button" class="plan-close" ${walking?'disabled':''} aria-label="閉じる">×</button></header><svg class="plan-map" viewBox="0 0 1536 1024" aria-label="見取り図"><defs><clipPath id="paintedReveal" clipPathUnits="userSpaceOnUse">${revealed}</clipPath><marker id="plRouteArrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="4.5" markerHeight="4.5" orient="auto" markerUnits="strokeWidth"><path d="M1 1L11 6 1 11 3.5 6Z" fill="#a12c24"/></marker><radialGradient id="plHalo"><stop stop-color="#9b291b" stop-opacity=".28"/><stop offset="1" stop-color="#9b291b" stop-opacity="0"/></radialGradient></defs><rect width="1536" height="1024" fill="#cbbda8"/><image href="${completeView?painting:paper}" width="1536" height="1024" preserveAspectRatio="none"/>${completeView?'':`<image href="${painting}" width="1536" height="1024" preserveAspectRatio="none" clip-path="url(#paintedReveal)" />${names}<polyline class="plan-trail" points="" opacity="0" fill="none" stroke="#a12c24" stroke-width="8" stroke-dasharray="13 19" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#plRouteArrow)" pointer-events="none"/>${marks}<g class="plan-player" transform="translate(${pos.x} ${pos.y}) rotate(${pos.angle})" pointer-events="none"><circle r="22" fill="#7e302126" stroke="#7e3021" stroke-width="4"/><circle r="10" fill="#7e3021" stroke="#dfd1bb" stroke-width="2"/><path d="M0 -39 L-10 -24 L10 -24 Z" fill="#7e3021" stroke="#dfd1bb" stroke-width="2" stroke-linejoin="round"/></g>`}<text x="78" y="960" font-size="39" font-family="'Yu Mincho',serif" font-weight="600" fill="#49382e" stroke="#d3c5af" stroke-width="5" paint-order="stroke">1F　｜　${rooms[current].name}</text></svg></div>`;
+  layer.innerHTML=`<div class="plan-sheet"><header class="plan-head"><button type="button" class="plan-preview-toggle" ${walking?'disabled':''} aria-pressed="${completeView}">${completeView?'探索図':'完成図'}</button><button type="button" class="plan-close" ${walking?'disabled':''} aria-label="閉じる">×</button></header><svg class="plan-map" viewBox="0 0 1536 1024" aria-label="見取り図"><defs><clipPath id="paintedReveal" clipPathUnits="userSpaceOnUse">${revealed}</clipPath><marker id="plRouteArrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="4.5" markerHeight="4.5" orient="auto" markerUnits="strokeWidth"><path d="M1 1L11 6 1 11 3.5 6Z" fill="#a12c24"/></marker><radialGradient id="plHalo"><stop stop-color="#9b291b" stop-opacity=".28"/><stop offset="1" stop-color="#9b291b" stop-opacity="0"/></radialGradient></defs><rect width="1536" height="1024" fill="#cbbda8"/><image href="${completeView?painting:paper}" width="1536" height="1024" preserveAspectRatio="none"/>${completeView?'':`<image href="${painting}" width="1536" height="1024" preserveAspectRatio="none" clip-path="url(#paintedReveal)" />${names}<polyline class="plan-trail" points="" opacity="0" fill="none" stroke="#a12c24" stroke-width="8" stroke-dasharray="13 19" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#plRouteArrow)" pointer-events="none"/>${marks}<g class="plan-player" transform="translate(${pos.x} ${pos.y}) rotate(${pos.angle})" pointer-events="none"><circle r="22" fill="#7e302126" stroke="#7e3021" stroke-width="4"/><circle r="10" fill="#7e3021" stroke="#dfd1bb" stroke-width="2"/><path d="M0 -39 L-10 -24 L10 -24 Z" fill="#7e3021" stroke="#dfd1bb" stroke-width="2" stroke-linejoin="round"/></g>`}<text x="78" y="960" font-size="39" font-family="'Yu Mincho',serif" font-weight="600" fill="#49382e" stroke="#d3c5af" stroke-width="5" paint-order="stroke">1F　｜　${rooms[current].name}</text></svg>${!completeView&&!walking&&planned?'<span class="plan-confirm-hint">もう一度タップして移動</span>':''}</div>`;
  }
  const messageEl=layer.querySelector('.plan-message');if(messageEl)messageEl.textContent=desc;
- layer.querySelector('.plan-close').onclick=()=>{if(!walking&&!transitioning)close()};
- const toggle=layer.querySelector('.plan-preview-toggle');if(toggle)toggle.onclick=()=>{if(walking||transitioning)return;completeView=!completeView;selected=null;message='';render()};
- const back=layer.querySelector('.door-return');if(back)back.onclick=()=>{if(transitioning)return;open();opts.onMapReturn?.()};
+ layer.querySelector('.plan-close').onclick=dismiss;
+ const toggle=layer.querySelector('.plan-preview-toggle');if(toggle)toggle.onclick=()=>{if(walking||transitioning)return;cancelPreview();target=null;completeView=!completeView;selected=null;message='';render()};
+ const back=layer.querySelector('.door-return');if(back)back.onclick=()=>{if(transitioning)return;open()};
  layer.querySelectorAll('[data-door]').forEach(el=>{el.onclick=()=>select(el.dataset.door);el.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();select(el.dataset.door)}}});
  layer.querySelectorAll('[data-action]').forEach(el=>el.onclick=async()=>{
   if(!d||walking||transitioning)return;
@@ -181,7 +182,7 @@ function mount(parent,model,opts){
   transitioning=true;layer.querySelectorAll('button').forEach(b=>b.disabled=true);
   try{
    if(action==='move'&&status==='open'){
-    await PreviewDoor.enter(stage,parent,()=>{if(token!==epoch)return;const res=model.act(d.id,action);if(res.cost)opts.onTime?.(res.cost);if(res.moved){close();opts.onMove?.(model.room());}});
+    opts.onEnterStart?.();await PreviewDoor.enter(stage,parent,()=>{if(token!==epoch)return;const res=model.act(d.id,action);if(res.cost)opts.onTime?.(res.cost);if(res.moved){close();opts.onMove?.(model.room());}});
    }else{
     const res=model.act(d.id,action);
     if(res.cost)opts.onTime?.(res.cost);
@@ -189,11 +190,11 @@ function mount(parent,model,opts){
     else if(action==='open'&&model.status(d.id)==='locked')await PreviewDoor.swing(stage,'locked');
     if(token===epoch)message=res.message||'';
    }
-  }finally{if(token===epoch){transitioning=false;render()}}
+  }finally{if(action==='move')opts.onEnterStop?.();if(token===epoch){transitioning=false;render()}}
  });
  }
- layer.addEventListener('click',e=>{e.stopPropagation();if(e.target===layer&&layer.dataset.view==='map'&&!walking&&!transitioning)close()});
- return {open,close,isOpen:()=>!layer.hidden,showMessage:t=>{message=t;render()},refresh:render};
+ layer.addEventListener('click',e=>{e.stopPropagation();if(e.target===layer&&layer.dataset.view==='map')dismiss()});
+ return {open,close,isOpen:()=>!layer.hidden,showMessage:t=>{message=t;if(!walking&&!transitioning)render()},refresh:render};
 }
 window.PreviewFloorPlan={VERSION,createState,mount};
 })();

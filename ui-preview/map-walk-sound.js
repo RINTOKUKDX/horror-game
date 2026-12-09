@@ -7,7 +7,7 @@ function create(getContext,url){
  function prepare(){
   if(sample||loading)return;
   let ctx;try{ctx=getContext();if(!ctx)return;}catch{return}
-  loading=fetch(url).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>ctx.decodeAudioData(b)).then(b=>{
+  loading=(window.AssetStore?AssetStore.fetch('sfx/walk_creaky_floor1.mp3').then(r=>r.ok?r:fetch(url)).catch(()=>fetch(url)):fetch(url)).then(r=>{if(!r.ok)throw Error('HTTP '+r.status);return r.arrayBuffer()}).then(b=>ctx.decodeAudioData(b)).then(b=>{
    const src=b.getChannelData(0),step=Math.max(1,Math.floor(b.sampleRate*.01)),rms=[];let peak=0,max=0;
    for(let i=0;i<src.length;i+=step){let sum=0;const n=Math.min(step,src.length-i);for(let j=0;j<n;j++){const x=src[i+j];sum+=x*x;peak=Math.max(peak,Math.abs(x));}const v=Math.sqrt(sum/n);rms.push(v);max=Math.max(max,v);}
    if(max<.0002)throw Error('silent sample');
