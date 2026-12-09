@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
-<meta name="page-ver" content="1.117.0">
+<meta name="page-ver" content="1.118.0">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -82,13 +82,13 @@
 <script src="../assets/battle/guard-rules.js?v=1.77.0"></script>
 <script src="../assets/battle/battle-turns.js?v=1.107.0"></script>
 <script src="../assets/battle/enemy-brain.js?v=1.91.0"></script>
-<script src="../assets/board3d/battle-camera.js?v=1.117.0"></script>
+<script src="../assets/board3d/battle-camera.js?v=1.118.0"></script>
 <script src="../assets/battle/enemy-recap.js?v=1.107.0"></script>
 <script src="../assets/board3d/unit-marks.js?v=1.101.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
 <script src="../assets/fx/look-frame.js?v=1.96.1"></script>
 <script src="../assets/fx/turn-cutin.js?v=1.107.0"></script>
-<script src="../assets/fx/load-curtain.js?v=1.117.0"></script>
+<script src="../assets/fx/load-curtain.js?v=1.118.0"></script>
 <script src="../assets/battle/target-cycle.js?v=1.101.1"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
 <script src="../assets/sound/sound-box.js?v=1.96.0"></script>
@@ -108,7 +108,7 @@
 <script src="../assets/model3d/motion-lab.js?v=1.87.0"></script>
 <script type="module" src="../assets/model3d/chara3d.js?v=1.102.0"></script>
 <script type="module" src="../assets/model3d/weapon-hold.js?v=1.92.0"></script>
-<script type="module" src="../assets/board3d/board3d.js?v=1.98.1"></script>
+<script type="module" src="../assets/board3d/board3d.js?v=1.118.0"></script>
 <script src="../assets/board3d/aim-marks.js?v=1.73.0"></script>
 <script src="../assets/battle/move-preview.js?v=1.91.0"></script>
 <script src="../assets/battle/line-of-fire.js?v=1.73.0"></script>
@@ -215,7 +215,7 @@
       units:[ { id:'a1', side:'ally', pts:99, c:14, r:21, dir:270, name:'探索者A', model:CHINPIRA, body:'human', weapon:'handgun', hp:12, dex:60 },
         { id:'a2', side:'ally', pts:99, c:16, r:21, dir:270, name:'探索者B', tachie:TACHIE_B, model:MAN1, body:'human', weapon:'shotgun', hp:11, dex:50 },
         { id:'e1', side:'enemy', c:12, r:7, dir:90, name:'狂信者A', model:FAN, body:'creature', height:1.55, hp:8, dex:55, kind:'fanatic' },
-        { id:'e2', side:'enemy', c:15, r:11, dir:90, name:'深きもの', model:DEEP, body:'creature', clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
+        { id:'e2', side:'enemy', c:15, r:11, dir:90, name:'深きもの', boss:true, model:DEEP, body:'creature', clips:FAN, height:1.7, hp:12, dex:45, kind:'deep' },
         { id:'e3', side:'enemy', c:19, r:8, dir:90, name:'狂信者C（銃）', model:FAN, body:'creature', weapon:'handgun', height:1.55, hp:6, dex:45, ranged:true, range:8, kind:'gunner' },
         { id:'e4', side:'enemy', c:10, r:6, dir:90, name:'グール', model:GHOUL, body:'creature', clips:FAN, height:1.6, hp:13, dex:65, kind:'ghoul' } ] },
     room:{ name:'見本の部屋', make:sampleRoom, amb:'死後の世界', view:{ tilt:56, yaw:0, dist:11 },
@@ -1092,7 +1092,7 @@
   }
   // 戦闘の構えにしてから手番を始める（キャラの読み込みを少し待つ）
   // 読み込みが終わるまで「戦闘開始の幕」で待つ（部品 LoadCurtain）。そろったら幕がフェードで開いて始まる
-  var LC = null, beginSeq = 0, INTRO = { sec:3, deg:-30, wide:1 };   // 始まりの見せ場：秒・回る角度（－で反対回り）・広さ（⚙カメラ）
+  var LC = null, beginSeq = 0, INTRO = { sec:2.6, deg:-30, wide:1 };   // 始まりの見せ場：1カットの秒・マップを回る角度（－で反対回り）・広さ（⚙カメラ）
   function loadedRate(){   // キャラの読み込みがどこまで進んだか（0〜1）
     if (!B || !UNITS.length) return 0;
     var n = 0; UNITS.forEach(function(u){ var k = chara(u); if (!u.model || (k && k.ready)) n++; });
@@ -1102,15 +1102,33 @@
     if (!window.LoadCurtain){ begin2(); return; }
     if (!LC) LC = LoadCurtain.create({ parent:document.body });
     var my = ++beginSeq; LC.show({ title:MAPS[mapId].name, style:curtainStyle() });
-    LC.wait(loadedRate).then(function(){ if (my === beginSeq) begin2(); });
+    LC.ready(loadedRate).then(function(){ if (my === beginSeq) openingCuts(my); });
+  }
+  // 幕が開く時の見せ場：場所の名前を残したまま マップ → 雑魚 → ボス（いる時だけ）とカットを替え、文字がフェードで消えて戦闘へ
+  function openingCuts(my){
+    if (!CAM || !LC.reveal){ LC.open().then(function(){ if (my === beginSeq) begin2(); }); return; }
+    var foes = UNITS.filter(function(e){ return e.side === 'enemy' && e.hp > 0; }), boss = foes.filter(function(e){ return e.boss; }), mobs = foes.filter(function(e){ return !e.boss; });
+    var cuts = [ function(){ CAM.intro(INTRO.sec, INTRO.deg, INTRO.wide, true); } ];   // 1カット目：マップ全体を斜めからゆっくり回す
+    if (mobs.length) cuts.push(function(){ CAM.showcase(mobs, { sec:INTRO.sec, deg:-14, tilt:40, push:.12 }); });   // 2カット目：雑魚たち
+    if (boss.length) cuts.push(function(){ CAM.showcase(boss, { sec:INTRO.sec, deg:10, tilt:18, push:.2, near:3.2, lookY:Math.max.apply(null, boss.map(function(b){ return b.height || 1.6; }))*.7 }); });   // 3カット目：ボスを低い所から見上げる
+    cuts[0](); LC.reveal(); begin2(true); ciFade(0);   // 背景が消えて盤が見える。音もここから。HPなどの飾りは見せ場の間は消す
+    var i = 1;
+    (function next(){
+      setTimeout(function(){
+        if (my !== beginSeq) return;
+        if (i < cuts.length){ var f = cuts[i++]; LC.dip().then(function(){ if (my === beginSeq){ f(); next(); } }); return; }
+        camHome(); ciFade(null); LC.close().then(function(){ if (my === beginSeq) begin2(); });   // 文字がフェードで消える間に全体へ戻して、最初の手番へ
+      }, INTRO.sec*1000);
+    })();
   }
   function curtainStyle(){ try{ var v = localStorage.getItem('battle3dCurtain'); return LoadCurtain.STYLES[v] ? v : 'line'; }catch(_){ return 'line'; } }
   function curtainLabel(){ return '始まりの幕の文字の出方：' + (window.LoadCurtain ? LoadCurtain.STYLES[curtainStyle()] : '') + '（押すと切り替え）'; }
-  function begin2(){
-    SND.amb(MAPS[mapId].amb, { vol:.6 }); SND.se('戦闘突入音'); playBgm();
+  function begin2(soundOnly){   // soundOnly＝音と構えだけ（見せ場の最初）。省くと最初の手番を始める
+    if (soundOnly || !begin2.snd){ SND.amb(MAPS[mapId].amb, { vol:.6 }); SND.se('戦闘突入音'); playBgm(); }
+    begin2.snd = !!soundOnly;
     UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode(idleMode(u)); });
-    if (CAM && !LOOK) CAM.intro(INTRO.sec, INTRO.deg, INTRO.wide);   // 幕が開いたら、マップ全体を斜めからゆっくり回して見せてから始める
-    setTimeout(function(){ UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode(idleMode(u)); }); BT.start(); }, INTRO.sec*1000);
+    if (soundOnly) return;
+    setTimeout(function(){ UNITS.forEach(function(u){ var k = chara(u); if (k) k.setMode(idleMode(u)); }); BT.start(); }, 300);
   }
 
   // 押した所：移動を選んでいる時は床のマスを優先（キャラの頭の向こうのマスも選べる）、それ以外は体に重なったキャラを優先
