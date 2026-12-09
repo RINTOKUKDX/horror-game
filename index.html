@@ -292,27 +292,27 @@
   // ---- シナリオ（見本） ----
   // 各ページに bg（背景）, cam（見せ方）, amb（環境音）, se（効果音）を付けられる
   var SCRIPT = {
-    start:{ bg:'mansion4', cam:'pullback', amb:'雨が降る1', se:'柱時計の鐘', pages:[
+    start:{ bg:'mansion', cam:'pullback', amb:'雨が降る1', se:'柱時計の鐘', pages:[
       ['雨の音が、まだ耳の奥に残っている。','丘の上に、その洋館は建っていた。'],
-      {bg:'corridor3', cam:'still', se:'古びたドアを開ける', paras:['貴方は古い洋館の廊下に立っていた。湿った木の匂いに、どこか鉄錆に似た匂いが混じっている。']},
+      {bg:'corridor', cam:'still', se:'古びたドアを開ける', paras:['貴方は古い洋館の廊下に立っていた。湿った木の匂いに、どこか鉄錆に似た匂いが混じっている。']},
       {cam:'zoomin', paras:[{who:'老人',t:'「……ようこそ。お待ちしておりました」'},'振り返ると、燭台を持った老人が立っていた。いつからそこにいたのか、貴方には分からない。',{mark:true,t:'老人の足元に、何か黒い染みがある。'}]},
-      {bg:'door4', cam:'closeup', paras:[{who:'老人',t:'「お部屋へご案内いたします。ただし、廊下の奥の扉だけは決して——',cut:true}]},
-      {bg:'corridor3', cam:'still', paras:[{who:'貴方',t:'「今の音は……？」'},{who:'老人',t:'「……お気になさらず」'}]}
+      {bg:'corridor', cam:'closeup', paras:[{who:'老人',t:'「お部屋へご案内いたします。ただし、廊下の奥の扉だけは決して——',cut:true}]},
+      {bg:'corridor', cam:'still', paras:[{who:'貴方',t:'「今の音は……？」'},{who:'老人',t:'「……お気になさらず」'}]}
     ], choice:'c1' },
-    room:{ bg:'bathroom3', cam:'zoomin', amb:'雨が降る2', se:'古びたドアを開ける', pages:[
+    room:{ bg:'hospital', cam:'zoomin', amb:'雨が降る2', se:'古びたドアを開ける', pages:[
       ['扉を開けた瞬間、むせ返るような臭いが鼻を突いた。','床一面に、赤黒い線が引かれている。それは、何かの図形のようにも見えた。'],
       {cam:'closeup', se:'ゾンビの息遣い', paras:[{t:'——見てはいけないものを、見てしまった。',san:15}]}
     ], choice:'c2' },
     old:{ bg:'corridor', cam:'pan', amb:'雨が降る1', pages:[[{who:'老人',t:'「賢明なご判断です」'},'老人は満足そうに微笑んだ。その笑みは、どこか作り物めいていた。']], choice:'c2' },
-    back:{ bg:'door', cam:'still', se:'開かないドア1', pages:[['玄関の扉は、外から押さえつけられているかのように動かない。','背後で、老人がくすりと笑った気がした。']], choice:'c1' },
-    alley:{ bg:'dark_street32', cam:'pullback', amb:'雨で濡れた道路を歩く', pages:[['気がつくと、貴方は見知らぬ裏路地に立っていた。','洋館は、どこにも見当たらない。']], choice:'c2' },
-    memory:{ bg:'house2', cam:'pullback', film:true, fade:true, se:'テープ巻き戻し', pages:[
+    back:{ bg:'corridor', cam:'still', se:'開かないドア1', pages:[['玄関の扉は、外から押さえつけられているかのように動かない。','背後で、老人がくすりと笑った気がした。']], choice:'c1' },
+    alley:{ bg:'dark_street5', cam:'pullback', amb:'雨で濡れた道路を歩く', pages:[['気がつくと、貴方は見知らぬ裏路地に立っていた。','洋館は、どこにも見当たらない。']], choice:'c2' },
+    memory:{ bg:'house', cam:'pullback', film:true, fade:true, se:'テープ巻き戻し', pages:[
       ['——あれは、まだ貴方が幼かった頃の記憶だ。','祖父の家。軋む床。閉ざされたままの、奥の部屋。'],
       {cam:'zoomin', paras:[{who:'祖父',t:'「あの部屋には、決して入ってはいけないよ」'},'祖父はそう言って、少しだけ笑った。その笑い方を、貴方はどこかで見た気がする。']}
     ], choice:'c2' },
     movie:{ bg:'dark_street5', cam:'pan', movie:true, amb:'雨で濡れた道路を歩く', pages:[
       ['雨の夜。','誰かが、路地の奥へ走っていく。','その手には、血に濡れた古い本が握られていた。'],
-      {bg:'mansion6', cam:'zoomin', film:true, paras:['——同じ夜。丘の上の洋館に、灯りがともった。']}
+      {bg:'mansion', cam:'zoomin', film:true, paras:['——同じ夜。丘の上の洋館に、灯りがともった。']}
     ], choice:'c2' },
     school:{ bg:'empty_school33', cam:'zoomin', se:'時計の針1', pages:[['誰もいない教室。時計の針だけが、やけに大きく響いている。']], choice:'c2' }
   };

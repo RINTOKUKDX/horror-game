@@ -310,7 +310,7 @@
 (function(){
   var VER = 'v2.18';
   Array.prototype.forEach.call(document.querySelectorAll('.vv'), function(e){ e.textContent = '戦闘盤 見本 ' + VER; });
-  var BGS = ['corridor','factory','hospital','mansion','prison','sewage','lab','parking'];
+  var BGS = ['corridor','mansion','hospital','forest','dark_street5','empty_school33','house'];
   var TILT = 55, MAXC = 40;   // マスの上限（横・縦）
   var $ = function(id){ return document.getElementById(id); };
   var stage = $('stage'), field = $('field'), board = $('board'), grid = $('grid');
