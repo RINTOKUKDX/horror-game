@@ -22,3 +22,8 @@
 - 起動器 v0.2.1（2026-12-11 JST）：Androidのブラウザ引き渡し後にActivityを終了し次回アイコン起動で再確認する補正、画面のシステムバー余白処理を追加。別パッケージのオフライン試験版を作成するビルド経路を追加。試験版では通信権限・認証入力・実API接続を無効化し、使い捨て試験署名鍵を作業終了時に破棄。署名検証後、1MB以下のAPKとSHA256のみを標準ランナーの短期（1日）成果物へ出力する一度の検査を要求。正式署名・本番起動・予算上限・権限は未確認。既存制作アプリ・ゲーム・料金設定は変更しない。
 - `bash build.sh --output-trial` は studio.launcher.trial パッケージ、INTERNET権限なし。模擬画面のみ表示し、認証情報は入力できない。署名済み試験APKは正式版と別のアプリであり、継続更新用の署名鍵は保持しない。ユーザー承認前に正式署名・実起動は行わない。
 - 参考：https://developer.android.com/tools/apksigner 、https://developer.android.com/studio/publish/app-signing 、https://docs.github.com/en/actions/concepts/billing-and-usage
+
+### オフライン試験APKの検査結果
+- 2026-12-11 JST：起動器v0.2.1オフライン試験APKのビルド・署名検証・短期成果物生成が成功（run 48578896647 / job 149266844466 / artifact 16420504809、ZIP 18,869 bytes、APK 24,997 bytes）。48項目PASS、署名v1/v2/v3検証成功、別パッケージ studio.launcher.trial、INTERNET権限なし、APKのSHA256一致を確認。APK SHA256: 08571f35472f6aebaf5c62850fd47ec7fcc6f4fe24c90ae796faf23bf1d06a12。成果物の保持期限は2026-12-12 00:20 JST頃。試験版は認証入力と実起動不可。署名鍵は使い捨てで正式版の更新には使わない。端末インストール・模擬画面の実機確認、正式署名・認証・予算上限確認は未実施。
+- ビルド記録：https://github.com/RINTOKUKDX/horror-game/actions/runs/48578896647
+- build.sh の末尾に従来の unsigned 表示も残るが、試験版の個別署名検査と成果物生成ログは成功。次のコード更新時に表示を整理する。
