@@ -203,3 +203,8 @@ AIボタンで全画面チャットを重ねる。チャット中は常設タブ
 
 ### v0.2.4 再起動実機報告（2026-12-10 JST）
 - 所有者が修正版取り込み後の手動HTTP 200を報告。管理画面で通常停止後、停止中表示が続いたため再起動操作を案内。ターミナルで手動起動しない手順の後、スマホ制作アプリが開いたとの報告。自動復帰の初回成功として記録。起動フック単独・安定性・再起動後の履歴とAI返信・画面版・スマホだけの起動は未確認。原因の確定や追加料金・権限変更はなし。
+
+### 次の起動器の検討
+- 再起動後の履歴と短文返信確認依頼に所有者がOKと回答。成功報告として解釈、版表示は未確認。
+- 公式のブラウザ管理画面は既存Codespaceを再開できる。スマホのみでの中間検証を優先し、不要な再構築を避ける：https://docs.github.com/en/codespaces/developing-in-a-codespace/opening-an-existing-codespace?tool=webui
+- 公式REST起動APIには fine-grained PAT またはGitHub App user tokenで Codespaces lifecycle admin (write) が必要。認証情報の端末内安全保管・期限・取消・費用制限を設計し、所有者承認なしに権限追加しない。独立起動器を候補とし、公開ページにトークンを埋め込まない。https://docs.github.com/en/rest/codespaces/codespaces
