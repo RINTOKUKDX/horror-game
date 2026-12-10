@@ -39,3 +39,8 @@
 - https://code.claude.com/docs/en/overview
 - https://code.claude.com/docs/en/legal-and-compliance
 - https://platform.claude.com/docs/en/build-with-claude/effort
+
+## 2026-12-10 追加方針・接続検証
+- ChatGPTを先行し、既存のプロジェクトを維持する。月額契約の利用枠を優先し、必要最小限の文章APIのみ別途承認の上で利用する。画像生成の有料APIを自動実行しない。Claudeは後から接続可能な設計とする。
+- 公式SIWCのOSSプラン利用は通常のWebログインとは異なりローカルOAuthと信頼できるホストが必要。公開Pagesからの直接認証・API接続は行わない。プレビュー制限として、永続会話・background・画像生成等が利用不可。公式会話は同期不可。独自UIへの適用は未検証。
+- まずCodex CLIの公式デバイスコード認証と短文送受信を、非公開ホスト上で検証する。`docs/dev-ai-connection-check.md`、`dev/ai-connection-check.sh` を追加。実際の認証・送受信・並行実行は未実施。サーバー契約・課金変更・ゲーム変更なし。CLI検証成功は独自UIの認証成功を意味しない。

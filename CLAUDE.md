@@ -27,7 +27,7 @@
 - 今はチンピラSD（探索者A）と男1（探索者B）が人間、ほかは全員クリーチャー。
 
 ## 開発用AIワークスペース（設計段階）
-- 複数制作を並行するための画面内AI連携の希望と未承認の実装案は `docs/dev-ai-workspace-design.md` を参照。既存の外部アプリ切替は目的を満たさない。新方式は認証・費用・実行基盤が未確定で未実装。公開ページに秘密情報を置かない。
+- 複数制作を並行するための画面内AI連携の希望と未承認の実装案は `docs/dev-ai-workspace-design.md` を参照。既存の外部アプリ切替は目的を満たさない。新方式は認証・費用・実行基盤が未確定で未実装。公開ページに秘密情報を置かない。ChatGPT先行の一次検証は `docs/dev-ai-connection-check.md` と `dev/ai-connection-check.sh`（非公開ホスト限定、ゲームから独立）。
 
 ## 今ある部品
 - `assets/sheet/investigator-sheet.js` 探索者シート
