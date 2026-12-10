@@ -37,3 +37,7 @@
 ## v0.2.2 正式版準備
 - 起動器 v0.2.2（2026-12-11 08:19 JST）：予算0ドル・超過停止有効の実画面確認後、正式パッケージの未署名APKを無料標準ランナーで生成する経路と、所有者の非公開Codespace内でのみ持続署名鍵を生成・再利用する署名スクリプトを追加。公開の署名鍵・パスワード・本番トークンなし。正式鍵は暗号化PKCS12、本人の非表示入力パスフレーズ、リポジトリ外に保管し、別途安全なバックアップが必要。署名済みAPK生成と実APIは未確認。GET用 Codespaces read と POST用 Codespaces lifecycle admin write を公式仕様で確認、権限付与は本人の操作のみ。既存制作環境・ゲーム・課金設定は変更しない。
 - CIのrun ID・head SHA・APK SHA256を確認し、非公開Codespaceの対話端末で `bash dev/ai-launcher/sign-owner.sh RUN_ID COMMIT_SHA APK_SHA256` を実行。署名ツール（Android SDK 35のapksigner またはOSのapksigner）が未導入なら事前に確認し、勝手にインストールしない。パスフレーズは本人が非表示入力。既存鍵は上書きせず再利用。署名後はAPKのv2署名と証明書を検査し、git無視のbuild/にAPKのみ置く。鍵ファイルは別の非公開場所に安全にバックアップする必要がある。署名は未実施。GETの Codespaces read と POSTの Codespaces lifecycle admin write が必要。正式版に他の権限は求めない。
+
+### 正式パッケージのビルド結果
+- 2026-12-11 JST：正式パッケージ起動器v0.2.2のAndroidビルド検査 run 48671810810 / job 149599537778 / artifact 16466214806 が成功。判断26・セッション22項目PASS、sign-owner.shのbash構文検査成功、正式パッケージstudio.launcher、versionCode4/versionName0.2.2、INTERNET権限、未署名APKを確認。APK SHA256 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda。成果物期限2026-12-12 08:23 JST頃。署名鍵未生成、署名処理の実機動作・認証・API起動・配布は未確認。
+- 署名コマンド（所有者の非公開端末のみ）：`bash dev/ai-launcher/sign-owner.sh 48671810810 e1bcccb469b5d31cbb343f97e5e43dfe8f42cc5e 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda`。鍵のパスフレーズは共有しない。

@@ -232,3 +232,4 @@ AIボタンで全画面チャットを重ねる。チャット中は常設タブ
 
 ### 起動器 v0.2.2（2026-12-11 08:19 JST）：予算0ドル・超過停止有効の実画面確認後、正式パッケージの未署名APKを無料標準ランナーで生成する経路と、所有者の非公開Codespace内でのみ持続署名鍵を生成・再利用する署名スクリプトを追加。公開の署名鍵・パスワード・本番トークンなし。正式鍵は暗号化PKCS12、本人の非表示入力パスフレーズ、リポジトリ外に保管し、別途安全なバックアップが必要。署名済みAPK生成と実APIは未確認。GET用 Codespaces read と POST用 Codespaces lifecycle admin write を公式仕様で確認、権限付与は本人の操作のみ。既存制作環境・ゲーム・課金設定は変更しない。
 - 公式APIの権限：https://docs.github.com/en/rest/codespaces/codespaces 。署名：https://developer.android.com/tools/apksigner 。署名スクリプトの実機実行・署名ツール有無は未検証。
+### 2026-12-11 JST：正式パッケージ起動器v0.2.2のAndroidビルド検査 run 48671810810 / job 149599537778 / artifact 16466214806 が成功。判断26・セッション22項目PASS、sign-owner.shのbash構文検査成功、正式パッケージstudio.launcher、versionCode4/versionName0.2.2、INTERNET権限、未署名APKを確認。APK SHA256 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda。成果物期限2026-12-12 08:23 JST頃。署名鍵未生成、署名処理の実機動作・認証・API起動・配布は未確認。
