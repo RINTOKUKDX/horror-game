@@ -25,6 +25,7 @@
 - `assets/sheet/investigator-sheet.js` 探索者シート
 - `assets/evidence/board-layout.js` 資料の配置計算（座標・重なり・自動配置。正式画面にも再利用予定）
 - `assets/evidence/board-lab.js` 独立した調整用操作部品（試験資料・移動演出・調整値出力）。`tools/evidence-board-lab.html` から利用。
+- `assets/evidence/lab-request.js` 調整見本の縦横切替・試遊モードとClaude修正依頼作成（指示と調整状態をコピーまたはGitHub Issueの入力へ渡す。自動実行はClaude GitHub連携の設定が必要。秘密鍵をブラウザへ置かない）。
 - `ui-preview/evidence-board.js` ノベル試作用の調査資料（独立全画面。シナリオが指定した発見済みの紙・写真・現物の配列を open に渡す。任意の糸、資料拡大、端末素材の取り込み。セーブ・探索者資料は入口のみ。旧手記の紙めくりは地図用に維持）。
 - `assets/picker/asset-picker.js` 素材えらび（効果音・背景・BGM）
 - `assets/charmake/character-rules.js` 探索者づくりのルール（計算だけ。数値は DEFAULTS に集約）
