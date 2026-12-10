@@ -1,6 +1,9 @@
 name: Android launcher build check
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [dev/ai-launcher/ci-check-request-v0.2.0.txt]
 permissions:
   contents: read
 jobs:
@@ -13,4 +16,9 @@ jobs:
           persist-credentials: false
           sparse-checkout: dev/ai-launcher
       - name: Check SDK and compile launcher
-        run: bash dev/ai-launcher/build.sh
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ ! -f "$sdk/platforms/android-35/android.jar" ] || [ ! -x "$sdk/build-tools/35.0.0/aapt2" ]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          bash dev/ai-launcher/build.sh
