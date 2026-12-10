@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>ナコト写本 見本 v1.14.0</title>
+<title>ナコト写本 見本 v1.15.0</title>
+<meta name="updated-at" content="2026-12-10T01:05:18Z">
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Shippori+Mincho:wght@400;600;700&display=swap">
 <style>
@@ -45,7 +46,7 @@
 </style>
 </head>
 <body>
-<div id="start"><b>タップして始める</b><span>全画面・横向きになります</span><span>ナコト写本 見本 v1.14.0</span></div>
+<div id="start"><b>タップして始める</b><span>全画面・横向きになります</span><span>ナコト写本 見本 v1.15.0</span></div>
 <div id="portrait">横向きにしてください</div>
 <div id="dbg"><button id="adv">物語を進める</button><button id="rst">最初から</button><button id="demo">見本で埋める</button><button id="adjBtn">調整</button></div>
 <button id="adjShow">調整に戻る</button>
@@ -67,10 +68,10 @@
     <div class="row"><button id="sndReset">効果音を元に戻す</button></div></div>
 </div>
 
-<script src="../assets/manifest.js?v=1.14.0"></script>
+<script src="../assets/manifest.js?v=1.15.0"></script>
 <script src="../assets/picker/asset-picker.js?v=1.117.0"></script>
-<script src="../assets/sheet/investigator-sheet.js?v=1.14.0"></script>
-<script src="../assets/nakoto/nakoto-desk.js?v=1.14.0"></script>
+<script src="../assets/sheet/investigator-sheet.js?v=1.15.0"></script>
+<script src="../assets/nakoto/nakoto-desk.js?v=1.15.0"></script>
 <script>
 (function(){
   'use strict';
@@ -117,28 +118,27 @@
   ];
   // 見本：第2章は全部見た状態にする
   var ALL2=['c2-s1','c2-q1','c2-q1:A','c2-q1:B','c2-d1','c2-s2','c2-q2','c2-q2:A','c2-q2:B','c2-q2:C','c2-e1','c2-s3','c2-q3','c2-q3:A','c2-q3:B','c2-q3:C','c2-e2','c2-e3','x1-s1','x1-q1','x1-q1:A','x1-e1','c3-s1'];
-  var KEY='nakoto-sample-v1';  // 配置・効果音の調整もここに保存
-  function load(){ try{ return JSON.parse(localStorage.getItem(KEY))||null; }catch(_){ return null; } }
+  var KEY='nakoto-sample-no-save-v2';  // 配置・効果音の調整もここに保存
+  function load(){ try{ return JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('nakoto-sample-v1'))||null; }catch(_){ return null; } }
   function save(d){ try{ localStorage.setItem(KEY,JSON.stringify(d)); }catch(_){} }
-  // 見本の書き込み：最初に開いたとき、途中まで進んだ状態（セーブ2つ）にしておく
+  // 見本の書き込み：最初に開いたとき、途中まで進んだ状態にしておく
   function demo(){
     var seen=[], shown=[];
     path.forEach(function(p,i){ p[0].forEach(function(id){ seen.push(id); if(i<path.length-2) shown.push(id); }); });
     ALL2.forEach(function(id){ if(seen.indexOf(id)<0) seen.push(id); });
-    return {step:path.length,state:{seen:seen,shown:shown,opened:false,hasBook:true,hinted:false,saves:[{node:'c1-s2',time:0},{node:'c2-s1',time:0},null]}};
+    return {step:path.length,state:{seen:seen,shown:shown,opened:false,hasBook:true,hinted:false}};
   }
   var data=load();
   // 分岐データを作り直したので、古い進み具合は見本に置きかえる（配置と効果音はそのまま）
   if(!data||data.chartVer!==2){ var d0=demo(); if(data){ d0.layout=data.layout; d0.sounds=data.sounds; } data=d0; }
-  data.chartVer=2;
+  data.chartVer=2; if(data.state)delete data.state.saves;
 
   var desk=NakotoDesk.create({
     base:'../assets/nakoto/', assets:'../assets/', chart:chart, state:data.state, layout:data.layout, sounds:data.sounds,
     onLayout:function(l){ data.layout=l; save(data); },
-    onSounds:function(m){ data.sounds=m; save(data); }, version:'見本 v1.14.0',
+    onSounds:function(m){ data.sounds=m; save(data); }, version:'見本 v1.15.0',
     current: data.step>0?path[data.step-1][1]:null,
     onState:function(s){ data.state=s; save(data); },
-    onLoad:function(slot,sv){ alertish('セーブ'+['壱','弐','参'][slot]+'から再開（見本なので表示だけ）'); },
     onClose:function(){ alertish('ゲームに戻る（見本なので机のまま）'); }
   });
   function alertish(t){ var d=document.createElement('div'); d.textContent=t; d.style.cssText='position:fixed;z-index:170;left:50%;top:40%;transform:translateX(-50%);padding:12px 22px;background:rgba(10,8,6,.9);border:1px solid #6a5434;border-radius:4px;font-size:15px;letter-spacing:.1em'; document.body.appendChild(d); setTimeout(function(){ d.remove(); },1800); }

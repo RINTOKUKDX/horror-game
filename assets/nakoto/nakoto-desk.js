@@ -1,7 +1,7 @@
 /* ============================================================================
-   机メニュー＋ナコト写本 部品（NakotoDesk） v1.12.0
+   机メニュー＋ナコト写本 部品（NakotoDesk） v1.13.0
    ----------------------------------------------------------------------------
-   机そのものがメニュー。本＝探索者シート（部品 assets/sheet/investigator-sheet.js）、紙の束＝ルート分岐表（付箋付きファイル）、羽ペン＝セーブ。
+   机そのものがメニュー。本＝探索者シート（部品 assets/sheet/investigator-sheet.js）、紙の束＝ルート分岐表（付箋付きファイル）。羽ペンは装飾（旧セーブ廃止）。
    本体は呼ぶだけ。見た目を作り直すときは、このファイルと assets/nakoto/ の絵だけを差しかえる。
 
    使い方：
@@ -13,9 +13,8 @@
        layout: {book:{x,y,w,r}, ...},   // 机の上の配置の差しかえ
        chart: {...},                // 分岐の全体（下の「分岐データの形」）
        state: {...},                // 前回の記録（無ければ新規）。変わるたびに onState で返す
-       current: 'c1-q2',            // 今いる場所（セーブ位置になる）
+       current: 'c1-q2',            // 今いる場所（分岐表の現在位置）
        onState: function(state){ 保存する },
-       onLoad:  function(slot, save){ そのセーブから再開する },
        sheetData: function(){ return {...}; },  // 探索者シートの中身（InvestigatorSheet の形）。省略で見本
        onClose: function(){ 机を閉じてゲームに戻る }
      });
@@ -31,23 +30,19 @@
      ・選んでいない選択肢はノイズで隠し、枝が少しだけ生える
 
    記録（state）の形：
-     { seen:[...], shown:[...前回写本で見せた分...], opened:false, hasBook:true, hinted:false,
-       saves:[ null, {node:'c1-q2', time:...}, null ] }   // セーブ枠は3つ
+     { seen:[...], shown:[...前回写本で見せた分...], opened:false, hasBook:true, hinted:false }
    ============================================================================ */
 (function(){
   'use strict';
-  var VERSION='1.12.0';
+  var VERSION='1.13.0';
   // 効果音（assets からの場所）。空なら鳴らさない。見本の「調整」で差しかえられる
   var SOUNDS={glow:'',sheet:'sfx/紙を広げる1.mp3',
-    peek:'sfx/ページをめくる2.mp3',grow:'sfx/うごめく触手.mp3',grow2:'sfx/暗黒魔法.mp3',close:'sfx/本を閉じる1.mp3',saveOpen:'sfx/紙を広げる2.mp3',write:'sfx/シャーペンで字を書く.mp3',
-    yithIn:'sfx/異次元空間.mp3',vanish:'sfx/ワープ.mp3',circle:'sfx/魔法陣を展開.mp3',burn:'sfx/マッチで火をつける.mp3',load:'sfx/ワープ.mp3',glitch:'sfx/電気バチバチ.mp3'};
+    peek:'sfx/ページをめくる2.mp3',grow:'sfx/うごめく触手.mp3',grow2:'sfx/暗黒魔法.mp3',close:'sfx/本を閉じる1.mp3'};
   var SOUND_LABELS={glow:'物が光る',sheet:'シートを開く',
-    peek:'覗き込む',grow:'分岐が伸びる',grow2:'分岐が伸びる（重ね）',close:'閉じる',saveOpen:'セーブ枠を開く',write:'記す',
-    yithIn:'イス人が現れる',vanish:'保存が消える',circle:'魔法陣',burn:'保存が現れる',load:'セーブへ戻る',glitch:'ノイズ（イス人）'};
+    peek:'覗き込む',grow:'分岐が伸びる',grow2:'分岐が伸びる（重ね）',close:'閉じる'};
   // 机の上の配置（舞台 1600x800 の中の位置・幅・傾き）
   var LAYOUT={desk:{x:90,y:-30,w:1440,r:0},sheets:{x:200,y:470,w:340,r:-9},lantern:{x:1050,y:150,w:165,r:0},book:{x:580,y:390,w:400,r:0,s:1},ink:{x:1320,y:520,w:115,r:0},quill:{x:1120,y:440,w:240,r:18}};
   var OBJ_LABELS={desk:'机',sheets:'分岐表（紙の束）',lantern:'ランタン',book:'探索者シート（本）',ink:'インク瓶',quill:'羽ペン'};
-  var KANJI=['壱','弐','参'];
 
   var CSS=[
 '.nd{position:fixed;inset:0;z-index:80;background:#000;overflow:hidden;color:#e8e2da;font-family:"Shippori Mincho","Noto Serif JP","Hiragino Mincho ProN",serif;user-select:none;-webkit-user-select:none;touch-action:none;transition:opacity .7s}',
@@ -89,15 +84,6 @@
 '.nd-ver{position:absolute;z-index:20;right:max(12px,env(safe-area-inset-right,0px));bottom:8px;font-size:11px;color:rgba(170,160,145,.55);letter-spacing:.1em;pointer-events:none}',
 '.nd-msg{position:absolute;z-index:30;left:50%;bottom:9%;transform:translateX(-50%);padding:10px 22px;background:rgba(8,6,4,.82);border:1px solid rgba(200,170,120,.35);border-radius:4px;font-size:15px;letter-spacing:.12em;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}',
 '.nd-msg.on{opacity:1}',
-/* セーブ枠 */
-'.nd-dlg{position:absolute;z-index:40;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.55)}',
-'.nd-dlg.on{display:flex}',
-'.nd-dlg .box{min-width:min(520px,80vw);padding:18px 22px;background:linear-gradient(#1a130c,#0d0906);border:1px solid #6a5434;border-radius:5px;box-shadow:0 0 40px #000}',
-'.nd-dlg h3{font-size:17px;font-weight:600;letter-spacing:.25em;color:#e9d6ac;margin-bottom:12px;text-align:center}',
-'.nd-dlg .slots{display:flex;flex-direction:column;gap:8px}',
-'.nd-dlg button{min-height:46px;padding:8px 14px;background:#1e160d;border:1px solid #4d3c25;border-radius:4px;color:#e8dcc4;font-family:inherit;font-size:15px;text-align:left;letter-spacing:.08em}',
-'.nd-dlg button b{color:#e3c27d;margin-right:12px;font-size:17px}',
-'.nd-dlg .row{display:flex;gap:10px;margin-top:12px}.nd-dlg .row button{flex:1;text-align:center}',
 /* 写本（分岐表） */
 '.nd-codex{position:absolute;z-index:25;inset:0;display:none;align-items:center;justify-content:center;background:#050302;opacity:0;transition:opacity .9s}',
 '.nd-codex.on{display:flex}.nd-codex.vis{opacity:1}',
@@ -182,8 +168,6 @@
     sv.innerHTML='<filter id="nd-ink" x="-10%" y="-20%" width="120%" height="140%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1" result="d"/><feGaussianBlur in="d" stdDeviation=".25"/></filter>';
     document.body.appendChild(sv); }
   // 探索者シートの部品が無ければ自分で読みこむ
-  function loadFx(base){ return new Promise(function(res){ if(window.ScreenFX) return res(true);
-    var sc=document.createElement('script'); sc.src=base+'../fx/screen-fx.js?v='+VERSION; sc.onload=function(){ res(!!window.ScreenFX); }; sc.onerror=function(){ res(false); }; document.head.appendChild(sc); }); }
   function loadSheet(base){ return new Promise(function(res){ if(window.InvestigatorSheet) return res(true);
     var sc=document.createElement('script'); sc.src=base+'../sheet/investigator-sheet.js?v='+VERSION; sc.onload=function(){ res(!!window.InvestigatorSheet); }; sc.onerror=function(){ res(false); }; document.head.appendChild(sc); }); }
   function noiseUrl(){
@@ -198,15 +182,15 @@
     o=o||{}; injectCss();
     var B=o.base||'assets/nakoto/', S=o.sfx||'assets/sfx/';
     var chart=o.chart||{chapters:[]};
-    var st=Object.assign({seen:[],shown:[],opened:false,hasBook:true,hinted:false,saves:[null,null,null]},o.state||{});
+    var st=Object.assign({seen:[],shown:[],opened:false,hasBook:true,hinted:false},o.state||{}); delete st.saves;
     var current=o.current||null;
     var busy=false;
 
     /* ---------- 音 ---------- */
-    var sounds=Object.assign({},SOUNDS,o.sounds||{});
+    var sounds=Object.assign({},SOUNDS); Object.keys(SOUNDS).forEach(function(k){if(o.sounds&&Object.prototype.hasOwnProperty.call(o.sounds,k))sounds[k]=o.sounds[k];});
     var A=o.assets||'assets/';
     // 効果音は、その動きが終わるころに自然にフェードして消える（間延びさせない）
-    var SND_DUR={glow:1200,sheet:1400,peek:1300,flip:800,close:1300,load:1500,saveOpen:900,write:1800,yithIn:2000,vanish:1300,circle:1300,burn:1300,glitch:350};
+    var SND_DUR={glow:1200,sheet:1400,peek:1300,flip:800,close:1300};
     function snd(key,vol,rate,dur){ var p=sounds[key]; if(!p) return null; try{ var a=new Audio(A+p.split('/').map(encodeURIComponent).join('/')); a.volume=vol==null?.7:vol; if(rate) a.playbackRate=rate; a.play().catch(function(){});
       var d=dur==null?SND_DUR[key]:dur; if(d) setTimeout(function(){ fadeOut(a,450); },d); return a; }catch(_){ return null; } }
     function fadeOut(a,ms){ if(!a) return; var v=a.volume, t0=performance.now(); (function f(){ var k=(performance.now()-t0)/ms; if(k>=1){ a.pause(); return; } a.volume=v*(1-k); requestAnimationFrame(f); })(); }
@@ -222,7 +206,7 @@
     var lantern=obj('nd-lantern','lantern.webp',null); lantern.style.cursor='default';
     var flame=el('div','nd-flame'); lantern.appendChild(flame);
     var ink=obj('nd-ink','ink.webp',null); ink.style.pointerEvents='none';
-    var quill=obj('nd-quill','quill.webp','記す（セーブ）');
+    var quill=obj('nd-quill','quill.webp',null); quill.style.cursor='default';
     var book=el('div','nd-obj nd-book');
     book.innerHTML='<img class="bk bk-closed" alt="">'+
       '<div class="nd-label">探索者シート</div>';
@@ -234,7 +218,6 @@
     var back=el('button','nd-back','戻る'); back.type='button'; host.appendChild(back);
     var ver=el('div','nd-ver','机 v'+VERSION+(o.version?' ／ '+o.version:'')); host.appendChild(ver);
     var msg=el('div','nd-msg'); host.appendChild(msg);
-    var dlg=el('div','nd-dlg'); host.appendChild(dlg);
 
     /* 写本 */
     var codex=el('div','nd-codex');
@@ -306,7 +289,6 @@
       unglow(); glowing=elm; elm.classList.add('glow'); snd('glow',.18,.7);
     }
     book.addEventListener('click',function(e){ tapObj(e,book,openBook); });
-    quill.addEventListener('click',function(e){ tapObj(e,quill,openSave); });
     sheets.addEventListener('click',function(e){ tapObj(e,sheets,async function(){ busy=true; snd('sheet',.6); await peek(sheets); await showCodex(); busy=false; }); });
     stage.addEventListener('click',function(){ if(!editing) unglow(); });
     back.addEventListener('click',function(){ if(busy) return; if(o.onClose) o.onClose(); else hide(); });
@@ -357,9 +339,8 @@
         var ok=chReached(c), d=el('div','nd-tab'+(ok?'':' lock')+(selCh===c?' sel':''));
         d.style.setProperty('--c',TAB_COLORS[ci%TAB_COLORS.length]);
         if(ok){
-          var marks=st.saves.map(function(sv,i){ return sv&&nodeChapter(sv.node)===c?KANJI[i]:''; }).join('');
           var m=c.title.match(/^(第\S+?章)\s*(.*)$/);
-          d.innerHTML='<span>'+(m?m[1]:c.title.split(/\s/)[0])+'</span>'+(marks?'<small>保存 '+marks+'</small>':'');
+          d.innerHTML='<span>'+(m?m[1]:c.title.split(/\s/)[0])+'</span>';
           d.addEventListener('click',function(){ if(busy) return; selCh=c; renderChapters(); renderTree(false); tree.scrollTop=0; });
         } else d.textContent='？';
         chsEl.appendChild(d);
@@ -400,7 +381,7 @@
           });
         } else bx.appendChild(el('div','nd-bx sc','◆'));
         row.appendChild(el('div','nd-tx',n.label));
-        addMarks(row,n.id);
+        
         if(current===n.id) row.appendChild(el('div','nd-here'));
         if(isNew(n.id)) delay(row);
         tin.appendChild(row); rowsById[n.id]=row; info.rows.push(rinfo);
@@ -426,7 +407,7 @@
               if(tc){ sr.style.cursor='pointer'; sr.addEventListener('click',function(e){ e.stopPropagation(); if(busy||!chReached(tc)) return; selCh=tc; renderChapters(); renderTree(false); tree.scrollTop=0; }); } }
             else tx=el('div','nd-tx',t.label);
             tx.style.marginLeft=((nOpt-oi)*COL-BX+8)+'px'; sr.appendChild(tx);
-            if(kind!=='jump'){ addMarks(sr,t.id); if(current===t.id) sr.appendChild(el('div','nd-here')); rowsById[t.id]=sr; }
+            if(kind!=='jump'){  if(current===t.id) sr.appendChild(el('div','nd-here')); rowsById[t.id]=sr; }
             if(isNew(kind==='jump'?key:t.id)) delay(sr);
             tin.appendChild(sr);
             rinfo.side.push({oi:oi,kind:kind,row:sr,box:box});
@@ -441,11 +422,6 @@
       lastDraw={c:c,byId:byId,shown:shown,info:info,until:animate?performance.now()+1600+order*400:0};
       if(document.fonts&&document.fonts.ready) document.fonts.ready.then(redrawLines);
       return order;
-    }
-    function addMarks(row,id){
-      st.saves.forEach(function(sv,i){
-        if(sv&&sv.node===id){ var m=el('div','nd-mark','保存<small>'+KANJI[i]+'</small>'); m.dataset.slot=i; m.addEventListener('click',function(e){ e.stopPropagation(); askLoad(i); }); row.appendChild(m); }
-      });
     }
     function drawLines(c,byId,animate,shown,info){
       var old=tin.querySelector('svg.ln'); if(old) old.remove();
@@ -509,117 +485,11 @@
     }
     cback.addEventListener('click',function(){ if(busy) return; closeCodex(); });
 
-    /* ---------- 保存の印からロード ---------- */
-    function askLoad(i){
-      if(busy) return; var sv=st.saves[i]; if(!sv) return;
-      dlg.innerHTML='<div class="box"><h3>この時へ戻りますか？</h3><div class="row"><button data-a="y">戻る</button><button data-a="n">やめる</button></div></div>';
-      dlg.classList.add('on');
-      dlg.onclick=function(e){ var a=e.target.closest('button'); if(!a&&e.target!==dlg) return; dlg.classList.remove('on');
-        if(a&&a.dataset.a==='y'){ snd('load',.5); if(o.onLoad) o.onLoad(i,JSON.parse(JSON.stringify(sv))); else say('セーブ'+KANJI[i]+'へ戻る'); } };
-    }
-
-    /* ---------- 羽ペン：セーブ ---------- */
-    function nodeLabel(id){ for(var i=0;i<chart.chapters.length;i++){ var c=chart.chapters[i]; for(var j=0;j<c.nodes.length;j++){ if(c.nodes[j].id===id) return c.title.replace(/^(第\S+章)\s*/,'$1 ')+' ／ '+c.nodes[j].label; } } return id; }
-    function openSave(){
-      if(!current){ say('今は記せない'); return; }
-      if(st.saves.some(function(sv){ return sv&&sv.node===current; })){ say('この時はすでに記してある'); return; }
-      snd('saveOpen',.4);
-      var h='<div class="box"><h3>どこに記しますか？</h3><div class="slots">';
-      st.saves.forEach(function(sv,i){ h+='<button data-i="'+i+'"><b>'+KANJI[i]+'</b>'+(sv?nodeLabel(sv.node):'（空き）')+'</button>'; });
-      h+='</div><div class="row"><button data-a="n">やめる</button></div></div>';
-      dlg.innerHTML=h; dlg.classList.add('on');
-      dlg.onclick=function(e){ var b=e.target.closest('button'); if(!b&&e.target!==dlg) return; dlg.classList.remove('on'); if(!b||b.dataset.a==='n') return; doSave(+b.dataset.i); };
-    }
-    async function doSave(i){
-      busy=true; unglow();
-      var old=st.saves[i];
-      snd('write',.35,.7);
-      if(!st.hasBook){ st.saves[i]={node:current,time:Date.now()}; emit(); say('記した（'+KANJI[i]+'）'); busy=false; return; }
-      await peek(sheets); await showCodex({noGrow:true});
-      var cOld=old&&nodeChapter(old.node);
-      if(old && old.node!==current && cOld){
-        // 古い印へ
-        selCh=cOld; renderChapters(); renderTree(false);
-        var orow=rowsById[old.node]; if(orow){ tree.scrollTo({top:Math.max(0,orow.offsetTop-tree.clientHeight*.45),behavior:'smooth'}); }
-        await wait(700);
-        var mark=orow&&orow.querySelector('.nd-mark[data-slot="'+i+'"]');
-        if(mark){
-          var y=yith(); placeNear(y,mark,-85,-75); tin.appendChild(y);
-          var fx=await getFx();
-          if(fx){ fx.on({vignette:.8,film:.65}); }
-          snd('yithIn',.4); await wait(60); y.classList.add('on');
-          await wait(500); if(fx){ fx.glitch(320); snd('glitch',.4); }
-          await wait(1150);
-          snd('vanish',.55); mark.classList.add('fadeout'); await wait(1200);
-          y.classList.remove('on'); if(fx) fx.off(); await wait(500);
-        }
-      }
-      st.saves[i]={node:current,time:Date.now()}; emit();
-      // 新しい場所へスライド
-      var cNew=nodeChapter(current); if(selCh!==cNew){ selCh=cNew; renderChapters(); }
-      renderTree(false);
-      var nrow=rowsById[current], nmark=nrow&&nrow.querySelector('.nd-mark[data-slot="'+i+'"]');
-      if(nmark){ nmark.style.visibility='hidden'; tree.scrollTo({top:Math.max(0,nrow.offsetTop-tree.clientHeight*.45),behavior:'smooth'}); }
-      await wait(900);
-      if(nmark){
-        var circ=magicCircle(); placeNear(circ,nmark,0,0,true); tin.appendChild(circ); circ.prep();
-        snd('circle',.5); void circ.offsetWidth; circ.classList.add('on');
-        await wait(700);
-        await burnIn(nmark);
-        snd('burn',.35,.8);
-      }
-      await wait(900);
-      busy=false;
-    }
-    var fxInst=null;
-    async function getFx(){ if(fxInst) return fxInst; if(!window.ScreenFX) await loadFx(B); if(window.ScreenFX) fxInst=ScreenFX.create({root:host,target:codex.querySelector('.nd-file')||codex}); return fxInst; }
-    function placeNear(elm,target,dx,dy,center){
-      var r=target.getBoundingClientRect(), b=tin.getBoundingClientRect();
-      var x=r.left-b.left+(center?r.width/2:0)+dx, y=r.top-b.top+(center?r.height/2:0)+dy;
-      elm.style.left=x+'px'; elm.style.top=y+'px';
-    }
-    function burnIn(m){
-      return new Promise(function(res){
-        m.style.visibility=''; m.classList.add('burnin'); var t0=performance.now(), D=1600;
-        (function f(){ var k=Math.min(1,(performance.now()-t0)/D);
-          m.style.setProperty('--r',(k*120-14)+'%'); m.style.setProperty('--g',(k<1?(1-k)*0.9+0.1:0).toFixed(2));
-          if(k<1) requestAnimationFrame(f); else { m.classList.remove('burnin'); res(); } })();
-      });
-    }
-    function magicCircle(){
-      // 赤茶のインクで、少しゆがんだ線が一筆ずつ描かれる（円を二重、内側に旧き印の枝）
-      var d=el('div','nd-circle');
-      function wob(r,seed){ var p='', N=36; for(var i=0;i<=N;i++){ var a=i/N*Math.PI*2, rr=r+Math.sin(a*3+seed)*0.8+Math.sin(a*7+seed*2)*0.4; p+=(i?'L':'M')+(50+rr*Math.cos(a)).toFixed(2)+','+(50+rr*Math.sin(a)).toFixed(2); } return p; }
-      var parts=[
-        [wob(45,1),'.9',0],[wob(41,2),'.5',.35],
-        ['M50,78 L50,24','.8',.8],['M50,62 L38,52','.6',1.0],['M50,62 L62,50','.6',1.1],['M50,46 L40,36','.6',1.2],['M50,46 L61,35','.6',1.3],['M50,32 L45,26','.5',1.4],['M50,32 L56,26','.5',1.45]
-      ];
-      var h='<svg viewBox="0 0 100 100" fill="none" stroke="rgba(110,26,14,.85)" stroke-linecap="round" stroke-linejoin="round">';
-      parts.forEach(function(q){ h+='<path d="'+q[0]+'" stroke-width="'+q[1]+'" style="--dl:'+q[2]+'s;--dd:'+(q[2]<.5?1.1:.45)+'s"/>'; });
-      d.innerHTML=h+'</svg>';
-      d.prep=function(){ d.querySelectorAll('path').forEach(function(p){ var L=p.getTotalLength?Math.ceil(p.getTotalLength())+1:300; p.style.setProperty('--l',L); }); };
-      return d;
-    }
-    function yith(){
-      var d=el('div','nd-yith');
-      function part(src,css,cls){ var i=el('img',cls||''); i.src=B+src; i.style.cssText=css; d.appendChild(i); }
-      part('yith-arm-long.webp','left:84px;top:46px;width:58px;transform-origin:5% 95%','yt');
-      part('yith-trumpet.webp','left:112px;top:10px;width:62px','yt');
-      part('yith-arm-a.webp','left:4px;top:98px;width:62px;transform-origin:100% 40%','ya');
-      part('yith-claw-big.webp','left:-30px;top:64px;width:62px','ya');
-      part('yith-neck.webp','left:64px;top:70px;width:24px');
-      part('yith-body.webp','left:20px;top:108px;width:112px');
-      part('yith-arm-b.webp','left:96px;top:116px;width:56px;transform:scaleX(-1);transform-origin:0 50%','yb');
-      part('yith-book.webp','left:108px;top:122px;width:52px','yb');
-      part('yith-head.webp','left:42px;top:22px;width:70px','yh');
-      return d;
-    }
-
     /* ---------- 表示 ---------- */
     async function show(){
       applyBook(); host.hidden=false; fit(); void host.offsetWidth; host.classList.remove('gone');
       cancelAnimationFrame(raf); raf=requestAnimationFrame(flick);
-      if(!st.hinted){ await wait(900); [book,quill,sheets].forEach(function(x){ if(x.offsetParent!==null){ x.classList.remove('hint'); void x.offsetWidth; x.classList.add('hint'); } }); st.hinted=true; emit(); say('光る物に触れてみよう',2600); }
+      if(!st.hinted){ await wait(900); [book,sheets].forEach(function(x){ if(x.offsetParent!==null){ x.classList.remove('hint'); void x.offsetWidth; x.classList.add('hint'); } }); st.hinted=true; emit(); say('光る物に触れてみよう',2600); }
     }
     function hide(){ host.classList.add('gone'); setTimeout(function(){ host.hidden=true; cancelAnimationFrame(raf); codex.classList.remove('on','vis'); sv.classList.remove('on','vis'); unpeek(); },700); }
 
@@ -629,7 +499,7 @@
       markSeen:function(ids){ ids.forEach(function(id){ if(!has(id)) st.seen.push(id); }); emit(); },
       setHasBook:function(v){ st.hasBook=!!v; applyBook(); emit(); },
       getState:function(){ return JSON.parse(JSON.stringify(st)); },
-      setState:function(s){ st=Object.assign({seen:[],shown:[],opened:false,hasBook:true,hinted:false,saves:[null,null,null]},s||{}); applyBook(); },
+      setState:function(s){ st=Object.assign({seen:[],shown:[],opened:false,hasBook:true,hinted:false},s||{}); delete st.saves; applyBook(); },
       openCodex:async function(){ await peek(sheets); await showCodex(); },
       openSheet:async function(){ await peek(book); await showSheet(); },
       setEdit:function(on,cb){ editing=!!on; editCb=cb||null; host.classList.toggle('editing',editing); unglow(); if(!editing) select(null); },
