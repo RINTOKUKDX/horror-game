@@ -1,10 +1,10 @@
 'use strict';
-// v0.2.1 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
+// v0.2.2 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
 const R=require('./registry.cjs');
-const VERSION='0.2.1',PORT=8765;
+const VERSION='0.2.2',PORT=8765;
 if(process.env.CODESPACES!=='true'||!/^[a-z0-9-]+$/.test(process.env.CODESPACE_NAME||'')){console.error('Run only in your private GitHub Codespace.');process.exit(1)}
 const domain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN||'app.github.dev';
 if(!/^[a-z0-9.-]+$/.test(domain))throw Error('invalid forwarding domain');
