@@ -15,12 +15,13 @@ function create(o){
  try{url=normalize(o.provider,g.localStorage.getItem(key))}catch(_){}
  function store(value){const next=normalize(o.provider,value);try{if(next)g.localStorage.setItem(key,next);else g.localStorage.removeItem(key)}catch(_){throw Error('端末に会話URLを保存できませんでした')}url=next;return url}
  function open(){
+  if(!url)return false; // Never send an existing conversation user back to the provider home.
   if(o.beforeOpen&&o.beforeOpen()===false)return false;
-  const a=g.document.createElement('a');a.href=url||p.home;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';a.style.display='none';g.document.body.append(a);try{a.click()}finally{a.remove()}return true;
+  const a=g.document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener noreferrer';a.referrerPolicy='no-referrer';a.style.display='none';g.document.body.append(a);try{a.click()}finally{a.remove()}return true;
  }
  function message(text){const snapshot=o.snapshot?.();return [o.context||'修正依頼',String(text||'').trim()||'現在の試遊状態を確認してください。',snapshot?'## 試遊状態（参考）\n'+String.fromCharCode(96,96,96)+'json\n'+JSON.stringify(snapshot,null,2)+'\n'+String.fromCharCode(96,96,96):''].filter(Boolean).join('\n\n')}
  async function copy(text){const msg=message(text);try{await g.navigator.clipboard.writeText(msg);return {ok:true,text:msg}}catch(_){return {ok:false,text:msg}}}
  return {provider:o.provider,label:p.label,getLink:()=>url,setLink:store,open,message,copy};
 }
-g.DevAIHandoff={VERSION:'0.1.0',normalize,create};
+g.DevAIHandoff={VERSION:'0.2.0',normalize,create};
 })(window);

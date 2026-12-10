@@ -1,0 +1,20 @@
+{
+  "id": "evidence-board-lab.html",
+  "name": "深淵の胎動・調査資料試遊",
+  "short_name": "調査資料試遊",
+  "description": "開発用の調査資料試遊画面",
+  "start_url": "evidence-board-lab.html",
+  "scope": "../",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#090706",
+  "theme_color": "#090706",
+  "icons": [
+    {
+      "src": "evidence-lab-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
