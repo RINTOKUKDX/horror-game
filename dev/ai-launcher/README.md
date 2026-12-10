@@ -1,23 +1,19 @@
-# 制作AI Android起動器 — v0.1.0（2026-12-11 00:02 JST）
-制作アプリ v0.2.4 およびゲーム本体から独立した起動判断部品。Androidアプリ本体・APK・ネットワーク実装ではない。
+# 制作AI Android起動器 v0.2.0（2026-12-11 00:10 JST）
 
-## 現状
-- スマホのみで公式管理画面から停止・再開し制作画面を開けることは確認済み。
-- 今回は純Javaの判断部品と模擬テストだけ。起動要求・認証情報保存・課金設定変更は行わない。
-- 公式APIの GET /user/codespaces/{codespace_name} の応答を検査し、名前とリポジトリが一致すること、HTTP 200であることを条件にする。
-- Available はブラウザ遷移候補（制作サーバー自身の稼働は別途確認）。Shutdown かつ予算確認済みかつ起動要求未送信時のみ START_ONCE。Starting / ShuttingDown は WAIT。未知状態・エラー・別対象は STOP。起動済みの判定だけでサーバー接続成功としない。
-- 予算確認は呼び出し側で本人の設定確認を記録する必要があり、この部品は請求情報を確認しない。未確認のまま実APIを有効化しない。
+制作アプリ v0.2.4 とゲーム本体から独立。スマホのみの公式管理画面からの停止・再開は確認済み。今回は起動器のソースを実装した段階で、署名済みAPKは存在しない。
 
-## 次の実装（未実装）
-- Android画面、端末内Keystore鍵による暗号化保存（バックアップ対象外）、対象リポジトリ限定の期限付き認証、HTTPSの固定APIホスト・リダイレクト禁止、JSON応答検査、有限回の状態確認・タイムアウト・取消、POST送信前の重複防止、起動後の非公開ブラウザ接続と未起動時の案内。
-- 起動処理のPOSTは一度だけ。失敗時に自動再送しない。予算・認証・権限・署名・APKビルド・スマホ実機を別々に確認。権限の実際の追加は本人承認後。無料枠超過防止を確認してから実起動する。
-- Android SDKがないためAPKは未作成。既存アプリ・本編・課金・認証の設定は変更なし。
+## 実装
+- 純Java判断層 LaunchPolicy、1回の有限セッション LaunchSession、Android UI MainActivity、Android KeystoreのAES-GCM設定保存 TokenVault、固定GitHub HTTPS API CodespacesApi。
+- 最初の設定で既存の制作アプリURL（またはCodespace名）、対象リポジトリ限定の期限付きfine-grained PATを本人が入力する想定。設定画面のスクリーンショット・自動入力を抑止。トークンはチャット・公開リポジトリ・URL・ログに置かない。バックアップ無効。消去は端末内のみ。
+- 予算上限0ドル・超過停止の本人確認がない場合は停止中Codespaceの起動を許可しない。アプリによる請求設定の取得ではない。既存の稼働中Codespaceへの接続は可能。初回設定の予算チェックは本人が事実を確認してからのみ有効にする。
+- GETのname・repository.full_name・stateを照合し、対象は RINTOKUKDX/horror-game に固定。Shutdownの場合に限り、起動要求前の永続保留を保存した上で1回のPOSTを試行。公式仕様の200/304のみ受理。通信エラー・権限・課金エラー時に自動再送しない。保留はAvailableの確認、または公式管理画面で停止を確認した本人の明示操作で解除する。取消は未送信操作・状態確認を打ち切るが送信済み起動要求を取り消さない。
+- 前景中の有限確認（150秒の判定期限、接続・読込タイムアウトあり。通信終了分は超過し得る）。バックグラウンド常時起動なし。AvailableはCodespaceのみの状態で制作サーバー自体の接続成功とはしない。既存ブラウザ認証でポート8765を開く。404の場合は公式管理画面で確認。APIトークンをブラウザに渡さない。
+- ポート公開、予算変更、権限追加、Codespaceの作成・削除・再構築、モデル送信は行わない。
 
-## 模擬テスト
-```sh
-javac -d /tmp/launcher-test LaunchPolicy.java LaunchPolicyTest.java
-java -cp /tmp/launcher-test studio.launcher.LaunchPolicyTest
-```
-ローカルOpenJDK 21で26項目PASS。外部APIへの通信なし。Android端末や本番APIでの動作は未確認。
+## 検証・ビルド
+- ローカルOpenJDKで判断26項目・セッション22項目PASS。模擬試験のみ。Android SDKはローカル未導入のためAndroidソースのコンパイル・実機は未確認。
+- Android SDK platform 35 / build-tools 35.0.0 / JDK / zipがある環境で `bash build.sh`。純Javaテスト、Androidコンパイル、dex、unsigned APKの整列。既定では一時ファイルだけを生成し終了時に破棄。明示した `--output-unsigned` でbuild/に出力可能。署名鍵は作成・公開しない。
+- 公開リポジトリの無料標準GitHub Actionsで手動起動のビルド検査を行う候補。自動実行・有料ランナー・成果物保存を設定しない。署名方法は本人承認前に決めない。
+- Androidの実機でのKeystore、認証、APIポーリング、Chromeの非公開ポート遷移、フック単独起動、安定性、署名付きAPK配布は未検証。認証・実起動を有効にする前に予算上限と停止設定を確認する。
 
-参考： https://docs.github.com/en/rest/codespaces/codespaces / https://docs.github.com/en/billing/reference/product-usage-included / https://developer.android.com/privacy-and-security/keystore
+参考：https://docs.github.com/en/rest/codespaces/codespaces 、https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder 、https://docs.github.com/en/actions/reference/runners/github-hosted-runners
