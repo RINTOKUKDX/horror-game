@@ -102,7 +102,7 @@ async function apply(target){
  }finally{applying=false}
 }
 async function shutdown(){if(ending)return;ending=true;clearInterval(interval);await stop(child);process.exit(0)}
-process.on('SIGTERM',shutdown);process.on('SIGINT',shutdown);
+process.on('SIGTERM',()=>{console.error('Supervisor received SIGTERM');shutdown()});process.on('SIGINT',()=>{console.error('Supervisor received SIGINT');shutdown()});
 (async()=>{
  try{
   let saved=null;try{saved=fs.readFileSync(path.join(root,'current'),'utf8').trim()}catch(_){}

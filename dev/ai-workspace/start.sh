@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time installation / recovery. Owner-controlled private Codespaces only.
+# v0.2.4 — One-time installation / recovery. Owner-controlled private Codespaces only.
 set -euo pipefail
 umask 077
 [[ "${CODESPACES:-}" == true ]] || { echo 'Private Codespaces only'; exit 1; }
@@ -9,14 +9,19 @@ root="$HOME/.horror-ai-workspace-v1/supervisor"
 mkdir -p "$root"
 chmod 700 "$root"
 # Prevent two launchers from running concurrently.
-command -v flock >/dev/null && command -v fuser >/dev/null || { echo 'flock and fuser required'; exit 1; }
+command -v flock >/dev/null && command -v fuser >/dev/null && command -v setsid >/dev/null && command -v curl >/dev/null || { echo 'flock, fuser, setsid and curl required'; exit 1; }
+http_ready(){ [[ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 1 http://127.0.0.1:8765/ || true)" == 200 ]]; }
 exec 9>"$root/install.lock"
 flock -n 9 || { echo 'Setup already in progress'; exit 1; }
 if [[ -f "$root/pid" ]]; then
   pid="$(cat "$root/pid")"
   if [[ "$pid" =~ ^[0-9]+$ ]] && kill -0 "$pid" 2>/dev/null; then
-    echo '制作AIの更新管理はすでに起動しています。チャットを開いてください。'
-    exit 0
+    if http_ready; then
+      echo '制作AIの更新管理はすでに起動しています。チャットを開いてください。'
+      exit 0
+    fi
+    echo 'Existing PID but HTTP not ready; nothing was stopped.'
+    exit 1
   fi
 fi
 # Only stop the known older workspace server, not arbitrary port users.
@@ -37,10 +42,10 @@ done
 if fuser 8765/tcp >/dev/null 2>&1; then echo 'Old server is still stopping'; exit 1; fi
 commit="$(git rev-parse HEAD)"
 cp dev/ai-workspace/supervisor.cjs "$root/supervisor.cjs"
-# Close the installer lock in the long-running process.
-nohup node "$root/supervisor.cjs" "$repo" "$commit" 9>&- </dev/null >"$root/start.log" 2>&1 &
+# Close the installer lock and detach from the lifecycle command process group.
+nohup setsid --fork node "$root/supervisor.cjs" "$repo" "$commit" 9>&- </dev/null >"$root/start.log" 2>&1 &
 for i in {1..40}; do
-  if grep -q 'PRIVATE PORT ONLY' "$root/start.log" 2>/dev/null; then cat "$root/start.log"; exit 0; fi
+  if grep -q 'PRIVATE PORT ONLY' "$root/start.log" 2>/dev/null && http_ready; then cat "$root/start.log"; exit 0; fi
   sleep .5
 done
 cat "$root/start.log"
