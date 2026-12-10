@@ -1,0 +1,7 @@
+{
+  "name": "Horror game (Codespaces)",
+  "postStartCommand": [
+    "bash",
+    "dev/ai-workspace/resume.sh"
+  ]
+}
