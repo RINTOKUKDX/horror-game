@@ -212,3 +212,6 @@ AIボタンで全画面チャットを重ねる。チャット中は常設タブ
 ### スマホのみでの再開検証・起動器候補
 - 所有者のスマホ画面で管理画面のアクティブ表示と停止後の表示消失を確認。ブラウザで開くからVS Code画面へ移動し、制作アプリアイコンから開けたとの報告。PC・ターミナル不要の初回成功。コンテナフック単独と画面版は未確認。
 - 未承認の方式案：制作本体と独立したAndroid起動器。本人が発行した対象リポジトリ限定・期限付きの細粒度トークン（Codespaces lifecycle admin write）をAndroid Keystoreで保護する暗号鍵で暗号化保存し、公式APIで状態確認・必要時だけ起動、既存Chromeの非公開ポートへ遷移。トークンを公開ページ・コード・ログに置かない。別途署名・インストール・接続可否の実機検証が必要。無料枠超過を防ぐため課金上限を本人が確認するまで自動起動を設定しない。公式資料：https://docs.github.com/en/rest/codespaces/codespaces 、https://developer.android.com/privacy-and-security/keystore 、https://docs.github.com/en/billing/how-tos/set-up-budgets 。実装・権限追加・予算変更は未実施。
+
+### 2026-12-11 JST：独立したAndroid起動器 v0.1.0 の純Java判断部品・模擬テストを dev/ai-launcher/ に追加。26項目PASS、実API通信・APK・Android実機は未実施。Codespaces予算上限と利用停止設定は画面で確認できていないため、実起動を有効化しない。既存制作アプリv0.2.4・ゲーム版は変更なし。
+- 詳細と未実装の境界は dev/ai-launcher/README.md。Android SDK未導入のためビルド未実施。起動器判断部品は本人の予算確認フラグを要求するだけで、実際の請求設定を検査しない。
