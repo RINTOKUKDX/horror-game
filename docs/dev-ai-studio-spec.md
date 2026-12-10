@@ -226,3 +226,6 @@ AIボタンで全画面チャットを重ねる。チャット中は常設タブ
 ### 2026-12-11 JST：起動器v0.2.1オフライン試験APKのビルド・署名検証・短期成果物生成が成功（run 48578896647 / job 149266844466 / artifact 16420504809、ZIP 18,869 bytes、APK 24,997 bytes）。48項目PASS、署名v1/v2/v3検証成功、別パッケージ studio.launcher.trial、INTERNET権限なし、APKのSHA256一致を確認。APK SHA256: 08571f35472f6aebaf5c62850fd47ec7fcc6f4fe24c90ae796faf23bf1d06a12。成果物の保持期限は2026-12-12 00:20 JST頃。試験版は認証入力と実起動不可。署名鍵は使い捨てで正式版の更新には使わない。端末インストール・模擬画面の実機確認、正式署名・認証・予算上限確認は未実施。
 
 ### 2026-12-11 JST：所有者のAndroid端末スクリーンショットでオフライン試験版v0.2.1のインストール、起動、模擬テスト結果（Shutdown: START_ONCE、Starting: WAIT、Available: OPEN_BROWSER）を確認。通信、認証、Keystore、本番起動は未検証。正式版の持続署名鍵・予算上限0ドルと超過停止・対象限定権限確認は未完了。
+
+### 2026-12-11 JST：所有者提示のCodespacesアカウント予算編集画面で追加予算0ドル、予算上限到達時の利用停止有効、予算アラート有効を確認。設定変更なし。今後設定が変わった場合は再確認する。無料枠の残量は別途確認。正式署名・認証権限・API実起動は未実施。
+- 継続署名は同一署名鍵が必要。非公開の所有者管理領域で生成・保管し、公開ソース・公開成果物・チャットへ秘密鍵を含めない方式を提案。具体方式は未承認。参考：https://developer.android.com/studio/publish/app-signing 、https://docs.github.com/en/billing/how-tos/set-up-budgets
