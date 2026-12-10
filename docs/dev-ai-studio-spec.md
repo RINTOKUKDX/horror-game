@@ -229,3 +229,6 @@ AIボタンで全画面チャットを重ねる。チャット中は常設タブ
 
 ### 2026-12-11 JST：所有者提示のCodespacesアカウント予算編集画面で追加予算0ドル、予算上限到達時の利用停止有効、予算アラート有効を確認。設定変更なし。今後設定が変わった場合は再確認する。無料枠の残量は別途確認。正式署名・認証権限・API実起動は未実施。
 - 継続署名は同一署名鍵が必要。非公開の所有者管理領域で生成・保管し、公開ソース・公開成果物・チャットへ秘密鍵を含めない方式を提案。具体方式は未承認。参考：https://developer.android.com/studio/publish/app-signing 、https://docs.github.com/en/billing/how-tos/set-up-budgets
+
+### 起動器 v0.2.2（2026-12-11 08:19 JST）：予算0ドル・超過停止有効の実画面確認後、正式パッケージの未署名APKを無料標準ランナーで生成する経路と、所有者の非公開Codespace内でのみ持続署名鍵を生成・再利用する署名スクリプトを追加。公開の署名鍵・パスワード・本番トークンなし。正式鍵は暗号化PKCS12、本人の非表示入力パスフレーズ、リポジトリ外に保管し、別途安全なバックアップが必要。署名済みAPK生成と実APIは未確認。GET用 Codespaces read と POST用 Codespaces lifecycle admin write を公式仕様で確認、権限付与は本人の操作のみ。既存制作環境・ゲーム・課金設定は変更しない。
+- 公式APIの権限：https://docs.github.com/en/rest/codespaces/codespaces 。署名：https://developer.android.com/tools/apksigner 。署名スクリプトの実機実行・署名ツール有無は未検証。

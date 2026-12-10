@@ -95,7 +95,7 @@ public final class MainActivity extends Activity {
         if(config!=null)token.setHint("空欄なら保存済みの認証を維持");
         CheckBox budget=new CheckBox(this);budget.setText("Codespacesの追加予算0ドル・上限超過時の利用停止を公式画面で確認しました。必要時の起動を許可します。");root.addView(budget);
         if(config!=null)budget.setChecked(config.budget);
-        label(root,"対象: "+TokenVault.REPO+" / Codespaces lifecycle admin のみ。予算確認は本人による確認であり、アプリが請求設定を取得するわけではありません。",14);
+        label(root,"対象: "+TokenVault.REPO+" / Codespaces（読み取り）と Codespaces lifecycle admin（読み書き）のみ。予算確認は本人による確認であり、アプリが請求設定を取得するわけではありません。",14);
         button(root,"公式の予算画面を開く",()->browser("https://github.com/settings/billing/budgets"));
         TextView error=label(root,"",15);
         button(root,"保存",()->{

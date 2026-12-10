@@ -43,4 +43,6 @@ elif [[ "${1:-}" == "--output-trial" ]]; then
     (cd build/trial && sha256sum launcher-trial.apk > SHA256SUMS.txt)
     echo "Offline trial signed and verified; no production key retained."
 fi
-echo 'Build complete: unsigned; not installable until safely signed.'
+if [[ "${1:-}" != "--output-trial" ]]; then
+    echo 'Build complete: unsigned; not installable until safely signed.'
+fi

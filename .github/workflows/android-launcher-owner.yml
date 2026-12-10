@@ -1,0 +1,37 @@
+name: Android owner unsigned APK
+on:
+  push:
+    branches: [main]
+    paths: [dev/ai-launcher/ci-owner-request-v0.2.2.txt]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: dev/ai-launcher
+      - name: Compile and verify unsigned owner package
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ ! -f "$sdk/platforms/android-35/android.jar" ] || [ ! -x "$sdk/build-tools/35.0.0/aapt2" ]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          bash -n dev/ai-launcher/sign-owner.sh
+          bash dev/ai-launcher/build.sh --output-unsigned
+          "$sdk/build-tools/35.0.0/aapt2" dump badging dev/ai-launcher/build/launcher-unsigned.apk | grep -F "package: name='studio.launcher' versionCode='4' versionName='0.2.2'"
+          "$sdk/build-tools/35.0.0/aapt2" dump permissions dev/ai-launcher/build/launcher-unsigned.apk | grep -F android.permission.INTERNET
+          test "$(wc -c < dev/ai-launcher/build/launcher-unsigned.apk)" -le 1048576
+          cd dev/ai-launcher/build
+          sha256sum launcher-unsigned.apk | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: studio-launcher-owner-unsigned-v0.2.2
+          path: |
+            dev/ai-launcher/build/launcher-unsigned.apk
+            dev/ai-launcher/build/SHA256SUMS.txt
+          retention-days: 1
+          if-no-files-found: error

@@ -1,0 +1,1 @@
+One unsigned APK build. Never use owner keys or credentials on this runner. Retain only unsigned APK and checksum for one day.

@@ -21,7 +21,7 @@ final class CodespacesApi {
         conn.setRequestMethod(start?"POST":"GET");
         conn.setRequestProperty("Accept","application/vnd.github+json");
         conn.setRequestProperty("X-GitHub-Api-Version","2026-03-10");
-        conn.setRequestProperty("User-Agent","Studio-Launcher/0.2.1");
+        conn.setRequestProperty("User-Agent","Studio-Launcher/0.2.2");
         conn.setRequestProperty("Authorization","Bearer "+c.token);
         return conn;
     }

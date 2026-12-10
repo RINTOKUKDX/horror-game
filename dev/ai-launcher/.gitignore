@@ -2,3 +2,5 @@ build/
 *.apk
 *.jks
 *.keystore
+*.p12
+*.pk8
