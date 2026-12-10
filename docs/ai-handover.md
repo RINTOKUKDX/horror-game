@@ -12,6 +12,14 @@
 - その後：原因を切り分け、停止・再開後の自動起動を再検証。コンテナのpostStartCommandは停止済みCodespace自体を起動しない。ワンタップ再開の仕組みは未実装。
 - 不要な繰り返し：再構築、バックアップの再作成・暗号化のやり直し、CLI再インストールは現時点では不要。認証復元後に平文バックアップの安全な扱いを相談する。
 
+### 自動起動の外部資料調査（2026-12-10 JST）
+- GitHub公式のポート転送トラブルシューティングでは、Codespace再開後に内部アプリを再起動する必要があると説明されている：https://docs.github.com/en/codespaces/troubleshooting/troubleshooting-port-forwarding-for-github-codespaces
+- Dev Containers仕様上postStartCommandはコンテナ起動時に実行されるが、Codespacesでライフサイクル処理が動かない報告もある（原因一致は未確認）：https://code.visualstudio.com/remote/advancedcontainers/start-processes 、https://github.com/orgs/community/discussions/41004 、https://github.com/orgs/community/discussions/191615
+- 外部から停止中Codespaceを起動する公式REST API（POST /user/codespaces/{codespace_name}/start）がある。利用には本人の認証と適切な権限が必要。端末側の安全な認証保存・状態確認・サーバー復帰・非公開ポート接続の方式は未実装、実機未検証。公式資料：https://docs.github.com/en/rest/codespaces/codespaces
+- 公式CLIのSSH接続も起動処理の代替候補（端末対応と認証・権限は未検証）：https://docs.github.com/en/codespaces/developing-in-a-codespace/using-github-codespaces-with-github-cli
+- 次回は推測で再構築せず、現在のコンテナ開始時刻、起動ログ更新時刻、Codex CLI有無、起動ログの許可リストにある定型文のみを取得して原因を切り分ける。認証・接続コード等を含むログ全文を共有しない。原因が判明した後に修正・模擬検証・実機再開検証を行う。追加費用・権限拡大・常時起動は承認なしに行わない。
+- 無料枠は無制限ではない：https://docs.github.com/en/codespaces/troubleshooting/troubleshooting-included-usage 。使い勝手または費用条件を満たさない場合、別基盤も比較する。完了時期・起動時間の保証はしない。
+
 ## 他の制作作業
 - ゲーム本編、ノベル、戦闘、素材等の現在の仕様は game-spec.md と該当する最新資料を参照。本記録でそれらの完了や変更を推定しない。
 - 次回以降、対象別の節を追加し、更新日時・基準版・確認結果・次の安全な一手を記録する。
