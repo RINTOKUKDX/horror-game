@@ -25,7 +25,8 @@
 - `assets/sheet/investigator-sheet.js` 探索者シート
 - `assets/evidence/board-layout.js` 資料の配置計算（座標・重なり・自動配置。正式画面にも再利用予定）
 - `assets/evidence/board-lab.js` 独立した調整用操作部品（試験資料・移動演出・調整値出力）。`tools/evidence-board-lab.html` から利用。
-- `assets/evidence/lab-request.js` 調整見本の縦横切替・試遊モードとClaude修正依頼作成（指示と調整状態をコピーまたはGitHub Issueの入力へ渡す。自動実行はClaude GitHub連携の設定が必要。秘密鍵をブラウザへ置かない）。
+- `assets/dev/ai-handoff.js` 開発専用AI切替共通部品。`DevAIHandoff.create({provider:'chatgpt'|'claude',pageId,beforeOpen,snapshot,context})` で会話URLを端末内登録し、公式サイトを別画面で開く。指示と試遊状態の明示的コピー。公式ホストと既存会話パスのみ許可し公開共有リンク・認証情報は禁止、クエリ・フラグメントは除去。API・秘密鍵・自動送信なし。ページ側で試遊状態の保存復元を実装する。
+- `assets/evidence/lab-request.js` 調整見本の縦横切替・試遊モード、ChatGPTへの行き来と修正メモ。旧公開Issue依頼は撤去。`board-lab.js` は試遊状態を端末内保存復元。
 - `ui-preview/evidence-board.js` ノベル試作用の調査資料（独立全画面。シナリオが指定した発見済みの紙・写真・現物の配列を open に渡す。任意の糸、資料拡大、端末素材の取り込み。セーブ・探索者資料は入口のみ。旧手記の紙めくりは地図用に維持）。
 - `assets/picker/asset-picker.js` 素材えらび（効果音・背景・BGM）
 - `assets/charmake/character-rules.js` 探索者づくりのルール（計算だけ。数値は DEFAULTS に集約）
