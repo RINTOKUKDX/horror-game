@@ -208,3 +208,7 @@ AIボタンで全画面チャットを重ねる。チャット中は常設タブ
 - 再起動後の履歴と短文返信確認依頼に所有者がOKと回答。成功報告として解釈、版表示は未確認。
 - 公式のブラウザ管理画面は既存Codespaceを再開できる。スマホのみでの中間検証を優先し、不要な再構築を避ける：https://docs.github.com/en/codespaces/developing-in-a-codespace/opening-an-existing-codespace?tool=webui
 - 公式REST起動APIには fine-grained PAT またはGitHub App user tokenで Codespaces lifecycle admin (write) が必要。認証情報の端末内安全保管・期限・取消・費用制限を設計し、所有者承認なしに権限追加しない。独立起動器を候補とし、公開ページにトークンを埋め込まない。https://docs.github.com/en/rest/codespaces/codespaces
+
+### スマホのみでの再開検証・起動器候補
+- 所有者のスマホ画面で管理画面のアクティブ表示と停止後の表示消失を確認。ブラウザで開くからVS Code画面へ移動し、制作アプリアイコンから開けたとの報告。PC・ターミナル不要の初回成功。コンテナフック単独と画面版は未確認。
+- 未承認の方式案：制作本体と独立したAndroid起動器。本人が発行した対象リポジトリ限定・期限付きの細粒度トークン（Codespaces lifecycle admin write）をAndroid Keystoreで保護する暗号鍵で暗号化保存し、公式APIで状態確認・必要時だけ起動、既存Chromeの非公開ポートへ遷移。トークンを公開ページ・コード・ログに置かない。別途署名・インストール・接続可否の実機検証が必要。無料枠超過を防ぐため課金上限を本人が確認するまで自動起動を設定しない。公式資料：https://docs.github.com/en/rest/codespaces/codespaces 、https://developer.android.com/privacy-and-security/keystore 、https://docs.github.com/en/billing/how-tos/set-up-budgets 。実装・権限追加・予算変更は未実施。
