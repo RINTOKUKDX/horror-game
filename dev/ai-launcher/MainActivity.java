@@ -9,6 +9,8 @@ import android.net.Uri;
 import android.text.InputType;
 import android.view.View;
 import android.view.WindowManager;
+import android.view.WindowInsets;
+import android.view.WindowInsets.Type;
 import android.widget.*;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
@@ -23,10 +25,11 @@ public final class MainActivity extends Activity {
     private TextView status;
     private Button launch;
     private TokenVault.Config config;
+    private boolean trial(){return getPackageName().endsWith(".trial");}
     @Override public void onCreate(Bundle b){
         super.onCreate(b);vault=new TokenVault(this);
-        try{config=vault.load();}catch(Exception e){config=null;}
-        home(config==null?"初回設定が必要です":"接続状態を確認します");
+        if(!trial())try{config=vault.load();}catch(Exception e){config=null;}
+        home(trial()?"オフライン試験版：認証・実起動なし":config==null?"初回設定が必要です":"接続状態を確認します");
         if(config!=null&&b==null)begin();
     }
     private LinearLayout page(String heading){
@@ -34,6 +37,9 @@ public final class MainActivity extends Activity {
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
         int pad=(int)(getResources().getDisplayMetrics().density*20);
         root.setPadding(pad,pad,pad,pad);scroll.addView(root);setContentView(scroll);
+        if(Build.VERSION.SDK_INT>=30)scroll.setOnApplyWindowInsetsListener((v,insets)->{
+            android.graphics.Insets bars=insets.getInsets(Type.systemBars()|Type.displayCutout());
+            root.setPadding(pad+bars.left,pad+bars.top,pad+bars.right,pad+bars.bottom);return insets;});
         label(root,heading,25);label(root,"起動器 v"+LaunchPolicy.VERSION+" / 2026-12-11",14);return root;
     }
     private TextView label(LinearLayout root,String text,int size){
@@ -49,6 +55,7 @@ public final class MainActivity extends Activity {
         LinearLayout root=page("制作AI");
         status=label(root,message,18);
         label(root,"必要なときだけ起動します。Codespaceが稼働中でも、制作サーバーの接続はブラウザで確認します。",15);
+        if(trial()){button(root,"模擬テスト（通信なし）",()->demo());label(root,"試験署名版です。本物の認証情報は入力できません。正式版とは別のアプリです。",15);return;}
         launch=button(root,"制作画面を開く",()->{if(config==null)settings();else begin();});
         button(root,"取消",()->{cancel();status.setText("確認を中断しました。送信済みの起動要求は取り消されません。");});
         button(root,"初回設定・変更",()->{cancel();settings();});
@@ -78,6 +85,7 @@ public final class MainActivity extends Activity {
         String name=host.substring(0,host.length()-suffix.length());return LaunchPolicy.validName(name)?name:"";
     }
     private void settings(){
+        if(trial())return;
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout root=page("初回設定");
         label(root,"既存の制作アプリURLを登録。認証情報は端末内だけに保存し、GitHub公式API以外に送信しません。チャットや画像に貼らないでください。",15);
@@ -111,7 +119,7 @@ public final class MainActivity extends Activity {
         return "接続エラー HTTP "+http+"。自動再送しません。";
     }
     private void begin(){
-        if(config==null)return;cancel();final int id=epoch.get();final TokenVault.Config c=config;
+        if(trial()||config==null)return;cancel();final int id=epoch.get();final TokenVault.Config c=config;
         launch.setEnabled(false);status.setText("GitHubで状態を確認しています…");
         task=worker.submit(()->{
             long start=SystemClock.elapsedRealtime();
@@ -124,7 +132,7 @@ public final class MainActivity extends Activity {
                     if(a==LaunchPolicy.Action.OPEN_BROWSER){
                         vault.clearPending(c.name);runOnUiThread(()->{if(epoch.get()!=id)return;
                             status.setText("Codespaceは稼働中です。制作画面の接続はブラウザで確認してください。");
-                            launch.setEnabled(true);browser(LaunchPolicy.browserUrl(c.name,System.currentTimeMillis()));});return;
+                            launch.setEnabled(true);try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(LaunchPolicy.browserUrl(c.name,System.currentTimeMillis()))));finish();}catch(Exception e){status.setText("ブラウザを開けません。");}});return;
                     }
                     if(a==LaunchPolicy.Action.STOP){
                         message(id,r.status!=200?error(r.status):"対象・状態または予算確認が条件を満たしません。起動要求は送りません。",true);return;

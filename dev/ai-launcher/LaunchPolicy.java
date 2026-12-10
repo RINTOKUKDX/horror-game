@@ -2,7 +2,7 @@ package studio.launcher;
 
 /** Pure decision layer. No network, credentials, storage or Android dependency. */
 public final class LaunchPolicy {
-    public static final String VERSION = "0.2.0";
+    public static final String VERSION = "0.2.1";
     public enum Action { OPEN_BROWSER, START_ONCE, WAIT, STOP }
     public static boolean validName(String name) {
         return name != null && name.length() <= 128 && name.matches("[a-z0-9]+(?:-[a-z0-9]+)+");

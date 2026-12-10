@@ -1,0 +1,1 @@
+One offline trial build. Public source only. No user credentials, production signing key, or network permission. Retain APK/checksum for one day.

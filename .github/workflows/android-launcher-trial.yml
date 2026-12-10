@@ -1,0 +1,31 @@
+name: Android offline trial APK
+on:
+  push:
+    branches: [main]
+    paths: [dev/ai-launcher/ci-trial-request-v0.2.1.txt]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: dev/ai-launcher
+      - name: Build and verify offline trial
+        run: |
+          sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [ ! -f "$sdk/platforms/android-35/android.jar" ] || [ ! -x "$sdk/build-tools/35.0.0/aapt2" ]; then
+            sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          fi
+          bash dev/ai-launcher/build.sh --output-trial
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: studio-launcher-offline-trial-v0.2.1
+          path: |
+            dev/ai-launcher/build/trial/launcher-trial.apk
+            dev/ai-launcher/build/trial/SHA256SUMS.txt
+          retention-days: 1
+          if-no-files-found: error

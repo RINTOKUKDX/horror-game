@@ -1,4 +1,4 @@
-# 制作AI Android起動器 v0.2.0（2026-12-11 00:10 JST）
+# 制作AI Android起動器 v0.2.1（2026-12-11 JST）
 
 制作アプリ v0.2.4 とゲーム本体から独立。スマホのみの公式管理画面からの停止・再開は確認済み。今回は起動器のソースを実装した段階で、署名済みAPKは存在しない。
 
@@ -17,3 +17,8 @@
 - Androidの実機でのKeystore、認証、APIポーリング、Chromeの非公開ポート遷移、フック単独起動、安定性、署名付きAPK配布は未検証。認証・実起動を有効にする前に予算上限と停止設定を確認する。
 
 参考：https://docs.github.com/en/rest/codespaces/codespaces 、https://developer.android.com/reference/android/security/keystore/KeyGenParameterSpec.Builder 、https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+
+## v0.2.1 オフライン試験版
+- 起動器 v0.2.1（2026-12-11 JST）：Androidのブラウザ引き渡し後にActivityを終了し次回アイコン起動で再確認する補正、画面のシステムバー余白処理を追加。別パッケージのオフライン試験版を作成するビルド経路を追加。試験版では通信権限・認証入力・実API接続を無効化し、使い捨て試験署名鍵を作業終了時に破棄。署名検証後、1MB以下のAPKとSHA256のみを標準ランナーの短期（1日）成果物へ出力する一度の検査を要求。正式署名・本番起動・予算上限・権限は未確認。既存制作アプリ・ゲーム・料金設定は変更しない。
+- `bash build.sh --output-trial` は studio.launcher.trial パッケージ、INTERNET権限なし。模擬画面のみ表示し、認証情報は入力できない。署名済み試験APKは正式版と別のアプリであり、継続更新用の署名鍵は保持しない。ユーザー承認前に正式署名・実起動は行わない。
+- 参考：https://developer.android.com/tools/apksigner 、https://developer.android.com/studio/publish/app-signing 、https://docs.github.com/en/actions/concepts/billing-and-usage
