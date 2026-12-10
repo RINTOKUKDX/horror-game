@@ -16,3 +16,5 @@
 - 起動器の開発継続指示を受領。v0.2.0ソース実装を進めるが、予算・認証権限変更や実起動の承認とはみなさない。
 
 - 2026-12-11：所有者から署名準備の継続指示。本人の非公開Codespaceに暗号化鍵を置き、CIで未署名APKのみ作る方式を採用。実際の鍵生成・認証権限付与は所有者操作。予算設定変更なし。
+
+- 2026-12-11 JST：所有者から、PC操作を繰り返せない・スマホのみで進めたいとの再確認。PCを前提とした非公開Codespace署名手順を保留。代替案はF-Droid配布のオープンソースApp Managerの非rootモード、APK Signingの専用鍵生成、AdvancedのBKS KeyStoreエクスポートによる非公開バックアップ、Installerの署名付きインストール。root/ADB・不要な権限は付与せず、GitHubトークンを署名アプリに入力しない。既存v0.2.2未署名APK（run 48671810810、artifact 16466214806）を取得し、ZIP展開後15,544 bytes、SHA256 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda 一致を確認。Android端末での代替署名・鍵保護/復元・インストールは未検証、所有者の選択待ち。既存環境と予算は変更しない。参考：https://muntashir.dev/AppManager/en/ （2.6.4、2.6.5、2.6.6.5、2.6.9.3）、https://f-droid.org/packages/io.github.muntashirakon.AppManager/ 。

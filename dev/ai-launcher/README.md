@@ -41,3 +41,6 @@
 ### 正式パッケージのビルド結果
 - 2026-12-11 JST：正式パッケージ起動器v0.2.2のAndroidビルド検査 run 48671810810 / job 149599537778 / artifact 16466214806 が成功。判断26・セッション22項目PASS、sign-owner.shのbash構文検査成功、正式パッケージstudio.launcher、versionCode4/versionName0.2.2、INTERNET権限、未署名APKを確認。APK SHA256 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda。成果物期限2026-12-12 08:23 JST頃。署名鍵未生成、署名処理の実機動作・認証・API起動・配布は未確認。
 - 署名コマンド（所有者の非公開端末のみ）：`bash dev/ai-launcher/sign-owner.sh 48671810810 e1bcccb469b5d31cbb343f97e5e43dfe8f42cc5e 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda`。鍵のパスフレーズは共有しない。
+
+### PC不要の署名代替案
+- 2026-12-11 JST：所有者から、PC操作を繰り返せない・スマホのみで進めたいとの再確認。PCを前提とした非公開Codespace署名手順を保留。代替案はF-Droid配布のオープンソースApp Managerの非rootモード、APK Signingの専用鍵生成、AdvancedのBKS KeyStoreエクスポートによる非公開バックアップ、Installerの署名付きインストール。root/ADB・不要な権限は付与せず、GitHubトークンを署名アプリに入力しない。既存v0.2.2未署名APK（run 48671810810、artifact 16466214806）を取得し、ZIP展開後15,544 bytes、SHA256 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda 一致を確認。Android端末での代替署名・鍵保護/復元・インストールは未検証、所有者の選択待ち。既存環境と予算は変更しない。参考：https://muntashir.dev/AppManager/en/ （2.6.4、2.6.5、2.6.6.5、2.6.9.3）、https://f-droid.org/packages/io.github.muntashirakon.AppManager/ 。
