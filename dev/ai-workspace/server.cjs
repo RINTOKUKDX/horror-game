@@ -1,9 +1,9 @@
 'use strict';
-// v0.1.0 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
+// v0.1.1 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
-const M=require('./state.cjs');
-const VERSION='0.1.0',PORT=8765;
+const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
+const VERSION='0.1.1',PORT=8765;
 if(process.env.CODESPACES!=='true'||!/^[a-z0-9-]+$/.test(process.env.CODESPACE_NAME||'')){console.error('Run only in your private GitHub Codespace.');process.exit(1)}
 const domain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN||'app.github.dev';
 if(!/^[a-z0-9.-]+$/.test(domain))throw Error('invalid forwarding domain');
@@ -23,7 +23,7 @@ const pair=crypto.randomBytes(8).toString('hex').toUpperCase(),secret=crypto.ran
 let paired=false,attempts=0,used=0,child=null,broken=false;
 const assets={'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8']};
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
-function equal(a,b){return typeof a==='string'&&a.length===b.length&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b))}
+function equal(a,b){if(typeof a!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y)}
 function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.trim(),'horror_session='+secret))}
 function body(req){return new Promise((resolve,reject)=>{let b='';req.setEncoding('utf8');req.on('data',x=>{b+=x;if(b.length>12000){reject(Error('入力が長すぎます'));req.destroy()}});req.on('end',()=>{try{resolve(JSON.parse(b))}catch(_){reject(Error('入力を確認してください'))}});req.on('error',reject)})}
 function run(k,t){
@@ -44,7 +44,7 @@ const srv=http.createServer(async(req,res)=>{
  try{
  const u=new URL(req.url,'http://localhost'),route=u.pathname;
  if(req.method==='GET'&&Object.hasOwn(assets,route)){const [name,type]=assets[route];res.writeHead(200,{'Content-Type':type});return res.end(fs.readFileSync(path.join(__dirname,name)))}
- if(req.method==='POST'&&(req.headers.origin!==origin||!String(req.headers['content-type']||'').startsWith('application/json')))return send(res,403,{error:'同じ非公開ページから操作してください'});
+ if(req.method==='POST'&&!validPost(req.headers))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
  if(route==='/api/pair'&&req.method==='POST'){if(paired||Date.now()>deadline||attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});attempts++;const b=await body(req);if(paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});paired=true;res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800');return send(res,200,{ok:true})}
  if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
  if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,labels:M.STREAMS,remaining:M.MAX-used,broken});

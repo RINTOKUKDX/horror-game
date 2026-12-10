@@ -5,7 +5,7 @@ const draftKey=k=>'horror-ai-draft-v1:'+k;
 function get(k){try{return localStorage.getItem(k)||''}catch(_){return ''}}
 function put(k,v){try{localStorage.setItem(k,v);return true}catch(_){return false}}
 function note(t){$('notice').textContent=t}
-async function api(path,body){const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})});const x=await r.json();if(!r.ok){const e=Error(x.error||'通信に失敗しました');e.status=r.status;throw e}return x}
+async function api(path,body){const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});const x=await r.json();if(!r.ok){const e=Error(x.error||'通信に失敗しました');e.status=r.status;throw e}return x}
 function render(){if(!data)return;const active=data.streams[stream],running=Object.values(data.streams).some(v=>v.turns.some(t=>t.status==='running'));
  $('streams').replaceChildren(...Object.keys(labels).map(k=>{const b=document.createElement('button');b.textContent=labels[k]+(data.streams[k].turns.some(t=>t.status==='running')?' · 回答中':data.streams[k].unread?' · 返信あり':'');b.className=k===stream?'active':'';b.onclick=()=>{if(busy||pending)return;put(draftKey(stream),$('message').value);stream=k;put('horror-ai-stream',k);$('message').value=get(draftKey(k));signature='';render();mark()};return b}));
  $('status').textContent=(running?'回答中（検証版は1件ずつ）':'待機中')+'　残り送信 '+data.remaining+'回（今回の起動中）';
@@ -15,7 +15,7 @@ function render(){if(!data)return;const active=data.streams[stream],running=Obje
 }
 async function mark(){if(data?.streams[stream].unread&&!document.hidden){try{await api('/api/read',{stream})}catch(_){}}}
 async function refresh(){if(polling)return;polling=true;try{data=await api('/api/state');$('pair').hidden=true;$('workspace').hidden=false;render();await mark()}catch(e){if(e.status===401){$('pair').hidden=false;$('workspace').hidden=true}else note('再接続待ち：'+e.message)}finally{polling=false}}
-$('connect').onclick=async()=>{try{await api('/api/pair',{code:$('code').value});$('code').value='';note('');await refresh()}catch(e){note(e.message)}};
+$('connect').onclick=async()=>{const b=$('connect');if(b.disabled)return;b.disabled=true;try{await api('/api/pair',{code:$('code').value});$('code').value='';note('');await refresh()}catch(e){note(e.message)}finally{b.disabled=false}};
 $('full').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>note('このブラウザでは全画面にできません'))};
 document.addEventListener('click',e=>{if(!e.isTrusted||document.fullscreenElement||e.target.closest('input,textarea,button,nav'))return;document.documentElement.requestFullscreen?.().catch(()=>{})});
 stream=Object.hasOwn(labels,get('horror-ai-stream'))?get('horror-ai-stream'):'evidence';$('message').value=get(draftKey(stream));try{pending=JSON.parse(get('horror-ai-pending')||'null')}catch(_){}
