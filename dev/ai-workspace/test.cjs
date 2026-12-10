@@ -15,3 +15,5 @@ r=R.change(r,{op:'project-add',name:'別アプリ'},'item-test');r=R.change(r,{o
 const turn=M.prepare(legacy,'item-plan','1234567890123456','企画相談').turn;
 assert(M.prompt(legacy,'item-plan',turn).includes('別アプリ / 企画'));assert(!M.prompt(legacy,'item-plan',turn).includes('以前の回答'));assert.equal(legacy.streams.evidence.turns.length,1);assert.equal(R.locate(r,'item-plan').p.id,'item-test');
 console.log('PASS: registry migration, pinned main, scope, metadata edits, history preservation');
+
+const before=JSON.stringify(legacy.registry);assert.throws(()=>R.change(legacy.registry,{op:'tab-add',project:'horror',main:true,name:'本体2'},'item-two'));assert.equal(JSON.stringify(legacy.registry),before);assert.throws(()=>R.change(legacy.registry,{op:'tab-add',project:'horror',name:'悪いID'},'constructor'));assert.throws(()=>R.change(legacy.registry,{op:'tab-add',project:'horror',name:'x'.repeat(41)},'item-too-long'));const restored=JSON.parse(JSON.stringify(legacy));M.recover(restored);assert.equal(restored.streams['item-plan'].turns[0].status,'interrupted');assert.equal(restored.streams.evidence.turns[0].reply,'以前の回答');console.log('PASS: registry invalid edits and recovery');

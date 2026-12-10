@@ -1,10 +1,10 @@
 'use strict';
-// v0.2.0 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
+// v0.2.1 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
 const R=require('./registry.cjs');
-const VERSION='0.2.0',PORT=8765;
+const VERSION='0.2.1',PORT=8765;
 if(process.env.CODESPACES!=='true'||!/^[a-z0-9-]+$/.test(process.env.CODESPACE_NAME||'')){console.error('Run only in your private GitHub Codespace.');process.exit(1)}
 const domain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN||'app.github.dev';
 if(!/^[a-z0-9.-]+$/.test(domain))throw Error('invalid forwarding domain');
@@ -71,7 +71,7 @@ const srv=http.createServer(async(req,res)=>{
  const old=s.streams[b.stream].turns.find(t=>t.id===b.id);if(old)return send(res,200,{ok:true,duplicate:true});
  if(used>=M.MAX)return send(res,429,{error:'今回の検証上限に到達しました'});
  if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません。APIへの切替は行いません'});
- const r=M.prepare(s,b.stream,b.id,b.message);try{save()}catch(_){s.streams[b.stream].turns.pop();broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
+ const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
  used++;run(b.stream,r.turn);return send(res,202,{ok:true})
  }
  return send(res,404,{error:'対象外の操作です'});
