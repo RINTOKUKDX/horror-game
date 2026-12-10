@@ -1,3 +1,17 @@
 'use strict';
 const assert=require('node:assert/strict'),M=require('./state.cjs');
 const s=M.fresh(),id='a1234567890123456';const a=M.prepare(s,'evidence',id,'写真を調整したい');assert.equal(a.duplicate,false);assert.equal(M.prepare(s,'evidence',id,'写真を調整したい').duplicate,true);assert.throws(()=>M.prepare(s,'battle','b1234567890123456','戦闘'));assert(M.finish(s,'evidence',id,'done','写真の回答'));const b=M.prepare(s,'battle','b1234567890123456','戦闘');assert(!M.prompt(s,'battle',b.turn).includes('写真の回答'));M.recover(s);assert.equal(b.turn.status,'interrupted');assert.throws(()=>M.prepare(s,'__proto__',id,'x'));assert.throws(()=>M.prepare(s,'novel',id,'x'.repeat(4001)));console.log('PASS: state, duplicate guard, stream separation, interruption recovery');
+
+const R=require('./registry.cjs');
+const legacy={schema:1,streams:{evidence:{turns:[{id:'legacy',user:'以前の相談',status:'done',reply:'以前の回答'}],unread:true},novel:{turns:[],unread:false},battle:{turns:[],unread:false}}};
+M.recover(legacy);assert.equal(legacy.streams.evidence.turns[0].reply,'以前の回答');assert(legacy.streams.evidence.unread);assert.equal(legacy.registry.projects[0].tabs[0].id,'baku-main');
+let r=R.change(legacy.registry,{op:'tab-rename',project:'horror',tab:'evidence',name:'資料'},'unused');assert.equal(R.locate(r,'evidence').t.name,'資料');
+r=R.change(r,{op:'pin',project:'horror',tab:'evidence',pinned:false},'unused');assert(!R.locate(r,'evidence').t.pinned);
+assert.throws(()=>R.change(r,{op:'pin',project:'horror',tab:'horror-main',pinned:false},'unused'));
+assert.throws(()=>R.change(r,{op:'move',project:'horror',tab:'battle',direction:-1},'unused'));
+assert.throws(()=>R.change(r,{op:'tab-rename',project:'bakusoku',tab:'evidence',name:'x'},'unused'));
+assert.throws(()=>R.change(r,{op:'delete',project:'horror',tab:'evidence'},'unused'));
+r=R.change(r,{op:'project-add',name:'別アプリ'},'item-test');r=R.change(r,{op:'tab-add',project:'item-test',name:'企画'},'item-plan');legacy.registry=r;R.init(legacy);
+const turn=M.prepare(legacy,'item-plan','1234567890123456','企画相談').turn;
+assert(M.prompt(legacy,'item-plan',turn).includes('別アプリ / 企画'));assert(!M.prompt(legacy,'item-plan',turn).includes('以前の回答'));assert.equal(legacy.streams.evidence.turns.length,1);assert.equal(R.locate(r,'item-plan').p.id,'item-test');
+console.log('PASS: registry migration, pinned main, scope, metadata edits, history preservation');

@@ -1,0 +1,39 @@
+'use strict';
+// Registry is metadata only. No repository, execution or deletion permissions.
+const own=(o,k)=>typeof k==='string'&&Object.hasOwn(o,k);
+const name=v=>{if(typeof v!=='string'||!v.trim()||v.trim().length>40||/[\u0000-\u001f]/.test(v))throw Error('名前は1〜40文字で入力してください');return v.trim()};
+const validId=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,79}$/.test(v)&&!['constructor','prototype'].includes(v);
+const seeds=[['bakusoku','爆速YouTuber',[['baku-main','爆速本体',true],['cut','カット'],['timeline','タイムライン'],['subtitle','字幕']]],['horror','クトゥルフ',[['horror-main','クトゥルフ本体',true],['battle','戦闘'],['dice','ダイスシステム'],['novel','ノベル・探索'],['evidence','調査資料・UI'],['map','マップ']]]];
+function init(s){
+ if(!s.registry){s.registry={version:1,projects:seeds.map(([id,n,ts])=>({id,name:n,tabs:ts.map(([id,name,main])=>({id,name,main:!!main,pinned:true}))}))};}
+ validate(s.registry);
+ for(const p of s.registry.projects)for(const t of p.tabs)if(!own(s.streams,t.id))s.streams[t.id]={turns:[],unread:false};
+ for(const k of Object.keys(s.streams))if(!locate(s.registry,k))throw Error('登録外の会話があります。データを保護するため停止しました');
+ return s;
+}
+function validate(r){
+ if(r?.version!==1||!Array.isArray(r.projects)||r.projects.length<1||r.projects.length>30)throw Error('invalid registry');
+ const ps=new Set(),ts=new Set();
+ for(const p of r.projects){if(!validId(p.id)||ps.has(p.id)||name(p.name)!==p.name||!Array.isArray(p.tabs)||p.tabs.length>100)throw Error('invalid project');ps.add(p.id);
+ for(const [i,t] of p.tabs.entries()){if(!validId(t.id)||ts.has(t.id)||name(t.name)!==t.name||typeof t.main!=='boolean'||typeof t.pinned!=='boolean'||(t.main&&(i!==0||!t.pinned)))throw Error('invalid tab');ts.add(t.id)}}
+ if(!['evidence','novel','battle'].every(k=>ts.has(k)))throw Error('missing legacy chats');
+}
+function locate(r,id){for(const p of r.projects){const t=p.tabs.find(t=>t.id===id);if(t)return {p,t}}return null}
+function labels(r){return Object.fromEntries(r.projects.flatMap(p=>p.tabs.map(t=>[t.id,t.name])))}
+function change(r,b,newId){
+ const next=JSON.parse(JSON.stringify(r)),p=next.projects.find(p=>p.id===b.project),t=p?.tabs.find(t=>t.id===b.tab);
+ if(b.op==='project-add'){next.projects.push({id:newId,name:name(b.name),tabs:[]})}
+ else{
+ if(!p)throw Error('プロジェクトが見つかりません');
+ if(b.op==='project-rename')p.name=name(b.name);
+ else if(b.op==='tab-add'){const main=b.main===true;if(main&&p.tabs.some(t=>t.main))throw Error('本体は1つです');const n={id:newId,name:name(b.name),main,pinned:true};main?p.tabs.unshift(n):p.tabs.push(n)}
+ else{
+ if(!t)throw Error('制作タブが見つかりません');
+ if(b.op==='tab-rename')t.name=name(b.name);
+ else if(b.op==='pin'){if(t.main)throw Error('本体は先頭に固定');if(typeof b.pinned!=='boolean')throw Error('入力を確認してください');t.pinned=b.pinned}
+ else if(b.op==='move'){const i=p.tabs.indexOf(t),j=i+(b.direction===-1?-1:b.direction===1?1:0);if(t.main||j===i||j<0||j>=p.tabs.length||p.tabs[j].main)throw Error('移動できません');[p.tabs[i],p.tabs[j]]=[p.tabs[j],p.tabs[i]]}
+ else throw Error('対象外の操作');
+ }}
+ validate(next);return next;
+}
+module.exports={init,validate,locate,labels,change};

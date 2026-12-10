@@ -1,9 +1,10 @@
 'use strict';
-// v0.1.3 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
+// v0.2.0 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
-const VERSION='0.1.3',PORT=8765;
+const R=require('./registry.cjs');
+const VERSION='0.2.0',PORT=8765;
 if(process.env.CODESPACES!=='true'||!/^[a-z0-9-]+$/.test(process.env.CODESPACE_NAME||'')){console.error('Run only in your private GitHub Codespace.');process.exit(1)}
 const domain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN||'app.github.dev';
 if(!/^[a-z0-9.-]+$/.test(domain))throw Error('invalid forwarding domain');
@@ -16,6 +17,7 @@ const env={PATH:process.env.PATH,HOME:os.homedir(),USER:process.env.USER||'',LAN
 const prefix=['-c','forced_login_method="chatgpt"','-c','approval_policy="never"'];
 function loggedIn(){const r=spawnSync('codex',[...prefix,'login','status'],{env,cwd:work,encoding:'utf8',timeout:10000,maxBuffer:65536});return r.status===0&&/logged in using ChatGPT/i.test((r.stdout||'')+'\n'+(r.stderr||''))}
 if(!loggedIn()){console.error('ChatGPT sign-in not verified. Run the existing --login test. No request sent.');process.exit(1)}
+if(fs.existsSync(file)){const prior=JSON.parse(fs.readFileSync(file,'utf8'));if(!prior.registry){const backup=path.join(dir,'state-before-v0.2.0.json');if(!fs.existsSync(backup))fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL)}}
 let s=fs.existsSync(file)?M.recover(JSON.parse(fs.readFileSync(file,'utf8'))):M.fresh();
 function save(){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s),{mode:0o600});fs.renameSync(tmp,file)}
 save();
@@ -29,7 +31,7 @@ let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMM
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
 
-const assets={'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8']};
+const assets={'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8']};
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function equal(a,b){if(typeof a!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y)}
 function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.trim(),'horror_session='+secret))}
@@ -55,13 +57,17 @@ const srv=http.createServer(async(req,res)=>{
  if(req.method==='POST'&&!validPost(req.headers))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
  if(route==='/api/pair'&&req.method==='POST'){if(session.paired||Date.now()>deadline||session.attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});session.attempts++;saveSession();const b=await body(req);if(session.paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});session.paired=true;saveSession();res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000');return send(res,200,{ok:true})}
  if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
- if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,labels:M.STREAMS,remaining:M.MAX-used,broken,update:supervised?updateInfo:null});
+ if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:M.MAX-used,broken,update:supervised?updateInfo:null});
  if(route==='/api/update/check'&&req.method==='POST'){if(!supervised)return send(res,409,{error:'更新管理が起動していません'});notify('check');return send(res,202,{ok:true})}
  if(route==='/api/update/apply'&&req.method==='POST'){const b=await body(req);if(!supervised||updating||broken||child||Object.values(s.streams).some(v=>v.turns.some(t=>t.status==='running'))||updateInfo.phase!=='available'||!updateInfo.target||b.target!==updateInfo.target)return send(res,409,{error:'回答中または更新状況が変わりました'});save();updating=true;updateInfo={...updateInfo,phase:'applying',message:'更新準備中'};notify('apply',b.target);return send(res,202,{ok:true})}
- if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(M.STREAMS,b.stream))return send(res,400,{error:'制作区分が不明です'});s.streams[b.stream].unread=false;save();return send(res,200,{ok:true})}
+ if(route==='/api/registry'&&req.method==='POST'){
+ const b=await body(req);if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});
+ try{const next=structuredClone(s);next.registry=R.change(s.registry,b,'item-'+crypto.randomUUID());R.init(next);const prior=s;s=next;try{save()}catch(e){s=prior;broken=true;throw e}return send(res,200,{ok:true})}catch(e){return send(res,400,{error:broken?'保存失敗のため停止しました':e.message})}
+ }
+ if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||latest.status==='running')return send(res,409,{error:'新しい返信があります'});s.streams[b.stream].unread=false;try{save()}catch(e){s.streams[b.stream].unread=true;broken=true;throw e};return send(res,200,{ok:true})}
  if(route==='/api/send'&&req.method==='POST'){
  const b=await body(req);if(broken||updating)return send(res,503,{error:updating?'更新中です':'保存に失敗したため停止中です'});
- if(!Object.hasOwn(M.STREAMS,b.stream))return send(res,400,{error:'制作区分が不明です'});
+ if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});
  const old=s.streams[b.stream].turns.find(t=>t.id===b.id);if(old)return send(res,200,{ok:true,duplicate:true});
  if(used>=M.MAX)return send(res,429,{error:'今回の検証上限に到達しました'});
  if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません。APIへの切替は行いません'});
