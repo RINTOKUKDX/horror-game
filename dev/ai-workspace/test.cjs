@@ -1,0 +1,3 @@
+'use strict';
+const assert=require('node:assert/strict'),M=require('./state.cjs');
+const s=M.fresh(),id='a1234567890123456';const a=M.prepare(s,'evidence',id,'写真を調整したい');assert.equal(a.duplicate,false);assert.equal(M.prepare(s,'evidence',id,'写真を調整したい').duplicate,true);assert.throws(()=>M.prepare(s,'battle','b1234567890123456','戦闘'));assert(M.finish(s,'evidence',id,'done','写真の回答'));const b=M.prepare(s,'battle','b1234567890123456','戦闘');assert(!M.prompt(s,'battle',b.turn).includes('写真の回答'));M.recover(s);assert.equal(b.turn.status,'interrupted');assert.throws(()=>M.prepare(s,'__proto__',id,'x'));assert.throws(()=>M.prepare(s,'novel',id,'x'.repeat(4001)));console.log('PASS: state, duplicate guard, stream separation, interruption recovery');

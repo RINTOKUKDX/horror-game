@@ -27,3 +27,6 @@ Codex CLIの一次検証は、独自UIのプラン認証を証明しない。独
 - https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations
 - https://github.com/openai/sign-in-with-chatgpt-devkit
 - https://docs.github.com/ja/codespaces/troubleshooting/troubleshooting-included-usage
+
+## 2026-12-10 一次検証結果
+ユーザーの実機スクリーンショットにて Codex CLI v0.175.0、Successfully logged in、ChatGPT sign-in detected、API key fallback disabled、PASS の表示を確認。認証コード・個人情報は記録しない。次は `docs/dev-ai-workspace-test.md` に従って非公開UIを検証。実際の課金明細と並行処理は未確認。

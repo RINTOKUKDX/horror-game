@@ -1,0 +1,68 @@
+'use strict';
+// v0.1.0 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
+const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
+const {spawn,spawnSync}=require('node:child_process');
+const M=require('./state.cjs');
+const VERSION='0.1.0',PORT=8765;
+if(process.env.CODESPACES!=='true'||!/^[a-z0-9-]+$/.test(process.env.CODESPACE_NAME||'')){console.error('Run only in your private GitHub Codespace.');process.exit(1)}
+const domain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN||'app.github.dev';
+if(!/^[a-z0-9.-]+$/.test(domain))throw Error('invalid forwarding domain');
+const origin='https://'+process.env.CODESPACE_NAME+'-'+PORT+'.'+domain;
+process.umask(0o077);
+const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
+fs.mkdirSync(dir,{recursive:true,mode:0o700});fs.chmodSync(dir,0o700);
+const work=fs.mkdtempSync(path.join(os.tmpdir(),'horror-consult-'));
+const env={PATH:process.env.PATH,HOME:os.homedir(),USER:process.env.USER||'',LANG:'C.UTF-8',CODEX_HOME:path.join(os.homedir(),'.horror-ai-connection-check-v1')};
+const prefix=['-c','forced_login_method="chatgpt"','-c','approval_policy="never"'];
+function loggedIn(){const r=spawnSync('codex',[...prefix,'login','status'],{env,cwd:work,encoding:'utf8',timeout:10000,maxBuffer:65536});return r.status===0&&/logged in using ChatGPT/i.test((r.stdout||'')+'\n'+(r.stderr||''))}
+if(!loggedIn()){console.error('ChatGPT sign-in not verified. Run the existing --login test. No request sent.');process.exit(1)}
+let s=fs.existsSync(file)?M.recover(JSON.parse(fs.readFileSync(file,'utf8'))):M.fresh();
+function save(){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s),{mode:0o600});fs.renameSync(tmp,file)}
+save();
+const pair=crypto.randomBytes(8).toString('hex').toUpperCase(),secret=crypto.randomBytes(32).toString('hex'),deadline=Date.now()+15*60000;
+let paired=false,attempts=0,used=0,child=null,broken=false;
+const assets={'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8']};
+function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
+function equal(a,b){return typeof a==='string'&&a.length===b.length&&crypto.timingSafeEqual(Buffer.from(a),Buffer.from(b))}
+function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.trim(),'horror_session='+secret))}
+function body(req){return new Promise((resolve,reject)=>{let b='';req.setEncoding('utf8');req.on('data',x=>{b+=x;if(b.length>12000){reject(Error('入力が長すぎます'));req.destroy()}});req.on('end',()=>{try{resolve(JSON.parse(b))}catch(_){reject(Error('入力を確認してください'))}});req.on('error',reject)})}
+function run(k,t){
+ let out='',overflow=false,done=false;
+ const args=[...prefix,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral','-'];
+ child=spawn('codex',args,{env,cwd:work,stdio:['pipe','pipe','ignore'],detached:true});
+ const p=child;
+ function stop(){try{process.kill(-p.pid,'SIGKILL')}catch(_){}}
+ const timer=setTimeout(()=>{overflow=true;stop()},180000);
+ function complete(ok){if(done)return;done=true;clearTimeout(timer);child=null;const reply=ok&&!overflow&&out.trim()?out.trim():'応答を確認できませんでした。自動再送はしません。';
+ M.finish(s,k,t.id,ok&&!overflow&&out.trim()?'done':'failed',reply);try{save()}catch(_){broken=true}}
+ p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>24000){overflow=true;stop()}});
+ p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));
+ p.stdin.on('error',()=>{});p.stdin.end(M.prompt(s,k,t));
+}
+const srv=http.createServer(async(req,res)=>{
+ res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+ try{
+ const u=new URL(req.url,'http://localhost'),route=u.pathname;
+ if(req.method==='GET'&&Object.hasOwn(assets,route)){const [name,type]=assets[route];res.writeHead(200,{'Content-Type':type});return res.end(fs.readFileSync(path.join(__dirname,name)))}
+ if(req.method==='POST'&&(req.headers.origin!==origin||!String(req.headers['content-type']||'').startsWith('application/json')))return send(res,403,{error:'同じ非公開ページから操作してください'});
+ if(route==='/api/pair'&&req.method==='POST'){if(paired||Date.now()>deadline||attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});attempts++;const b=await body(req);if(paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});paired=true;res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=28800');return send(res,200,{ok:true})}
+ if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
+ if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,labels:M.STREAMS,remaining:M.MAX-used,broken});
+ if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(M.STREAMS,b.stream))return send(res,400,{error:'制作区分が不明です'});s.streams[b.stream].unread=false;save();return send(res,200,{ok:true})}
+ if(route==='/api/send'&&req.method==='POST'){
+ const b=await body(req);if(broken)return send(res,503,{error:'保存に失敗したため停止中です'});
+ if(!Object.hasOwn(M.STREAMS,b.stream))return send(res,400,{error:'制作区分が不明です'});
+ const old=s.streams[b.stream].turns.find(t=>t.id===b.id);if(old)return send(res,200,{ok:true,duplicate:true});
+ if(used>=M.MAX)return send(res,429,{error:'今回の検証上限に到達しました'});
+ if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません。APIへの切替は行いません'});
+ const r=M.prepare(s,b.stream,b.id,b.message);try{save()}catch(_){s.streams[b.stream].turns.pop();broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
+ used++;run(b.stream,r.turn);return send(res,202,{ok:true})
+ }
+ return send(res,404,{error:'対象外の操作です'});
+ }catch(_){if(!res.headersSent)send(res,400,{error:'操作できませんでした。入力・通信・保存状態を確認してください'});else res.end()}
+});
+srv.requestTimeout=15000;srv.headersTimeout=10000;
+srv.listen(PORT,'127.0.0.1',()=>{console.log('Horror AI workspace '+VERSION+'\nPRIVATE PORT ONLY: '+PORT+'\n'+origin+'\n接続コード（本人のみ・15分有効）: '+pair+'\nDo not share the code or auth files. No requests until you press send.')});
+srv.on('error',()=>{console.error('Server could not start. Check port 8765.');process.exit(1)});
+function shutdown(){if(child)try{process.kill(-child.pid,'SIGKILL')}catch(_){};try{M.recover(s);save();fs.rmSync(work,{recursive:true,force:true})}catch(_){};process.exit(0)}
+process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);
