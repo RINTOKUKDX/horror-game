@@ -11,7 +11,7 @@
 - ポート公開、予算変更、権限追加、Codespaceの作成・削除・再構築、モデル送信は行わない。
 
 ## 検証・ビルド
-- ローカルOpenJDKで判断26項目・セッション22項目PASS。模擬試験のみ。Android SDKはローカル未導入のためAndroidソースのコンパイル・実機は未確認。
+- ローカルOpenJDKで判断26項目・セッション22項目PASS。模擬試験のみ。Android SDKはローカル未導入だが、GitHub Actions run 48577572233 / job 149262129017でAndroidコンパイル・unsigned APKビルド成功。48項目PASSをログで再確認。成果物は保存せず検査終了時に破棄。実機は未確認。
 - Android SDK platform 35 / build-tools 35.0.0 / JDK / zipがある環境で `bash build.sh`。純Javaテスト、Androidコンパイル、dex、unsigned APKの整列。既定では一時ファイルだけを生成し終了時に破棄。明示した `--output-unsigned` でbuild/に出力可能。署名鍵は作成・公開しない。
 - 公開リポジトリの無料標準GitHub Actionsでビルド検査を行う。今回のみ専用の要求ファイルの追加でpush検査を起動する。通常の制作更新では起動しない。有料ランナー・成果物保存・Codespaces起動は設定しない。署名方法は本人承認前に決めない。
 - Androidの実機でのKeystore、認証、APIポーリング、Chromeの非公開ポート遷移、フック単独起動、安定性、署名付きAPK配布は未検証。認証・実起動を有効にする前に予算上限と停止設定を確認する。
