@@ -7,8 +7,8 @@
 //   Haptic.set(false)  振動を切る（端末に覚える）   Haptic.on()  今の入り切り
 // 振動に対応していない端末（iPhoneなど）では何も起きない。
 (function(){
-  var VERSION = '1.0.1', KEY = 'hapticOn';
-  var DEFAULTS = { tick:6, click:[16], thud:[30], warn:[24, 40, 24] };   // 振動の長さ(ms)。配列は「震える・止まる」の繰り返し
+  var VERSION = '1.0.0', KEY = 'hapticOn';
+  var DEFAULTS = { tick:6, click:[14], thud:[30], warn:[24, 40, 24] };   // 振動の長さ(ms)。配列は「震える・止まる」の繰り返し
   var enabled = true;
   try { enabled = localStorage.getItem(KEY) !== '0'; } catch(_){}
   function go(p){ if (!enabled) return; try { if (navigator.vibrate) navigator.vibrate(p); } catch(_){} }
