@@ -1,6 +1,6 @@
 'use strict';
 const $=id=>document.getElementById(id);let mode='overview',registryBusy=false;
-let stream='evidence',data=null,busy=false,pending=null,signature='',polling=false;
+let stream='evidence',data=null,busy=false,pending=null,signature='',polling=false,lastIssue='';
 
 // v0.1.2 mobile keyboard geometry. Keep ordinary browser zoom usable.
 function visibleGeometry(inner,v,k){
@@ -30,7 +30,7 @@ const composerViewport=(()=>{
 const draftKey=k=>'horror-ai-draft-v1:'+k;
 function get(k){try{return localStorage.getItem(k)||''}catch(_){return ''}}
 function put(k,v){try{localStorage.setItem(k,v);return true}catch(_){return false}}
-function note(t){$('notice').textContent=t}
+function note(t){$('notice').textContent=t;if(t&&/失敗|できません|エラー|再接続待ち|中断/.test(t))lastIssue=t}
 async function api(path,body){const r=await fetch(path,{credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});const x=await r.json();if(!r.ok){const e=Error(x.error||'通信に失敗しました');e.status=r.status;throw e}return x}
 function view(m){mode=m;$('overview').hidden=m!=='overview';$('management').hidden=m!=='manage';$('chat-head').hidden=m!=='chat';$('chat').hidden=m!=='chat';$('compose').hidden=m!=='chat';$('tabbar').hidden=m==='chat';if(m!=='manage')window.RegistryUI.close();render();composerViewport.schedule()}
 function switchStream(k){if(busy||pending||registryBusy||!data||!Object.hasOwn(data.streams,k))return;if(!put(draftKey(stream),$('message').value)||!put('horror-ai-stream',k)){note('下書きを保存できません');return}stream=k;$('message').value=get(draftKey(k));signature='';view('overview')}
@@ -38,7 +38,7 @@ function manage(p){if(busy||pending||registryBusy||!data)return;view('manage');w
 async function changeRegistry(b){if(registryBusy||busy||pending||window.WorkspaceUpdate.isUpdating()){note('処理中です');return false}registryBusy=true;try{await api('/api/registry',b);data=await api('/api/state');render();note('保存しました');return true}catch(e){note(e.message);return false}finally{registryBusy=false}}
 $('manage').onclick=()=>manage();$('open-chat').onclick=()=>view('chat');$('close-chat').onclick=()=>{if(!put(draftKey(stream),$('message').value)){note('下書きを保存できません');return}view('overview')};
 $('ack').onclick=async()=>{if(!data?.streams[stream]?.unread)return;try{await api('/api/read',{stream,turnId:data.streams[stream].turns.at(-1)?.id});await refresh()}catch(e){note(e.message)}};
-function render(){if(!data)return;if(!data.registry){note('旧版への復帰を検出しました。再読み込みしてください');return}if(!Object.hasOwn(data.streams,stream)){stream='evidence';$('message').value=get(draftKey(stream));signature=''}const active=data.streams[stream],running=Object.values(data.streams).some(v=>v.turns.some(t=>t.status==='running'));
+function render(){if(!data)return;$('report-copy').hidden=false;if(!data.registry){note('旧版への復帰を検出しました。再読み込みしてください');return}if(!Object.hasOwn(data.streams,stream)){stream='evidence';$('message').value=get(draftKey(stream));signature=''}const active=data.streams[stream],running=Object.values(data.streams).some(v=>v.turns.some(t=>t.status==='running'));
  const project=data.registry.projects.find(p=>p.tabs.some(t=>t.id===stream));
  window.RegistryUI.render(data,stream,{select:switchStream,manage,closeManage:()=>view('overview'),change:changeRegistry});
  $('work-title').textContent=project.name+' / '+data.labels[stream];$('chat-title').textContent=data.labels[stream];$('work-detail').textContent=active.unread?'返信・結果の確認待ち':active.turns.some(t=>t.status==='running')?'回答中':'相談できます';$('source-status').textContent=data.projectSources&&project.id==='horror'?'送信時にGitHubの最新正式資料を参照（取得失敗時は送信停止）':'正式資料未接続';$('ack').hidden=!active.unread;$('open-chat').classList.toggle('attention',!!active.unread);
@@ -57,4 +57,16 @@ $('message').oninput=()=>put(draftKey(stream),$('message').value);
 window.ImplementationTrial.connect(api,refresh);
 window.WorkspaceUpdate.connect(api,()=>!busy&&!pending&&!registryBusy&&put(draftKey(stream),$('message').value)&&put('horror-ai-stream',stream));
 $('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data||$('submit').disabled||window.WorkspaceUpdate.isUpdating())return;const message=$('message').value.trim();if(!message)return;if(pending&&(pending.stream!==stream||pending.message!==message)){note('前回の送信確認ができていません。同じ文で再送信してください。');return}const p=pending||{id:crypto.randomUUID(),stream,message};if(!put('horror-ai-pending',JSON.stringify(p))){note('端末に送信情報を保存できません。送信を中止しました。');return}pending=p;busy=true;render();try{await api('/api/send',p);await refresh()}catch(e){if(e.status===400||e.status===403||e.status===429){pending=null;put('horror-ai-pending','')}note(e.message+'。通信が不明な場合は同じ文で再試行してください。')}finally{busy=false;render()}};
+$('report-copy').onclick=async()=>{
+ const j=data?.implementation?.job,t=data?.streams?.[stream]?.turns?.at(-1),u=data?.update;
+ const project=data?.registry?.projects.find(p=>p.tabs.some(t=>t.id===stream));
+ const status={planned:'変更対象確認済み',running:'処理中',review:'変更案作成成功・反映前',accepted:'試験ファイル反映成功',failed:'失敗',interrupted:'中断',cancelled:'取消',done:'回答成功'};
+ const lines=['【制作AI 動作報告】','版：v'+(data?.version||'不明'),'対象：'+(project?.name||'不明')+' / '+(data?.labels?.[stream]||stream),'更新：'+(u?.phase||'不明')+' '+(u?.message||''),'稼働版コミット：'+(u?.current||'不明')];
+ if(j&&j.stream===stream){lines.push('実装：'+(status[j.status]||j.status),'対象ファイル：'+j.file,'基準版：'+j.revision,'作業ID：'+j.id);if(j.tests)lines.push('検査：'+j.tests.join('、'));if(j.error)lines.push('実装エラー：'+j.error);if(j.resultHash)lines.push('変更ハッシュ：'+j.resultHash)}
+ if(t)lines.push('直近の相談：'+(status[t.status]||t.status),'参照版：'+(t.sourceRevision||'なし'));
+ const err=window.ImplementationTrial.reportError();if(err&&stream==='horror-main')lines.push('操作エラー：'+err);if(lastIssue)lines.push('直近の画面警告：'+lastIssue);
+ lines.push('保存状態：'+(data?.broken?'停止':'正常'),'※会話本文・認証情報・接続先は含みません');
+ const report=lines.join('\n');
+ try{await navigator.clipboard.writeText(report);note('報告をコピーしました。このチャットに貼り付けてください。')}catch(_){const el=document.createElement('textarea');el.value=report;el.readOnly=true;el.setAttribute('aria-label','報告文');$('notice').replaceChildren(el);el.focus();el.select();try{if(document.execCommand('copy'))note('報告をコピーしました')}catch(_){}}
+};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});setInterval(()=>{if(!$('workspace').hidden&&!document.hidden)refresh()},2500);refresh();

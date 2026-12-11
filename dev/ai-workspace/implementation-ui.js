@@ -11,5 +11,5 @@ window.ImplementationTrial=(()=>{
  }
  async function action(op,extra){if(!visible||blocked||working)return;working=true;error='';try{await api('/api/implementation',{op,stream,...extra});await refresh()}catch(e){error=e.message;$('implementation-status').textContent=error}finally{working=false}}
  function connect(a,r){api=a;refresh=r;$('implementation-plan').onclick=()=>{const message=$('implementation-request').value.trim();if(!message){error='上の実装専用欄に指示を入力してください';$('implementation-status').textContent=error;return}action('plan',{file:'trial-message.js',message})};$('implementation-example').onclick=()=>{$('implementation-request').value='表示文を「制作開始」に変更してください。';error='';$('implementation-status').textContent='試験指示を入力しました。変更対象を確認してください。'};$('implementation-run').onclick=()=>action('run',{id:current?.id});$('implementation-accept').onclick=()=>action('accept',{id:current?.id,hash:current?.resultHash});$('implementation-cancel').onclick=()=>action('cancel',{id:current?.id})}
- return {show,connect};
+ return {show,connect,reportError:()=>error};
 })();
