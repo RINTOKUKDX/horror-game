@@ -7,14 +7,14 @@ input.addEventListener('input',()=>{try{localStorage.setItem(KEY,input.value)}ca
 function status(t){$('requestStatus').textContent=t}
 function showPanel(request=false){clearTimeout(transition);mode=request?'request':'edit';document.body.classList.remove('play-mode');panel.hidden=false;panel.classList.remove('panel-leaving','panel-entering');void panel.offsetWidth;panel.classList.add('panel-entering');panel.classList.toggle('request-mode',request);box.hidden=!request;tools.hidden=true;$('show').hidden=true}
 function play(){clearTimeout(transition);mode='play';if(document.activeElement===input)input.blur();document.body.classList.add('play-mode');tools.hidden=false;panel.classList.add('panel-leaving');transition=setTimeout(()=>{if(mode==='play')panel.hidden=true},185)}
-function orientation(){if(mq.matches)play();else if(mode!=='request')showPanel(false)}
+function orientation(){if(window.StudioEmbed?.active){showPanel(false);return}if(mq.matches)play();else if(mode!=='request')showPanel(false)}
 // Avoid switching layout in response to the on-screen keyboard shrinking a portrait viewport.
 let lastPhysical=screen.orientation?.type||null;
 function onOrientation(){if(document.activeElement===input)return;const now=screen.orientation?.type||null;if(now&&lastPhysical===now)return;lastPhysical=now;orientation()}
 if(screen.orientation?.addEventListener)screen.orientation.addEventListener('change',onOrientation);
 mq.addEventListener?.('change',()=>{if(!document.activeElement?.matches('textarea,input,select'))orientation()});
 $('playSettings').onclick=()=>showPanel(false);$('requestToggle').onclick=()=>showPanel(mode!=='request');$('requestBack').onclick=()=>showPanel(false);
-HorrorFullscreen.install();
+if(!window.StudioEmbed?.active)HorrorFullscreen.install();
 async function full(){if(!await HorrorFullscreen.enter()){status('全画面にできません。Chromeで開くか、試遊をアプリとして追加してください。');if(mode==='play')showPanel(true)}}
 $('playFullscreen').onclick=full;$('panelFullscreen').onclick=full;
 const urlInput=$('requestUrl'),linkStatus=$('linkStatus');

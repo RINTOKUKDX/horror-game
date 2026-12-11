@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>ダイス 見本 v1.34.1</title>
+<meta name="page-ver" content="1.34.2"><meta name="updated-at" content="2026-12-11 JST"><title>ダイス 見本 v1.34.2</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;700&display=swap">
 <style>
@@ -44,7 +44,25 @@
   #start span{font-size:3dvh;color:#a89c84}
   .ver{position:absolute;left:calc(1.5vw + env(safe-area-inset-left,0px));bottom:1dvh;font-size:2.2dvh;color:#6c6455;pointer-events:none}
 </style>
-</head>
+<script src="../assets/dev/studio-embed.js?v=0.1.0"></script><style>/* Studio-only layout: keep controls in their original document, with native input activation. */
+html.studio-embedded{--studio-preview:min(56.25vw,100vh)}
+html.studio-embedded:not(.studio-playing) #stage{inset:0 0 auto;height:var(--studio-preview)}
+html.studio-embedded.studio-playing #stage{inset:0;height:100%}
+html.studio-embedded:not(.studio-playing) #panel,html.studio-embedded:not(.studio-playing) #tool,html.studio-embedded:not(.studio-playing) .spWrap{box-sizing:border-box}
+html.studio-embedded.studio-playing #panel,html.studio-embedded.studio-playing #tool,html.studio-embedded.studio-playing .spWrap,html.studio-embedded .spBtn{display:none!important}
+html.studio-embedded #show,html.studio-embedded #playTools,html.studio-embedded #rot{display:none!important}
+html.studio-embedded #start{inset:0 0 auto;height:var(--studio-preview)}
+html.studio-embedded.studio-playing #start{height:100%}
+html.studio-embedded:not(.studio-playing) #bg{inset:0 0 auto;height:var(--studio-preview)}
+html.studio-embedded:not(.studio-playing) #tool{position:absolute;inset:var(--studio-preview) 0 0;display:flex;align-items:stretch;gap:0;overflow:hidden;touch-action:pan-y}
+html.studio-embedded:not(.studio-playing) #panel{display:block!important;flex:1;width:100%;max-height:none;min-height:0;overflow:auto;padding:8px;touch-action:pan-y}
+html.studio-embedded #toggle,html.studio-embedded .ver,html.studio-embedded #panel p:not(#seNow){display:none}
+html.studio-embedded #panel label,html.studio-embedded #panel label .n,html.studio-embedded #panel h4,html.studio-embedded #panel button,html.studio-embedded #seQ{font-size:12px!important}
+html.studio-embedded #panel label .n{flex-basis:8em}
+html.studio-embedded #panel label{min-height:30px;gap:5px}
+html.studio-embedded #panel .tabs{top:-8px;flex-wrap:wrap}
+html.studio-embedded #panel button{min-height:32px}
+</style></head>
 <body>
 <div id="bg"></div>
 <div id="stage" style="position:absolute;inset:0"></div>
@@ -83,8 +101,8 @@
   </div>
   <button type="button" id="toggle">☰ 設定</button>
 </div>
-<div class="ver">ダイス 見本 v1.34.1</div>
-<div id="start"><b>タップして始める</b><span>全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.34.1</span></div>
+<div class="ver">ダイス 見本 v1.34.2</div>
+<div id="start"><b>タップして始める</b><span>音が出ます</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.34.2</span></div>
 
 <script src="../assets/manifest.js"></script>
 <!-- 部品を直したら ?v= を上げる（スマホに古い部品が残るのを防ぐ） -->
@@ -186,8 +204,8 @@
   function isFull(){ return document.fullscreenElement||document.webkitFullscreenElement; }
   async function begin(){
     E.unlockAudio(); var el=document.documentElement;
-    try{ if(!isFull()){ if(el.requestFullscreen) await el.requestFullscreen(); else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } }catch(_){ }
-    try{ if(screen.orientation&&screen.orientation.lock) await screen.orientation.lock('landscape'); }catch(_){ }
+    try{ if(!window.StudioEmbed?.active&&!isFull()){ if(el.requestFullscreen) await el.requestFullscreen(); else if(el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } }catch(_){ }
+    try{ if(!window.StudioEmbed?.active&&screen.orientation&&screen.orientation.lock) await screen.orientation.lock('landscape'); }catch(_){ }
     $('start').style.display='none'; setTimeout(function(){ E.setup({luck:SAMPLE_LUCK,}); E.cutin(); },150);
   }
   $('start').addEventListener('click',begin);

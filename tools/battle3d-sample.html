@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.135.0"></script>
-<meta name="page-ver" content="1.135.0">
+<meta name="page-ver" content="1.135.1"><meta name="updated-at" content="2026-12-11 JST">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -55,7 +55,20 @@
   @media (orientation:portrait){ #rot { display:flex; } }
 .lookHide{opacity:0 !important;pointer-events:none !important;transition:opacity .3s ease !important}
 </style>
-</head>
+<script src="../assets/dev/studio-embed.js?v=0.1.0"></script><style>/* Studio-only layout: keep controls in their original document, with native input activation. */
+html.studio-embedded{--studio-preview:min(56.25vw,100vh)}
+html.studio-embedded:not(.studio-playing) #stage{inset:0 0 auto;height:var(--studio-preview)}
+html.studio-embedded.studio-playing #stage{inset:0;height:100%}
+html.studio-embedded:not(.studio-playing) #panel,html.studio-embedded:not(.studio-playing) #tool,html.studio-embedded:not(.studio-playing) .spWrap{box-sizing:border-box}
+html.studio-embedded.studio-playing #panel,html.studio-embedded.studio-playing #tool,html.studio-embedded.studio-playing .spWrap,html.studio-embedded .spBtn{display:none!important}
+html.studio-embedded #show,html.studio-embedded #playTools,html.studio-embedded #rot{display:none!important}
+html.studio-embedded #start{inset:0 0 auto;height:var(--studio-preview)}
+html.studio-embedded.studio-playing #start{height:100%}
+html.studio-embedded:not(.studio-playing) .spWrap{position:absolute;inset:var(--studio-preview) 0 0;opacity:1;pointer-events:auto}
+html.studio-embedded:not(.studio-playing) .spBack,html.studio-embedded:not(.studio-playing) .spHead{display:none}
+html.studio-embedded:not(.studio-playing) .spBox{inset:0;width:100%!important;transform:none;border-radius:8px}
+html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
+</style></head>
 <body>
 <div id="stage">
   <canvas id="cv"></canvas>
@@ -1224,7 +1237,7 @@
       if (ciHud.indexOf(c) < 0){ c._ciOp = c.style.filter; c._ciTr = c.style.transition; ciHud.push(c); }
       c.style.transition = 'filter .35s ease'; c.style.filter = 'opacity(' + op + ')'; });   // 元の見え方（opacity）に掛け合わせる
   }
-  function spOpen(){ var w = document.querySelector('.spWrap'); return !!(w && w.classList.contains('on')); }
+  function spOpen(){ if(window.StudioEmbed?.active)return false; var w = document.querySelector('.spWrap'); return !!(w && w.classList.contains('on')); }
   function cutinShow(u, o){
     if (!CIN) CIN = TurnCutin.create({ parent:stage, scene:$('cv') });
     var prev = { sc:SCREEN, o:SCREEN_O };
@@ -1318,8 +1331,8 @@
   function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
   async function goFull(){
     var el = document.documentElement;
-    try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
-    try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
+    try { if (!window.StudioEmbed?.active&&!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
+    try { if (!window.StudioEmbed?.active&&screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
   }
   // 曲を選ぶ画面などで全画面が外れたら、次に画面を触った時に全画面・横向きへ戻す（スマホは触った時しか全画面にできない）
   document.addEventListener('pointerup', function(){ if (started && !isFull()) goFull(); }, true);
