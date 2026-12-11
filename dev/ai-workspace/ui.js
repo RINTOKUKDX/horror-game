@@ -63,6 +63,7 @@ function renderNext(){
  else if(mine?.status==='review'){label='下の変更内容を確認し、非公開保存を承認してください。';target='game-accept'}
  else if(mine?.status==='running'){label='AIが処理中です。操作は不要です。'}
  else if(data.gameDraft?.publishing){label='GitHub試験登録・復元中です。操作は不要です。'}
+ else if(mine?.publishTrial?.status==='passed'){label='GitHub登録・復元試験は完了しました。履歴に保存して通常制作へ進みます。';target='game-archive'}
  else if(mine?.status==='accepted'&&mine.handoff&&mine.publishTrial?.status!=='passed'){label=mine.publishTrial?.status==='failed'?'試験結果を確認してください。再試行する場合だけトークンを入力してください。':'GitHub書き込みの初回接続が必要です。下の案内に従ってください。'}
  else if(mine?.status==='accepted'&&mine.verification?.status==='passed'&&!mine.handoff){label='検査合格。元のコードと変更後のコードを復元用に保存します。公開はしません。';target='game-handoff'}
  else if(mine?.status==='accepted'){label=mine.verification?.status==='failed'?'検査結果を報告してください。':'今回の作業は保存済みです。結果を報告してください。';target='report-copy'}
@@ -72,7 +73,7 @@ function renderNext(){
  if($('next-label').textContent!==label)$('next-label').textContent=label;
  b.hidden=!target;b.disabled=!target||$(target).disabled;
  if(target){const t=target==='report-copy'?'結果をコピー':$(target).textContent;if(b.textContent!==t)b.textContent=t;b.onclick=()=>$(target).click()}
- $('game-handoff').classList.toggle('via-next',target==='game-handoff');$('game-run').classList.toggle('via-next',target==='game-run');$('game-accept').classList.toggle('via-next',target==='game-accept');
+ $('game-archive').classList.toggle('via-next',target==='game-archive');$('game-handoff').classList.toggle('via-next',target==='game-handoff');$('game-run').classList.toggle('via-next',target==='game-run');$('game-accept').classList.toggle('via-next',target==='game-accept');
 }
 function activeTrial(){return ['planned','running','review'].includes(data?.implementation?.job?.status)}
 $('show-legacy').onclick=()=>{const el=$('legacy-trial');el.hidden=!el.hidden;el.open=!el.hidden;$('tools-menu').open=false;if(!el.hidden)el.scrollIntoView({block:'start'})};
