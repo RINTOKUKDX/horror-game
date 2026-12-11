@@ -1,5 +1,5 @@
 'use strict';
-// v0.4.27 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.4.28 2026-12-12 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
@@ -8,7 +8,7 @@ const Multi=require('./multi-draft.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
-const VERSION='0.4.27',PORT=8765;
+const VERSION='0.4.28',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -184,10 +184,10 @@ const srv=http.createServer(async(req,res)=>{
  }catch(e){const known=I.safeError(e);console.error('IMPLEMENTATION FAILURE '+(typeof b.op==='string'&&['plan','run','accept','cancel'].includes(b.op)?b.op:'unknown')+' '+(typeof e.code==='string'&&/^[A-Z0-9_]+$/.test(e.code)?e.code:'validation'));return send(res,400,{error:known});}
  }
  if(route==='/api/registry'&&req.method==='POST'){
- const b=await body(req);if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});
+ const b=await body(req);if(broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'処理中または保存停止・更新中です'});
  try{const next=structuredClone(s);next.registry=R.change(s.registry,b,'item-'+crypto.randomUUID());R.init(next);const prior=s;s=next;try{save()}catch(e){s=prior;broken=true;throw e}return send(res,200,{ok:true})}catch(e){return send(res,400,{error:broken?'保存失敗のため停止しました':e.message})}
  }
- if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||latest.status==='running')return send(res,409,{error:'新しい返信があります'});s.streams[b.stream].unread=false;try{save()}catch(e){s.streams[b.stream].unread=true;broken=true;throw e};return send(res,200,{ok:true})}
+ if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||['running','queued'].includes(latest.status))return send(res,409,{error:'新しい返信があります'});s.streams[b.stream].unread=false;try{save()}catch(e){s.streams[b.stream].unread=true;broken=true;throw e};return send(res,200,{ok:true})}
  if(route==='/api/worker-cancel'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream)||updating||broken)return send(res,400,{error:'対象外'});const q=queue.get(b.stream);if(q){if(q.id!==b.id)return send(res,409,{error:'作業対象が変わりました'});const g=games?.get(b.stream),j=g?.get(),t=s.streams[b.stream].turns.at(-1);if(j?.id===b.id&&j.status==='queued')g.set({...j,status:'cancelled'});else if(t?.id===b.id&&t.status==='queued'){t.status='cancelled';t.reply='待機を取り消しました';save()}else return send(res,409,{error:'待機状態不一致'});queue.delete(b.stream);setImmediate(drain);return send(res,200,{ok:true})}const p=children.get(b.stream);if(!p)return send(res,409,{error:'実行中の作業なし'});const job=games?.get(b.stream).get(),turn=s.streams[b.stream].turns.at(-1);if(!((job?.status==='running'&&job.id===b.id)||(turn?.status==='running'&&turn.id===b.id)))return send(res,409,{error:'作業対象が変わりました'});try{process.kill(-p.pid,'SIGKILL')}catch(e){return send(res,409,{error:'停止を確認できません'})}return send(res,202,{ok:true})}
  if(route==='/api/send'&&req.method==='POST'){
  const b=await body(req);if(broken||updating)return send(res,503,{error:updating?'更新中です':'保存に失敗したため停止中です'});

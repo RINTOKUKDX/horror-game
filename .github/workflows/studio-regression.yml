@@ -1,0 +1,29 @@
+name: Studio isolated regression tests
+on:
+  push:
+    branches: [vps-studio-preview]
+    paths: ['dev/ai-workspace/**', '.github/workflows/studio-regression.yml']
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: dev/ai-workspace
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax check
+        run: |
+          for file in *.cjs *.js; do node --check "$file"; done
+      - name: Local fixture tests (no real AI or publication)
+        run: |
+          node test.cjs
+          node request-guard-test.cjs
+          node runtime-test.cjs
