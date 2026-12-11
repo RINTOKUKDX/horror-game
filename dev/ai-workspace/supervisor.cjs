@@ -1,5 +1,5 @@
 'use strict';
-// Stable owner-only supervisor v1.6-trial (2026-12-12 JST). VPS and Codespaces, fixed child commands.
+// Stable owner-only supervisor v1.7-trial (2026-12-12 JST). VPS and Codespaces, fixed child commands.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn,execFile}=require('node:child_process'),{promisify}=require('node:util');
 const exec=promisify(execFile);
@@ -12,9 +12,12 @@ if(!repo||!sha(initial))throw Error('Private runtime and initial commit required
 const branch=vps?'vps-studio-preview':'main';
 const data=path.dirname(root),Recovery=require('./recovery-backup.cjs');
 const transaction=path.join(root,'update-transaction.json');
-function mark(oldCommit,target,backup){const tmp=transaction+'.tmp';fs.writeFileSync(tmp,JSON.stringify({oldCommit,target,backup}),{mode:0o600});fs.renameSync(tmp,transaction)}
+// A new version must stay running this long before the update is committed; otherwise data and version are rolled back.
+const probation=Math.min(600000,Math.max(1000,Number(process.env.HORROR_UPDATE_PROBATION_MS)||60000));
+function durable(file,value){const tmp=file+'.tmp';const fd=fs.openSync(tmp,'w',0o600);try{fs.writeSync(fd,value);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}fs.renameSync(tmp,file);try{const d=fs.openSync(path.dirname(file),'r');try{fs.fsyncSync(d)}finally{fs.closeSync(d)}}catch(_){}}
+function mark(oldCommit,target,backup){durable(transaction,JSON.stringify({oldCommit,target,backup}))}
 function clearTransaction(){fs.unlinkSync(transaction)}
-function recordCurrent(commit){const dest=path.join(root,'current');fs.writeFileSync(dest+'.tmp',commit,{mode:0o600});fs.renameSync(dest+'.tmp',dest)}
+function recordCurrent(commit){durable(path.join(root,'current'),commit)}
 process.umask(0o077);fs.mkdirSync(root,{recursive:true,mode:0o700});
 const lock=path.join(root,'pid'),session=vps?path.join(path.dirname(root),'vps-session.json'):path.join(root,'session.json');
 function alive(pid){try{process.kill(pid,0);return true}catch(e){return e.code!=='ESRCH'}}
@@ -99,19 +102,24 @@ async function apply(target){
   await stop(child);
   if(vps){backup=Recovery.snapshot(data,root);mark(oldCommit,target,backup)}
   step='switch';switched=true;publish({phase:'applying',target,message:'新版へ切り替え中'});
-  current=target;await start(next,target);step='record';recordCurrent(target);if(vps)clearTransaction();release=next;candidate=null;failedTarget=null;console.log('UPDATE SUCCESS '+target);
+  current=target;const fresh=await start(next,target);
+  step='probation';publish({phase:'applying',target,message:'新版の動作確認中'});console.log('UPDATE PROBATION '+target);
+  await new Promise((resolve,reject)=>{if(fresh.exitCode!==null||fresh.signalCode!==null)return reject(Error('Exited during probation'));const t=setTimeout(resolve,probation);fresh.once('exit',()=>{clearTimeout(t);reject(Error('Exited during probation'))})});
+  step='record';recordCurrent(target);if(vps)clearTransaction();release=next;candidate=null;failedTarget=null;console.log('UPDATE SUCCESS '+target);
   if(vps&&backup)try{Recovery.retainSuccessful(root,backup)}catch(e){diagnostic('retention',e)}
   publish({phase:'idle',target:null,message:'更新完了'});
   if(oldRelease&&oldRelease!==release)try{fs.rmSync(oldRelease,{recursive:true,force:true})}catch(_){};
  }catch(e){
   diagnostic(step,e);failedTarget=target;
+  // During shutdown the transaction is left in place and the next start rolls back.
+  if(ending)return;
   try{
    if(child&&current!==oldCommit)await stop(child);
    current=oldCommit;release=oldRelease;
    if(switched&&backup){Recovery.restore(data,backup);recordCurrent(oldCommit);clearTransaction()}
    if(!child)await start(oldRelease,oldCommit);
    recordCurrent(oldCommit);
-   candidate=null;publish({phase:'error',target:null,message:'更新失敗（'+(step==='stage'?'新版の検査':step==='backup'?'履歴の保護':'新版の起動・記録')+'）。旧版を維持または復元しました'});
+   candidate=null;publish({phase:'error',target:null,message:'更新失敗（'+(step==='stage'?'新版の検査':step==='backup'?'履歴の保護':step==='probation'?'新版の動作確認':'新版の起動・記録')+'）。旧版を維持または復元しました'});
   }catch(e){console.error('Rollback failed; saved history remains. Restart via start.sh.');process.exit(1)}
   if(next&&next!==release)fs.rmSync(next,{recursive:true,force:true});
  }finally{applying=false}
@@ -120,11 +128,14 @@ async function shutdown(){if(ending)return;ending=true;clearInterval(interval);a
 process.on('SIGTERM',()=>{console.error('Supervisor received SIGTERM');shutdown()});process.on('SIGINT',()=>{console.error('Supervisor received SIGINT');shutdown()});
 (async()=>{
  try{
-  if(vps&&fs.existsSync(transaction)){const j=JSON.parse(fs.readFileSync(transaction,'utf8'));if(!sha(j.oldCommit)||!sha(j.target)||typeof j.backup!=='string'||path.dirname(j.backup)!==root||!path.basename(j.backup).startsWith('data-backup-'))throw Error('Invalid recovery transaction');Recovery.restore(data,j.backup);recordCurrent(j.oldCommit);clearTransaction()}
+  let interrupted=null;
+  if(vps&&fs.existsSync(transaction)){const j=JSON.parse(fs.readFileSync(transaction,'utf8'));if(!sha(j.oldCommit)||!sha(j.target)||typeof j.backup!=='string'||path.dirname(j.backup)!==root||!path.basename(j.backup).startsWith('data-backup-'))throw Error('Invalid recovery transaction');interrupted=j}
+  if(vps){const n=Recovery.sweep(data,root,interrupted?.backup);if(n)console.log('RECOVERY SWEEP '+n)}
+  if(interrupted){Recovery.restore(data,interrupted.backup);recordCurrent(interrupted.oldCommit);clearTransaction();failedTarget=interrupted.target;console.log('STARTUP RECOVERY RESTORED '+interrupted.oldCommit)}
   if(vps&&Recovery.pending(data))throw Error('Unfinished recovery requires inspection');
   let saved=null;try{saved=fs.readFileSync(path.join(root,'current'),'utf8').trim()}catch(_){}
   if(sha(saved)){try{release=await stage(saved);current=saved}catch(_){release=null}}
   if(!release){release=await stage(initial);current=initial}
-  await start(release,current);recordCurrent(current);check(true);interval=setInterval(()=>check(),60000);
+  await start(release,current);recordCurrent(current);check(!failedTarget);interval=setInterval(()=>check(),60000);
  }catch(e){console.error('Supervisor startup failed: '+e.message);await stop(child);process.exit(1)}
 })();

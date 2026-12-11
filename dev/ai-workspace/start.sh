@@ -41,7 +41,7 @@ for i in {1..20}; do
 done
 if fuser 8765/tcp >/dev/null 2>&1; then echo 'Old server is still stopping'; exit 1; fi
 commit="$(git rev-parse HEAD)"
-cp dev/ai-workspace/supervisor.cjs "$root/supervisor.cjs"
+for f in supervisor.cjs runtime.cjs recovery-backup.cjs; do cp "dev/ai-workspace/$f" "$root/$f"; done
 # Close the installer lock and detach from the lifecycle command process group.
 nohup setsid --fork node "$root/supervisor.cjs" "$repo" "$commit" 9>&- </dev/null >"$root/start.log" 2>&1 &
 for i in {1..40}; do
