@@ -31,3 +31,6 @@ body:not(.playing) #preview-frame{margin-inline:-12px;width:calc(100% + 24px);ma
 
 /* v0.4.9: the chat owns all available height; the composer stays at its bottom. */
 body[data-mode="chat"] #workspace{flex:1 1 0;min-height:0;animation:none}body[data-mode="chat"] #chat{flex:1 1 0;min-height:0}body[data-mode="chat"] #compose{flex:0 0 auto;margin-top:auto}body[data-mode="chat"].keyboard-tight #chat-head{display:flex;padding:2px 8px}body[data-mode="chat"].keyboard-tight #chat-head button{min-height:34px;padding:4px 8px}
+
+/* v0.4.10 orientation-aware preview; preserve embedded document on play/return. */
+body:not(.playing)[data-preview-kind="portrait"] #preview-frame{width:min(100%,calc(var(--visible-height,100dvh) * .27));margin-inline:auto}body:not(.playing)[data-preview-kind="portrait"] #preview-slot{aspect-ratio:9/16}body.playing #return-play{display:none!important}.manage-form select{display:block;width:100%;font:inherit;background:#292929;color:inherit;padding:8px;border:1px solid #555;border-radius:8px;margin-top:4px}body.playing #preview-frame{width:100%;margin:0}body.playing #preview-slot{width:100%}

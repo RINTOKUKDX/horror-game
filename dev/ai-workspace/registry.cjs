@@ -4,6 +4,9 @@ const own=(o,k)=>typeof k==='string'&&Object.hasOwn(o,k);
 const name=v=>{if(typeof v!=='string'||!v.trim()||v.trim().length>40||/[\u0000-\u001f]/.test(v))throw Error('名前は1〜40文字で入力してください');return v.trim()};
 const validId=v=>typeof v==='string'&&/^[a-z][a-z0-9-]{0,79}$/.test(v)&&!['constructor','prototype'].includes(v);
 const seeds=[['bakusoku','爆速YouTuber',[['baku-main','爆速本体',true],['cut','カット'],['timeline','タイムライン'],['subtitle','字幕']]],['horror','クトゥルフ',[['horror-main','クトゥルフ本体',true],['battle','戦闘'],['dice','ダイスシステム'],['novel','ノベル・探索'],['evidence','調査資料・UI'],['map','マップ']]]];
+const previewDefaults={"horror-main":{"mode":"landscape","path":"index.html"},"battle":{"mode":"landscape","path":"tools/battle3d-sample.html"},"dice":{"mode":"landscape","path":"tools/dice-sample.html"},"evidence":{"mode":"landscape","path":"tools/evidence-board-lab.html"},"baku-main":{"mode":"portrait","path":"index.html"}};
+function preview(p,t){return t.preview??(Object.hasOwn(previewDefaults,t.id)?previewDefaults[t.id]:{mode:'none',path:''})}
+function validPreview(p,v){if(!v||!['none','portrait','landscape','both'].includes(v.mode)||typeof v.path!=='string')return false;if(v.mode==='none')return v.path==='';return ['horror','bakusoku'].includes(p.id)&&v.path.length<=200&&/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(v.path)}
 function init(s){
  if(!s.registry){s.registry={version:1,projects:seeds.map(([id,n,ts])=>({id,name:n,tabs:ts.map(([id,name,main])=>({id,name,main:!!main,pinned:true}))}))};}
  validate(s.registry);
@@ -15,7 +18,7 @@ function validate(r){
  if(r?.version!==1||!Array.isArray(r.projects)||r.projects.length<1||r.projects.length>30)throw Error('invalid registry');
  const ps=new Set(),ts=new Set();
  for(const p of r.projects){if(!validId(p.id)||ps.has(p.id)||name(p.name)!==p.name||!Array.isArray(p.tabs)||p.tabs.length>100)throw Error('invalid project');ps.add(p.id);
- for(const [i,t] of p.tabs.entries()){if(!validId(t.id)||ts.has(t.id)||name(t.name)!==t.name||typeof t.main!=='boolean'||typeof t.pinned!=='boolean'||(t.main&&(i!==0||!t.pinned)))throw Error('invalid tab');ts.add(t.id)}}
+ for(const [i,t] of p.tabs.entries()){if(!validId(t.id)||ts.has(t.id)||name(t.name)!==t.name||typeof t.main!=='boolean'||typeof t.pinned!=='boolean'||(t.main&&(i!==0||!t.pinned)))throw Error('invalid tab');if(t.preview!==undefined&&!validPreview(p,t.preview))throw Error('invalid preview');ts.add(t.id)}}
  if(!['evidence','novel','battle'].every(k=>ts.has(k)))throw Error('missing legacy chats');
 }
 function locate(r,id){for(const p of r.projects){const t=p.tabs.find(t=>t.id===id);if(t)return {p,t}}return null}
@@ -30,10 +33,11 @@ function change(r,b,newId){
  else{
  if(!t)throw Error('制作タブが見つかりません');
  if(b.op==='tab-rename')t.name=name(b.name);
+ else if(b.op==='preview'){const v={mode:b.mode,path:b.mode==='none'?'':b.path};if(!validPreview(p,v))throw Error('試遊画面の設定を確認してください');t.preview=v}
  else if(b.op==='pin'){if(t.main)throw Error('本体は先頭に固定');if(typeof b.pinned!=='boolean')throw Error('入力を確認してください');t.pinned=b.pinned}
  else if(b.op==='move'){const i=p.tabs.indexOf(t),j=i+(b.direction===-1?-1:b.direction===1?1:0);if(t.main||j===i||j<0||j>=p.tabs.length||p.tabs[j].main)throw Error('移動できません');[p.tabs[i],p.tabs[j]]=[p.tabs[j],p.tabs[i]]}
  else throw Error('対象外の操作');
  }}
  validate(next);return next;
 }
-module.exports={init,validate,locate,labels,change};
+module.exports={init,validate,locate,labels,change,preview};
