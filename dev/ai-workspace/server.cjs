@@ -1,10 +1,10 @@
 'use strict';
-// v0.2.5 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.2.6 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
 const R=require('./registry.cjs');
-const VERSION='0.2.5',PORT=8765;
+const VERSION='0.2.6',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -19,7 +19,7 @@ let s=fs.existsSync(file)?M.recover(JSON.parse(fs.readFileSync(file,'utf8'))):M.
 function save(){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s),{mode:0o600});fs.renameSync(tmp,file)}
 save();
 const supervised=process.env.HORROR_SUPERVISED==='1'&&typeof process.send==='function';
-const sessionFile=supervised?path.join(dir,'supervisor','session.json'):vps?path.join(dir,'vps-session.json'):null;
+const sessionFile=vps?path.join(dir,'vps-session.json'):supervised?path.join(dir,'supervisor','session.json'):null;
 let session=sessionFile&&fs.existsSync(sessionFile)?JSON.parse(fs.readFileSync(sessionFile,'utf8')):{pair:crypto.randomBytes(8).toString('hex').toUpperCase(),secret:crypto.randomBytes(32).toString('hex'),deadline:Date.now()+15*60000,paired:false,attempts:0};
 function saveSession(){if(sessionFile){fs.writeFileSync(sessionFile+'.tmp',JSON.stringify(session),{mode:0o600});fs.renameSync(sessionFile+'.tmp',sessionFile)}}
 if(vps){if(!session.paired&&(Date.now()>session.deadline||session.attempts>=8)){session.pair=crypto.randomBytes(8).toString('hex').toUpperCase();session.deadline=Date.now()+15*60000;session.attempts=0}saveSession()}
