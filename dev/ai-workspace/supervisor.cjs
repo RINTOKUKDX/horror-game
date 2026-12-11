@@ -1,5 +1,5 @@
 'use strict';
-// Stable owner-only supervisor v1.2 (2026-12-11 JST). VPS and Codespaces, fixed child commands.
+// Stable owner-only supervisor v1.5-trial (2026-12-12 JST). VPS and Codespaces, fixed child commands.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn,execFile}=require('node:child_process'),{promisify}=require('node:util');
 const exec=promisify(execFile);
@@ -10,10 +10,11 @@ const sha=x=>typeof x==='string'&&/^[0-9a-f]{40}$/.test(x);
 const {vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 if(!repo||!sha(initial))throw Error('Private runtime and initial commit required');
 const branch=vps?'vps-studio-preview':'main';
-const stateFile=path.join(os.homedir(),'.horror-ai-workspace-v1','state.json');
+const data=path.dirname(root),Recovery=require('./recovery-backup.cjs');
+const transaction=path.join(root,'update-transaction.json');
+function mark(oldCommit,target,backup){const tmp=transaction+'.tmp';fs.writeFileSync(tmp,JSON.stringify({oldCommit,target,backup}),{mode:0o600});fs.renameSync(tmp,transaction)}
+function clearTransaction(){fs.unlinkSync(transaction)}
 function recordCurrent(commit){const dest=path.join(root,'current');fs.writeFileSync(dest+'.tmp',commit,{mode:0o600});fs.renameSync(dest+'.tmp',dest)}
-function snapshot(){const folder=fs.mkdtempSync(path.join(root,'state-backup-'));const dest=path.join(folder,'state.json');fs.copyFileSync(stateFile,dest,fs.constants.COPYFILE_EXCL);fs.chmodSync(dest,0o600);return dest}
-function restore(snapshotFile){const tmp=stateFile+'.rollback';fs.copyFileSync(snapshotFile,tmp);fs.chmodSync(tmp,0o600);fs.renameSync(tmp,stateFile)}
 process.umask(0o077);fs.mkdirSync(root,{recursive:true,mode:0o700});
 const lock=path.join(root,'pid'),session=vps?path.join(path.dirname(root),'vps-session.json'):path.join(root,'session.json');
 function alive(pid){try{process.kill(pid,0);return true}catch(e){return e.code!=='ESRCH'}}
@@ -94,10 +95,11 @@ async function apply(target){
  publish({phase:'applying',target,message:'新版の検査中'});
  try{
   console.log('UPDATE STAGE START '+target);next=await stage(target);console.log('UPDATE STAGE PASS '+target);step='backup';
-  // Child has already blocked new model requests and saved history.
-  if(vps)backup=snapshot();
-  step='switch';await stop(child);switched=true;publish({phase:'applying',target,message:'新版へ切り替え中'});
-  current=target;await start(next,target);step='record';recordCurrent(target);release=next;candidate=null;failedTarget=null;console.log('UPDATE SUCCESS '+target);
+  // Stop all application writers before copying data.
+  await stop(child);
+  if(vps){backup=Recovery.snapshot(data,root);mark(oldCommit,target,backup)}
+  step='switch';switched=true;publish({phase:'applying',target,message:'新版へ切り替え中'});
+  current=target;await start(next,target);step='record';recordCurrent(target);if(vps)clearTransaction();release=next;candidate=null;failedTarget=null;console.log('UPDATE SUCCESS '+target);
   publish({phase:'idle',target:null,message:'更新完了'});
   if(oldRelease&&oldRelease!==release)try{fs.rmSync(oldRelease,{recursive:true,force:true})}catch(_){};
  }catch(e){
@@ -105,7 +107,7 @@ async function apply(target){
   try{
    if(child&&current!==oldCommit)await stop(child);
    current=oldCommit;release=oldRelease;
-   if(switched&&backup)restore(backup);
+   if(switched&&backup){Recovery.restore(data,backup);recordCurrent(oldCommit);clearTransaction()}
    if(!child)await start(oldRelease,oldCommit);
    recordCurrent(oldCommit);
    candidate=null;publish({phase:'error',target:null,message:'更新失敗（'+(step==='stage'?'新版の検査':step==='backup'?'履歴の保護':'新版の起動・記録')+'）。旧版を維持または復元しました'});
@@ -117,6 +119,8 @@ async function shutdown(){if(ending)return;ending=true;clearInterval(interval);a
 process.on('SIGTERM',()=>{console.error('Supervisor received SIGTERM');shutdown()});process.on('SIGINT',()=>{console.error('Supervisor received SIGINT');shutdown()});
 (async()=>{
  try{
+  if(vps&&fs.existsSync(transaction)){const j=JSON.parse(fs.readFileSync(transaction,'utf8'));if(!sha(j.oldCommit)||!sha(j.target)||typeof j.backup!=='string'||path.dirname(j.backup)!==root||!path.basename(j.backup).startsWith('data-backup-'))throw Error('Invalid recovery transaction');Recovery.restore(data,j.backup);recordCurrent(j.oldCommit);clearTransaction()}
+  if(vps&&Recovery.pending(data))throw Error('Unfinished recovery requires inspection');
   let saved=null;try{saved=fs.readFileSync(path.join(root,'current'),'utf8').trim()}catch(_){}
   if(sha(saved)){try{release=await stage(saved);current=saved}catch(_){release=null}}
   if(!release){release=await stage(initial);current=initial}

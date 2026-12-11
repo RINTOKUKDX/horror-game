@@ -12,7 +12,7 @@ const workspace=path.join(repo,'dev','ai-workspace');
 const write=(name,content)=>fs.writeFileSync(path.join(workspace,name),content);
 const commit=message=>{git('add','.');git('commit','-m',message);return git('rev-parse','HEAD')};
 async function main(){
- fs.mkdirSync(workspace,{recursive:true});fs.mkdirSync(data,{recursive:true});fs.writeFileSync(state,original);
+ fs.mkdirSync(workspace,{recursive:true});fs.mkdirSync(data,{recursive:true});fs.writeFileSync(state,original);fs.mkdirSync(path.join(data,'attachments'));fs.writeFileSync(path.join(data,'attachments','fixture.bin'),Buffer.from([0,1,255]));
  git('init','-b','vps-studio-preview');git('config','user.email','fixture@example.invalid');git('config','user.name','Fixture');
  // Git URL rewrite confines the supervisor's fixed fetch URL to this local repository.
  git('config','--global','url.'+repo+'.insteadOf','https://github.com/RINTOKUKDX/horror-game.git');
@@ -22,7 +22,7 @@ async function main(){
  // Child fixture uses the real supervisor IPC protocol, but never starts Codex.
  const old="const fs=require('node:fs');process.send({type:'ready'});process.on('message',m=>{if(m.type==='update-info'&&m.info.phase==='available')process.send({type:'apply',target:m.info.target});if(m.type==='update-info'&&m.info.phase==='error')console.log('FIXTURE ROLLBACK READY')});setInterval(()=>{},1000);";
  write('server.cjs',old);const initial=commit('initial');
- write('server.cjs',"const fs=require('node:fs'),path=require('node:path'),os=require('node:os');fs.writeFileSync(path.join(os.homedir(),'.horror-ai-workspace-v1','state.json'),'damaged by fixture');process.exit(1);");
+ write('server.cjs',"const fs=require('node:fs'),path=require('node:path'),os=require('node:os');fs.writeFileSync(path.join(os.homedir(),'.horror-ai-workspace-v1','state.json'),'damaged by fixture');fs.rmSync(path.join(os.homedir(),'.horror-ai-workspace-v1','attachments'),{recursive:true});process.exit(1);");
  const candidate=commit('fails startup after modifying fixture history');
  child=spawn(process.execPath,[path.join(__dirname,'supervisor.cjs'),repo,initial],{env,stdio:['ignore','pipe','pipe']});child.stdout.on('data',x=>log+=x);child.stderr.on('data',x=>log+=x);
  await until(()=>log.includes('FIXTURE ROLLBACK READY'));
@@ -30,6 +30,8 @@ async function main(){
  assert(log.includes('UPDATE FAILURE switch'));
  assert.equal(fs.readFileSync(state,'utf8'),original);
  assert.equal(fs.readFileSync(path.join(root,'current'),'utf8'),initial);
+ assert.deepEqual(fs.readFileSync(path.join(data,'attachments','fixture.bin')),Buffer.from([0,1,255]));
+ assert(!fs.existsSync(path.join(root,'update-transaction.json')));
  assert.equal(child.exitCode,null);
  console.log('PASS: actual supervisor stage, failed child startup, history restoration and old revision restart');
 }
