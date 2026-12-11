@@ -29,3 +29,4 @@ jobs:
           node runtime-test.cjs
           node release-test.cjs
           node http-fixture-test.cjs
+          node vps-fixture-test.cjs

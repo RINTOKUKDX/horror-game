@@ -1,0 +1,48 @@
+'use strict';
+// Isolated CI fixture. No real Codex, credentials, public listener or production data.
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn}=require('node:child_process');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-http-test-')),bin=path.join(dir,'bin');fs.mkdirSync(bin);
+const fake=path.join(bin,'codex');
+fs.writeFileSync(fake,'#!/bin/sh\ncase " $* " in\n*" login status "*) echo "Logged in using ChatGPT"; exit 0;;\nesac\ncat >/dev/null\nsleep 2\nprintf "fixture reply"\n',{mode:0o700});
+const origin='https://example.tail123.ts.net',base='http://127.0.0.1:8765';
+const env={PATH:bin+':'+process.env.PATH,HOME:dir,USER:'fixture',HORROR_RUNTIME:'vps',HORROR_VPS_ORIGIN:origin,LANG:'C.UTF-8'};
+let child,output='',cookie='';
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+async function until(fn,ms=12000){const end=Date.now()+ms;while(Date.now()<end){const x=await fn();if(x)return x;await pause(50)}throw Error('fixture timeout')}
+async function request(route,body,auth=true,extra={}){const headers={...(auth&&cookie?{Cookie:cookie}:{}),...(body===undefined?{}:{'Content-Type':'application/json','X-Horror-Request':'1',Origin:origin,'Sec-Fetch-Site':'same-origin'}),...extra};const res=await fetch(base+route,{method:body===undefined?'GET':'POST',headers,...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(5000)});const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{data=raw}return {status:res.status,data,headers:res.headers}}
+async function main(){
+ child=spawn(process.execPath,[path.join(__dirname,'server.cjs')],{env,stdio:['ignore','pipe','pipe']});child.stdout.on('data',x=>output+=x);child.stderr.on('data',x=>output+=x);
+ const code=await until(()=>{try{return JSON.parse(fs.readFileSync(path.join(dir,'.horror-ai-workspace-v1','vps-session.json'),'utf8')).pair}catch(_){return null}});
+ await until(()=>output.includes('PRIVATE PORT ONLY'));
+ assert.equal((await request('/api/state',undefined,false)).status,401);
+ assert.equal((await request('/api/pair',{code},false,{'Sec-Fetch-Site':'cross-site'})).status,403);
+ const pair=await request('/api/pair',{code},false);assert.equal(pair.status,200);cookie=pair.headers.get('set-cookie').split(';')[0];assert.match(pair.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict/);
+ const state=async()=>{const x=await request('/api/state');assert.equal(x.status,200);return x.data};
+ assert.equal((await state()).workers.limit,2);
+ const manage=body=>request('/api/registry',body);
+ const created=await manage({op:'project-add',name:'Fixture project'});assert.equal(created.status,200);
+ const project=(await state()).registry.projects.at(-1).id,keys=[];
+ for(const name of ['A','B','C','D']){assert.equal((await manage({op:'tab-add',project,name})).status,200);keys.push((await state()).registry.projects.at(-1).tabs.at(-1).id)}
+ const [a,b,c,d]=keys;
+ const upload=await request('/api/attachment',{stream:a,name:'fixture.txt',data:Buffer.from('fixture text').toString('base64')});assert.equal(upload.status,200);
+ const ref=upload.data.id;
+ assert.equal((await request('/api/attachment-manage',{op:'list',stream:b})).data.items.length,0);
+ const send=(stream,id,attachments)=>request('/api/send',{stream,id,message:'fixture',attachments});
+ const ids=['fixture-turn-00001','fixture-turn-00002','fixture-turn-00003','fixture-turn-00004'];
+ assert.equal((await send(a,ids[0],[ref])).status,202);
+ assert.equal((await send(b,ids[1])).status,202);
+ await until(async()=> (await state()).workers.active.length===2);
+ assert.equal((await send(c,ids[2])).status,202);
+ assert.equal((await send(d,ids[3])).status,202);
+ assert.deepEqual((await state()).workers.queued,[c,d]);
+ assert.equal((await manage({op:'project-rename',project,name:'blocked'})).status,409);
+ assert.equal((await request('/api/attachment-manage',{op:'delete',stream:a,id:ref})).status,409);
+ assert.equal((await request('/api/worker-cancel',{stream:d,id:ids[3]})).status,200);
+ await until(async()=> (await state()).streams[c].turns.at(-1)?.status==='done');
+ const done=await state();assert.equal(done.streams[a].turns.at(-1).reply,'fixture reply');assert.equal(done.streams[b].turns.at(-1).reply,'fixture reply');assert.equal(done.streams[d].turns.at(-1).status,'cancelled');assert.deepEqual(done.workers.active,[]);assert.deepEqual(done.workers.queued,[]);
+ assert.equal((await request('/api/attachment-manage',{op:'delete',stream:a,id:ref})).status,409);
+ assert.equal((await request('/api/attachment-manage',{op:'list',stream:a})).data.items[0].used,true);
+ const diag=await request('/api/diagnostics',{});assert.equal(diag.status,200);assert.equal(diag.data.authentication,'verified');assert(!JSON.stringify(diag.data).includes(dir));
+ console.log('PASS: isolated VPS-mode two workers, FIFO, cancellation, registry exclusion and attachment history protection');
+}
+(async()=>{try{await main()}finally{if(child&&child.exitCode===null){child.kill('SIGTERM');await Promise.race([new Promise(r=>child.once('exit',r)),pause(2000)]);if(child.exitCode===null)child.kill('SIGKILL')}fs.rmSync(dir,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});
