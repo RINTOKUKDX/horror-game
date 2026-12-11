@@ -17,3 +17,14 @@ assert(M.prompt(legacy,'item-plan',turn).includes('別アプリ / 企画'));asse
 console.log('PASS: registry migration, pinned main, scope, metadata edits, history preservation');
 
 const before=JSON.stringify(legacy.registry);assert.throws(()=>R.change(legacy.registry,{op:'tab-add',project:'horror',main:true,name:'本体2'},'item-two'));assert.equal(JSON.stringify(legacy.registry),before);assert.throws(()=>R.change(legacy.registry,{op:'tab-add',project:'horror',name:'悪いID'},'constructor'));assert.throws(()=>R.change(legacy.registry,{op:'tab-add',project:'horror',name:'x'.repeat(41)},'item-too-long'));const restored=JSON.parse(JSON.stringify(legacy));M.recover(restored);assert.equal(restored.streams['item-plan'].turns[0].status,'interrupted');assert.equal(restored.streams.evidence.turns[0].reply,'以前の回答');console.log('PASS: registry invalid edits and recovery');
+
+const L=require('./project-library.cjs');
+const bundle={revision:'a'.repeat(40),docs:L.PATHS.map(path=>({path,text:'fixture source '+path}))};
+let calls=0;const read=()=>{calls++;return bundle};
+assert.equal(L.context(legacy,'item-plan',read),null);assert.equal(calls,0);
+assert.equal(L.context(legacy,'evidence',read),bundle);assert.equal(calls,1);
+assert.throws(()=>L.context(legacy,'evidence',()=>({...bundle,docs:[]})));
+assert.throws(()=>L.context(legacy,'evidence',()=>({...bundle,revision:'bad'})));
+assert(M.prompt(legacy,'evidence',{},bundle).includes(bundle.revision));
+assert(!M.prompt(legacy,'item-plan',turn).includes('fixture source'));
+console.log('PASS: project source scope, revision and missing-source guard');
