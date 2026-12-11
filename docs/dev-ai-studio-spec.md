@@ -10,7 +10,7 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | v0.4.15 / d2fb077704b8ebeffc5e4df4648640c0550a231b（実機未確認） |
+| 登録最新版 | v0.4.16 / 2a819a04ab9b01d3d32a73e74fb1847743800ef1（実機未確認） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
 | VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
@@ -55,6 +55,9 @@
 
 ### v0.4.15 全画面PWA
 - 2026-12-11 JST：所有者承認により制作AI v0.4.15 に全画面PWA起動を追加。manifest display fullscreen・orientation any・同一オリジンの固定start_url、アイコン、対応ブラウザでのインストール操作をその他に追加。既存更新管理が配布できるjson/js/cjs/htmlのみ使用し、Service Workerやキャッシュ・更新機構の追加なし。インストール済み表示ではタップ全画面要求と試遊時の追加Fullscreen API要求を抑制し、回転・戻るの試遊状態は維持。既存認証・データ・Tailscale接続・更新機能を変更しない。構文とmanifest静的検査済み。VPS適用、Chromeのインストール可否、システムバー非表示、既存認証の共有、回転・戻るは実機未確認。端末による制約あり。公開Pages側はアプリコード変更なし。
+
+### v0.4.16 複数ファイル編集
+- 2026-12-11 JST：所有者承認により制作AI v0.4.16 に汎用複数ファイル編集の第一段階を追加。horror各タブの既存実装画面でAI自動対象選択を既定にし、正式mainの許可されたテキストソースを隔離領域に展開、既存ChatGPT認証・read-only Codexで検索閲覧し、最大12ファイルの完全一致置換または新規作成案を生成。承認時に基準ファイルハッシュを再検査し全変更を非公開JSONスナップショットに一括保存。既存単一ファイル編集・履歴を維持。対象はindex.htmlとassets/tools/docs/ui-previewの許可拡張子、削除・制作AI自身の改修・他リポジトリ・正式公開・生成コード実行は禁止。静的構文検査済み、Node回帰試験を追加したが実行・VPS適用・実AI生成は未確認。未公開試遊、保存案を次の編集に重ねる機能、正式反映は次段階。
 
 ### 運用と次の一手
 - このChatGPTが制作AIのソースを更新し、vps-studio-previewへコミットする。版番号・更新日時・関連資料を更新。VPSの画面内更新で独立supervisorが検査・切替・失敗時復帰を行う。通常更新にSSHや再インストールは不要。
