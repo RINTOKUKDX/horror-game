@@ -1,0 +1,1 @@
+One unsigned diagnostic APK build. No owner keys or credentials. Retain APK and checksum for one day.

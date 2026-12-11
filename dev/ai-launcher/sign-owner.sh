@@ -20,7 +20,7 @@ fi
 [[ "$(gh run view "$run" -R "$repo" --json headSha,conclusion,workflowName --jq '.headSha + " " + .conclusion + " " + .workflowName')" == "$commit success Android owner unsigned APK" ]] || fail 'Build identity or result does not match.'
 work="$(mktemp -d)"
 trap 'unset OWNER_STORE_PASS; rm -rf -- "$work"' EXIT
-gh run download "$run" -R "$repo" -n studio-launcher-owner-unsigned-v0.2.2 -D "$work" || fail 'Artifact download failed; no signing attempted.'
+gh run download "$run" -R "$repo" -n studio-launcher-owner-unsigned-v0.2.3 -D "$work" || fail 'Artifact download failed; no signing attempted.'
 input="$work/launcher-unsigned.apk"
 [[ -f "$input" && ! -L "$input" && "$(wc -c < "$input")" -le 1048576 ]] || fail 'Invalid APK.'
 [[ "$(sha256sum "$input" | cut -d' ' -f1)" == "$digest" ]] || fail 'APK digest mismatch.'
@@ -53,17 +53,17 @@ if [[ ! -e "$key" ]]; then
     printf 'Owner key created in private storage. Back it up securely before future deletion of this Codespace.\n'
 fi
 export OWNER_STORE_PASS
-"$signer" sign --ks "$key" --ks-type PKCS12 --ks-key-alias studio-owner --ks-pass env:OWNER_STORE_PASS --key-pass env:OWNER_STORE_PASS --out "$work/studio-launcher-v0.2.2.apk" "$input"
+"$signer" sign --ks "$key" --ks-type PKCS12 --ks-key-alias studio-owner --ks-pass env:OWNER_STORE_PASS --key-pass env:OWNER_STORE_PASS --out "$work/studio-launcher-v0.2.3.apk" "$input"
 cert="$(keytool -exportcert -alias studio-owner -keystore "$key" -storetype PKCS12 -storepass:env OWNER_STORE_PASS | sha256sum | cut -d' ' -f1)"
 unset OWNER_STORE_PASS
-"$signer" verify --verbose --print-certs "$work/studio-launcher-v0.2.2.apk" > "$work/verify.txt"
+"$signer" verify --verbose --print-certs "$work/studio-launcher-v0.2.3.apk" > "$work/verify.txt"
 grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$work/verify.txt" >/dev/null || fail 'APK v2 signature verification failed.'
 grep -Fx "Signer #1 certificate SHA-256 digest: $cert" "$work/verify.txt" >/dev/null || fail 'Signer certificate mismatch.'
 # Only signed APK and checksum enter the git-ignored output directory.
 [[ ! -L build ]] || fail 'Unsafe output directory.'
 mkdir -p -m 700 build
-[[ ! -L build/studio-launcher-v0.2.2.apk && ! -L build/studio-launcher-v0.2.2.apk.sha256 ]] || fail 'Unsafe output path.'
-install -m 600 "$work/studio-launcher-v0.2.2.apk" build/studio-launcher-v0.2.2.apk
-(cd build && sha256sum studio-launcher-v0.2.2.apk > studio-launcher-v0.2.2.apk.sha256)
-printf 'SIGN OK\nAPK: dev/ai-launcher/build/studio-launcher-v0.2.2.apk\n'
+[[ ! -L build/studio-launcher-v0.2.3.apk && ! -L build/studio-launcher-v0.2.3.apk.sha256 ]] || fail 'Unsafe output path.'
+install -m 600 "$work/studio-launcher-v0.2.3.apk" build/studio-launcher-v0.2.3.apk
+(cd build && sha256sum studio-launcher-v0.2.3.apk > studio-launcher-v0.2.3.apk.sha256)
+printf 'SIGN OK\nAPK: dev/ai-launcher/build/studio-launcher-v0.2.3.apk\n'
 printf 'Signer certificate SHA256: %s\n' "$cert"

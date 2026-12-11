@@ -60,6 +60,7 @@ public final class MainActivity extends Activity {
         button(root,"取消",()->{cancel();status.setText("確認を中断しました。送信済みの起動要求は取り消されません。");});
         button(root,"初回設定・変更",()->{cancel();settings();});
         button(root,"模擬テスト（通信なし）",()->{cancel();demo();});
+        if(config!=null)button(root,"接続診断（起動しない）",()->diagnose());
         button(root,"GitHub管理画面",()->{cancel();browser("https://github.com/codespaces");});
         if(config!=null)button(root,"前回の起動要求の保留解除",()->{
             cancel();new AlertDialog.Builder(this).setTitle("重複起動防止")
@@ -118,6 +119,18 @@ public final class MainActivity extends Activity {
         if(http==404)return "対象が見つかりません。公式管理画面を確認してください。";
         return "接続エラー HTTP "+http+"。自動再送しません。";
     }
+    private void diagnose(){
+        if(trial()||config==null)return;
+        cancel();final int id=epoch.get();final TokenVault.Config c=config;
+        launch.setEnabled(false);status.setText("接続診断中（起動要求なし）…");
+        task=worker.submit(()->{
+            try{
+                CodespacesApi.Result r=new CodespacesApi().status(c);
+                if(current(id))message(id,LaunchPolicy.diagnosis(c.name,r.name,TokenVault.REPO,r.repo,r.status,r.state,c.budget)
+                    +"\n診断のみ。起動要求は送信していません。",true);
+            }catch(Exception e){if(current(id))message(id,"診断の通信に失敗しました。起動要求は送信していません。",true);}
+        });
+    }
     private void begin(){
         if(trial()||config==null)return;cancel();final int id=epoch.get();final TokenVault.Config c=config;
         launch.setEnabled(false);status.setText("GitHubで状態を確認しています…");
@@ -135,7 +148,7 @@ public final class MainActivity extends Activity {
                             launch.setEnabled(true);try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(LaunchPolicy.browserUrl(c.name,System.currentTimeMillis()))));finish();}catch(Exception e){status.setText("ブラウザを開けません。");}});return;
                     }
                     if(a==LaunchPolicy.Action.STOP){
-                        message(id,r.status!=200?error(r.status):"対象・状態または予算確認が条件を満たしません。起動要求は送りません。",true);return;
+                        message(id,r.status!=200?error(r.status):"安全判定で停止しました。\n"+LaunchPolicy.diagnosis(c.name,r.name,TokenVault.REPO,r.repo,r.status,r.state,c.budget)+"\nこの判定では起動要求を送りません。",true);return;
                     }
                     if(a==LaunchPolicy.Action.START_ONCE){
                         if(!c.budget||!current(id)||!vault.markPending(c.name)){message(id,"起動要求を中止しました。",true);return;}
