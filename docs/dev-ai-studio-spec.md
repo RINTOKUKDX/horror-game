@@ -10,7 +10,7 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | v0.4.8 / e7566f5e6fef98cfe70fdba94396dceec15ef2f4（実機未確認、v0.4.6画面更新確認済み） |
+| 登録最新版 | v0.4.9 / b5c495edfa6d9c8661cdc6aeb8531120be6fae31（実機未確認、v0.4.6画面更新確認済み） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
 | VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
@@ -34,6 +34,9 @@
 
 ### v0.4.8 プレビュー調整
 - 2026-12-11 JST：所有者指示。縦向き制作画面のプレビューは左右余白・枠線なしで利用可能な画面幅いっぱい、16:9を維持。埋め込みiframeの全画面権限を明示的に禁止し、プレビュー内操作による全画面化を防ぐ。親画面の横向き試遊・縦向き復帰、既存の明示試遊ボタンは維持。他パネル・認証・履歴・ゲーム本体は変更しない。構文・権限設定の静的検査済み。VPS適用・実機確認は未実施。
+
+### v0.4.9 チャット入力欄補正
+- 2026-12-11 16:38 JST：所有者画像でAIチャット初回キーボード表示時に入力欄が画面途中に浮き、閉じると復帰する現象を確認。高さ計算とflex配置の不整合を仮説として、ブラウザ標準のキーボード縮小を利用し、表示直後の複数回再計算、チャットの残り高さ確保と入力欄下端配置を追加。JS構文と高さ計算4ケース合格。実機の原因確定・修正効果は未確認。会話・認証・試遊は変更なし。
 
 ### 運用と次の一手
 - このChatGPTが制作AIのソースを更新し、vps-studio-previewへコミットする。版番号・更新日時・関連資料を更新。VPSの画面内更新で独立supervisorが検査・切替・失敗時復帰を行う。通常更新にSSHや再インストールは不要。
