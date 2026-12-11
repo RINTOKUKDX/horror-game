@@ -2,7 +2,7 @@
 
 
 ## 制作AIの現行情報（2026-12-11 JST）
-- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.29（既存CI・PDF合格、ブラウザ検証中）、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
+- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.29（総合CI全ステップ合格）、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
 
 
 - [x] v0.4.28追加：模擬GitHub公開・復元準備テスト合格（run 48821432485）。
@@ -11,7 +11,8 @@
 - [x] v0.4.28追加：独立更新管理の起動失敗・履歴復元試験合格（run 48834891784）。
 - [x] v0.4.29：文字PDF抽出CI合格（run 48837026359）。
 - [ ] v0.4.29：VPSのpdftotext有無・実機確認。OCR未対応。
-- [ ] v0.4.29：Chromium画面検証。初回環境不適合、Ubuntu24.04に変更し再試験。
+- [x] v0.4.29：Chromium画面検証・全CI合格（run 48837957155）。
+- [ ] 実機適用前の最終点検、VPS更新、Android・実Codex・試遊・正式反映の確認。
 - [x] v0.4.28：CI・fixture移行試験合格（run 48814874910）。
 - [ ] v0.4.28：HTTP通信復旧・実際の処理中排他・VPS適用・実機検証。
 
