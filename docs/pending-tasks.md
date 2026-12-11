@@ -1,5 +1,10 @@
 # 未完了・検証待ち台帳
 
+
+## 制作AIの現行情報（2026-12-11 JST）
+- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.5、実機確認済みv0.4.4。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
+
+
 運用版 1.0 / 2026-12-10 JST。詳細設計：dev-ai-studio-spec.md。現在地：ai-handover.md。
 
 ## 共通AI制作環境 v0.2.4（優先）
