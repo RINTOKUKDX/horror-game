@@ -1,5 +1,5 @@
 'use strict';
-// Stable owner-only supervisor v1. Receives only fixed commands from its child.
+// Stable owner-only supervisor v1.1 (2026-12-11 JST). VPS and Codespaces, fixed child commands.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn,execFile}=require('node:child_process'),{promisify}=require('node:util');
 const exec=promisify(execFile);
@@ -7,9 +7,15 @@ const root=path.join(os.homedir(),'.horror-ai-workspace-v1','supervisor');
 const repo=process.argv[2],initial=process.argv[3];
 const URL='https://github.com/RINTOKUKDX/horror-game.git',REF='refs/horror-ai/update-candidate';
 const sha=x=>typeof x==='string'&&/^[0-9a-f]{40}$/.test(x);
-if(process.env.CODESPACES!=='true'||!repo||!sha(initial))throw Error('Private Codespace and initial commit required');
+const {vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
+if(!repo||!sha(initial))throw Error('Private runtime and initial commit required');
+const branch=vps?'vps-studio-preview':'main';
+const stateFile=path.join(os.homedir(),'.horror-ai-workspace-v1','state.json');
+function recordCurrent(commit){const dest=path.join(root,'current');fs.writeFileSync(dest+'.tmp',commit,{mode:0o600});fs.renameSync(dest+'.tmp',dest)}
+function snapshot(){const folder=fs.mkdtempSync(path.join(root,'state-backup-'));const dest=path.join(folder,'state.json');fs.copyFileSync(stateFile,dest,fs.constants.COPYFILE_EXCL);fs.chmodSync(dest,0o600);return dest}
+function restore(snapshotFile){const tmp=stateFile+'.rollback';fs.copyFileSync(snapshotFile,tmp);fs.chmodSync(tmp,0o600);fs.renameSync(tmp,stateFile)}
 process.umask(0o077);fs.mkdirSync(root,{recursive:true,mode:0o700});
-const lock=path.join(root,'pid'),session=path.join(root,'session.json');
+const lock=path.join(root,'pid'),session=vps?path.join(path.dirname(root),'vps-session.json'):path.join(root,'session.json');
 function alive(pid){try{process.kill(pid,0);return true}catch(e){return e.code!=='ESRCH'}}
 try{const old=Number(fs.readFileSync(lock,'utf8'));if(old>1&&alive(old))throw Error('Supervisor already running');fs.unlinkSync(lock)}catch(e){if(e.code!=='ENOENT')throw e}
 fs.writeFileSync(lock,String(process.pid),{flag:'wx',mode:0o600});
@@ -22,7 +28,7 @@ if(!fs.existsSync(session)){
  const a=JSON.parse(fs.readFileSync(session,'utf8'));if(!a.paired&&(Date.now()>a.deadline||a.attempts>=8)){a.pair=crypto.randomBytes(8).toString('hex').toUpperCase();a.deadline=Date.now()+15*60000;a.attempts=0;fs.writeFileSync(sessionTemp,JSON.stringify(a),{mode:0o600});fs.renameSync(sessionTemp,session)}
 }
 async function git(args){const r=await exec('git',['-C',repo,...args],{timeout:90000,maxBuffer:4*1024*1024,encoding:'utf8',env:{...process.env,GIT_TERMINAL_PROMPT:'0'}});return r.stdout.trim()}
-const required=['server.cjs','state.cjs','request-guard.cjs','index.html','ui.js','ui.css','test.cjs','request-guard-test.cjs','update-panel.js'];
+const required=['server.cjs','state.cjs','request-guard.cjs','index.html','ui.js','ui.css','test.cjs','request-guard-test.cjs','update-panel.js',...(vps?['runtime.cjs','runtime-test.cjs','registry.cjs','registry-ui.js']:[])];
 async function stage(commit){
  if(!sha(commit))throw Error('Invalid commit');
  const release=fs.mkdtempSync(path.join(root,'release-'));
@@ -35,7 +41,7 @@ async function stage(commit){
    fs.writeFileSync(path.join(release,path.basename(n)),raw.stdout,{mode:0o600});
   }
   for(const n of allowed.map(n=>path.basename(n)).filter(n=>/\.(cjs|js)$/.test(n)))await exec(process.execPath,['--check',path.join(release,n)],{timeout:10000});
-  for(const n of ['test.cjs','request-guard-test.cjs'])await exec(process.execPath,[path.join(release,n)],{cwd:release,timeout:10000,env:{PATH:process.env.PATH,HOME:os.homedir()}});
+  for(const n of ['test.cjs','request-guard-test.cjs',...(vps?['runtime-test.cjs']:[])])await exec(process.execPath,[path.join(release,n)],{cwd:release,timeout:10000,env:{PATH:process.env.PATH,HOME:os.homedir()}});
   return release;
  }catch(e){fs.rmSync(release,{recursive:true,force:true});throw e}
 }
@@ -47,10 +53,10 @@ async function check(force=false){
  if(checking||applying||ending||(!force&&Date.now()-lastCheck<55000))return;
  checking=true;lastCheck=Date.now();
  try{
-  await git(['fetch','--no-tags',URL,'+refs/heads/main:'+REF]);
+  await git(['fetch','--no-tags',URL,'+refs/heads/'+branch+':'+REF]);
   const next=await git(['rev-parse',REF]);
   if(!sha(next))throw Error('Invalid remote revision');
-  if(next!==current){await git(['merge-base','--is-ancestor',current,next]);const changed=await git(['diff','--name-only',current,next,'--','dev/ai-workspace/']);candidate=changed?next:null}
+  if(next!==current){await git(['merge-base','--is-ancestor',current,next]);const changed=await git(['diff','--name-only',current,next,'--','dev/ai-workspace/']);candidate=changed.split('\n').some(n=>/^dev\/ai-workspace\/[a-zA-Z0-9_.-]+\.(?:cjs|js|html|css|json)$/.test(n)&&!n.endsWith('/supervisor.cjs'))?next:null}
   else candidate=null;
   publish({phase:candidate?'available':'idle',target:candidate,message:candidate?'新しい制作AIが利用できます':'最新版です'});
  }catch(_){candidate=null;publish({phase:'error',target:null,message:'更新確認に失敗。現在の版はそのまま使えます'})}
@@ -81,23 +87,25 @@ async function stop(p){
  await new Promise(resolve=>{let timer;const end=()=>{clearTimeout(timer);resolve()};p.once('exit',end);timer=setTimeout(()=>{try{p.kill('SIGKILL')}catch(_){}},5000);try{p.kill('SIGTERM')}catch(_){end()}});
 }
 async function apply(target){
- applying=true;const oldRelease=release,oldCommit=current;let next=null;
+ applying=true;const oldRelease=release,oldCommit=current;let next=null,backup=null,switched=false;
  publish({phase:'applying',target,message:'新版の検査中'});
  try{
   next=await stage(target);
   // Child has already blocked new model requests and saved history.
-  await stop(child);publish({phase:'applying',target,message:'新版へ切り替え中'});
-  current=target;await start(next,target);release=next;candidate=null;
+  if(vps)backup=snapshot();
+  await stop(child);switched=true;publish({phase:'applying',target,message:'新版へ切り替え中'});
+  current=target;await start(next,target);recordCurrent(target);release=next;candidate=null;
   publish({phase:'idle',target:null,message:'更新完了'});
-  fs.writeFileSync(path.join(root,'current'),current,{mode:0o600});
-  if(oldRelease&&oldRelease!==release)fs.rmSync(oldRelease,{recursive:true,force:true});
+  if(oldRelease&&oldRelease!==release)try{fs.rmSync(oldRelease,{recursive:true,force:true})}catch(_){};
  }catch(_){
   try{
    if(child&&current!==oldCommit)await stop(child);
    current=oldCommit;release=oldRelease;
+   if(switched&&backup)restore(backup);
    if(!child)await start(oldRelease,oldCommit);
+   recordCurrent(oldCommit);
    candidate=null;publish({phase:'error',target:null,message:'更新失敗。旧版に復帰しました'});
-  }catch(e){console.error('Rollback failed; saved history remains. Restart via start.sh.');process.exitCode=1}
+  }catch(e){console.error('Rollback failed; saved history remains. Restart via start.sh.');process.exit(1)}
   if(next&&next!==release)fs.rmSync(next,{recursive:true,force:true});
  }finally{applying=false}
 }
@@ -108,6 +116,6 @@ process.on('SIGTERM',()=>{console.error('Supervisor received SIGTERM');shutdown(
   let saved=null;try{saved=fs.readFileSync(path.join(root,'current'),'utf8').trim()}catch(_){}
   if(sha(saved)){try{release=await stage(saved);current=saved}catch(_){release=null}}
   if(!release){release=await stage(initial);current=initial}
-  await start(release,current);fs.writeFileSync(path.join(root,'current'),current,{mode:0o600});check(true);interval=setInterval(()=>check(),60000);
+  await start(release,current);recordCurrent(current);check(true);interval=setInterval(()=>check(),60000);
  }catch(e){console.error('Supervisor startup failed: '+e.message);await stop(child);process.exit(1)}
 })();
