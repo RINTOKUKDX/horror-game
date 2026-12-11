@@ -1,5 +1,5 @@
 'use strict';
-// v0.4.18 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.4.19 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
@@ -7,7 +7,8 @@ const R=require('./registry.cjs'),L=require('./project-library.cjs'),I=require('
 const Multi=require('./multi-draft.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
-const VERSION='0.4.18',PORT=8765;
+const Release=require('./multi-release.cjs');
+const VERSION='0.4.19',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -36,7 +37,7 @@ let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMM
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
 
-const assets={'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
+const assets={'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function equal(a,b){if(typeof a!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y)}
 function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.trim(),'horror_session='+secret))}
@@ -101,6 +102,23 @@ const srv=http.createServer(async(req,res)=>{
  if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,gameDraft:game?{job:game.get(),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,game.history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null});
  if(route==='/api/update/check'&&req.method==='POST'){if(!supervised)return send(res,409,{error:'更新管理が起動していません'});notify('check');return send(res,202,{ok:true})}
  if(route==='/api/update/apply'&&req.method==='POST'){const b=await body(req);if(!supervised||updating||broken||child||publishing||Object.values(s.streams).some(v=>v.turns.some(t=>t.status==='running'))||updateInfo.phase!=='available'||!updateInfo.target||b.target!==updateInfo.target)return send(res,409,{error:'回答中または更新状況が変わりました'});save();updating=true;updateInfo={...updateInfo,phase:'applying',message:'更新準備中'};notify('apply',b.target);return send(res,202,{ok:true})}
+
+
+ if(route==='/api/multi-release'&&req.method==='POST'){
+  const b=await body(req);if(!game||!Multi.applies(s,b.stream)||broken||updating||child||publishing)return send(res,409,{error:'処理中または対象外'});
+  const releases=Release.store(path.join(dir,'multi-releases'));
+  try{
+   if(b.op==='list')return send(res,200,{items:releases.list(b.stream).map(Release.summary)});
+   if(b.op==='prepare'){const source=L.context(s,b.stream,()=>L.readLatest(sourceRepo)),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);return send(res,200,Release.summary(releases.set(Release.prepare(b.stream,source.revision,changes))))}
+   const j=releases.get(b.id);if(j.stream!==b.stream||j.digest!==b.digest)return send(res,409,{error:'承認対象不一致'});
+   const api=P.client(b.token);delete b.token;publishing=true;
+   try{
+    if(b.op==='publish'){const result=await Release.publish(j,api,x=>releases.set(x));return send(res,200,Release.summary(result))}
+    if(b.op==='pages'){const result=releases.set({...j,pages:await Release.pages(j,api)});return send(res,200,Release.summary(result))}
+    return send(res,400,{error:'対象外'});
+   }finally{publishing=false}
+  }catch(e){return send(res,400,{error:'公開準備・確認に失敗しました。変更競合と認証を確認してください'})}
+ }
 
  if(route==='/api/draft-preview'&&req.method==='POST'){
   const b=await body(req);if(!game||!Multi.applies(s,b.stream)||broken||updating||child||publishing)return send(res,409,{error:'処理中または対象外'});
