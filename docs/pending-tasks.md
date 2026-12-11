@@ -5,6 +5,7 @@
 - 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.28、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
 
 
+- [ ] v0.4.28追加：模擬GitHub公開・復元準備テストのCI結果確認。
 - [x] v0.4.28：CI・fixture移行試験合格（run 48814874910）。
 - [ ] v0.4.28：HTTP通信復旧・実際の処理中排他・VPS適用・実機検証。
 
