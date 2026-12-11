@@ -69,3 +69,17 @@ const H=require('./release-handoff.cjs');const verified={...ca,verification:C.ve
 const P=require('./github-release-trial.cjs');assert.throws(()=>P.validate(ca));assert.throws(()=>P.client('not-a-token'));console.log('PASS: release trial requires exact approved source and fine-grained token');
 
 const archiveTemp=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'draft-history-'));try{const as=G.store(archiveTemp);as.set(gd);assert.throws(()=>as.archive());as.apply({id:gd.id,hash:gd.resultHash},fixture);assert.equal(as.archive(),true);assert.equal(as.get(),null);assert.equal(G.store(archiveTemp).get(),null);assert.equal(as.history('horror-main')[0].id,gd.id);assert.equal(as.history('battle').length,0);assert.equal(JSON.parse(fsTrial.readFileSync(pathTrial.join(archiveTemp,'history',gd.id+'.json'),'utf8')).after,gd.after)}finally{fsTrial.rmSync(archiveTemp,{recursive:true,force:true})}console.log('PASS: archive preserves full source and allows next job');
+
+
+const Multi=require('./multi-draft.cjs');
+const mp=Multi.plan(M.fresh(),{stream:'evidence',message:'複数変更'},bundle);
+assert.throws(()=>Multi.plan(M.fresh(),{stream:'baku-main',message:'x'},bundle));
+for(const bad of ['../state.json','dev/ai-workspace/server.cjs','assets/../x.js','assets/.hidden/x.js','.github/x.js','assets/x.exe'])assert(!Multi.allowed(bad));
+const mr={...mp,status:'running'},mf={'assets/a.js':'var n=1;','tools/a.html':'<p>old</p>'},mread=p=>mf[p]??null;
+const proposal=JSON.stringify({files:[{path:'assets/a.js',edits:[{old:'n=1',new:'n=2'}]},{path:'tools/a.html',edits:[{old:'old',new:'new'}]},{path:'assets/new.js',create:'var x=3;'}]});
+const md=Multi.propose(mr,proposal,mread);
+assert.equal(md.changes.length,3);assert.throws(()=>Multi.confirm(md,{id:md.id,hash:'bad'},mread));assert.throws(()=>Multi.confirm(md,{id:md.id,hash:md.resultHash},p=>p==='assets/new.js'?'collision':mread(p)));
+assert.throws(()=>Multi.propose(mr,JSON.stringify({files:[{path:'assets/a.js',create:'var z=2;'}]}),mread));
+assert.throws(()=>Multi.propose(mr,JSON.stringify({files:[{path:'assets/new.js',create:'var ='}]}),mread));
+const mt=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'multi-test-'));try{const accepted=Multi.confirm(md,{id:md.id,hash:md.resultHash},mread);Multi.save(mt,accepted);assert.equal(JSON.parse(fsTrial.readFileSync(pathTrial.join(mt,'multi-snapshots',md.id+'.json'),'utf8')).changes.length,3);assert.deepEqual(Multi.save(mt,accepted),accepted)}finally{fsTrial.rmSync(mt,{recursive:true,force:true})}
+console.log('PASS: multi-file create/edit, scope, conflict, approval, snapshot');
