@@ -1,5 +1,5 @@
 'use strict';
-// v0.4.24 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.4.25 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
@@ -8,7 +8,7 @@ const Multi=require('./multi-draft.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
-const VERSION='0.4.24',PORT=8765;
+const VERSION='0.4.25',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -36,9 +36,13 @@ let used=0,broken=false,updating=false,publishing=false;
 const children=new Map(),maxWorkers=vps?2:1;
 const attachments=Attachments.store(path.join(dir,'attachments'));
 const full=()=>children.size>=maxWorkers;
-const occupied=k=>children.has(k);
+const queue=new Map(),queueLimit=12;
+const occupied=k=>children.has(k)||queue.has(k);
+let draining=false,ending=false;
+function enqueue(k,id,start,fail){if(occupied(k)||queue.size>=queueLimit)throw Error('待機枠が満員です');queue.set(k,{id,start,fail});setImmediate(drain)}
+function drain(){if(draining||ending||broken||updating||publishing)return;draining=true;try{while(!full()&&queue.size){const [k,q]=queue.entries().next().value;queue.delete(k);try{q.start()}catch(e){try{q.fail(String(e.message).slice(0,120))}catch(_){broken=true;break}}}}finally{draining=false}}
 function track(k,p){if(full()||occupied(k))throw Error('AI処理枠が満員です');children.set(k,p)}
-function untrack(k,p){if(children.get(k)===p)children.delete(k)}
+function untrack(k,p){if(children.get(k)===p){children.delete(k);setImmediate(drain)}}
 let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMMIT||null,message:supervised?'更新確認中':'更新管理なし'};
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
@@ -107,14 +111,15 @@ const srv=http.createServer(async(req,res)=>{
  if(route==='/api/pair'&&req.method==='POST'){if(session.paired||Date.now()>deadline||session.attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});session.attempts++;saveSession();const b=await body(req);if(session.paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});session.paired=true;saveSession();res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000');return send(res,200,{ok:true})}
  if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
  if(req.method==='GET'&&/^\/draft-view\/[a-f0-9]{48}$/.test(route)){const html=tickets.get(route.slice(12));if(html===null)return send(res,404,{error:'試遊期限切れ'});res.removeHeader('X-Frame-Options');res.setHeader('Content-Security-Policy',Preview.policy);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
+ if(route==='/api/attachment-manage'&&req.method==='POST'){const b=await body(req);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'対象外'});try{const usedIds=new Set(s.streams[b.stream].turns.flatMap(t=>(t.attachments||[]).map(a=>a.id)));const gd=games?.get(b.stream);for(const a of gd?.get()?.attachments||[])usedIds.add(a.id);for(const id of gd?.usedAttachments(b.stream)||[])usedIds.add(id);if(b.op==='list')return send(res,200,{items:attachments.list(b.stream).map(a=>({...a,used:usedIds.has(a.id)}))});if(b.op==='delete'){if(occupied(b.stream)||usedIds.has(b.id))return send(res,409,{error:'使用済み資料は削除できません'});attachments.remove(b.stream,b.id);return send(res,200,{ok:true})}return send(res,400,{error:'対象外'})}catch(e){return send(res,400,{error:'資料管理に失敗しました'})}}
  if(route==='/api/attachment'&&req.method==='POST'){const b=await body(req,5700000);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'添付対象外'});try{return send(res,200,attachments.put(b.stream,b))}catch(e){return send(res,400,{error:String(e.message).slice(0,100)})}}
- if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],limit:maxWorkers},gameDraft:games?{jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null});
+ if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null});
  if(route==='/api/update/check'&&req.method==='POST'){if(!supervised)return send(res,409,{error:'更新管理が起動していません'});notify('check');return send(res,202,{ok:true})}
- if(route==='/api/update/apply'&&req.method==='POST'){const b=await body(req);if(!supervised||updating||broken||children.size||publishing||Object.values(s.streams).some(v=>v.turns.some(t=>t.status==='running'))||updateInfo.phase!=='available'||!updateInfo.target||b.target!==updateInfo.target)return send(res,409,{error:'回答中または更新状況が変わりました'});save();updating=true;updateInfo={...updateInfo,phase:'applying',message:'更新準備中'};notify('apply',b.target);return send(res,202,{ok:true})}
+ if(route==='/api/update/apply'&&req.method==='POST'){const b=await body(req);if(!supervised||updating||broken||children.size||queue.size||publishing||Object.values(s.streams).some(v=>v.turns.some(t=>t.status==='running'))||updateInfo.phase!=='available'||!updateInfo.target||b.target!==updateInfo.target)return send(res,409,{error:'回答中または更新状況が変わりました'});save();updating=true;updateInfo={...updateInfo,phase:'applying',message:'更新準備中'};notify('apply',b.target);return send(res,202,{ok:true})}
 
 
  if(route==='/api/multi-release'&&req.method==='POST'){
-  const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||children.size||publishing)return send(res,409,{error:'処理中または対象外'});
+  const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'処理中または対象外'});
   const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const releases=Release.store(path.join(dir,target.id==='horror'?'multi-releases':'bakusoku-releases'));
   try{
    if(b.op==='list')return send(res,200,{items:releases.list(b.stream).map(Release.summary)});
@@ -133,7 +138,7 @@ const srv=http.createServer(async(req,res)=>{
  }
 
  if(route==='/api/draft-preview'&&req.method==='POST'){
-  const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||children.size||publishing)return send(res,409,{error:'処理中または対象外'});
+  const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'処理中または対象外'});
   try{const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);
    if(!changes.length)return send(res,400,{error:'非公開保存済みの変更がありません'});
    for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);
@@ -154,19 +159,19 @@ const srv=http.createServer(async(req,res)=>{
  if(j.kind==='multi'&&['publish-trial','handoff','check'].includes(b.op))return send(res,400,{error:'複数ファイルの正式公開は未接続です'});
  if(b.op==='publish-trial'&&j.status==='accepted'){
  if(b.hash!==j.resultHash||j.publishTrial?.status==='passed')return send(res,409,{error:'確認対象が変わりました'});
- if(children.size)return send(res,409,{error:'AI処理中は公開できません'});P.validate(j);const api=P.client(b.token);delete b.token;publishing=true;
+ if(children.size||queue.size)return send(res,409,{error:'AI処理中は公開できません'});P.validate(j);const api=P.client(b.token);delete b.token;publishing=true;
  try{await P.run(j,api,publishTrial=>game.set({...j,publishTrial}));return send(res,200,{ok:true})}finally{publishing=false}
  }
  if(b.op==='handoff'&&j.status==='accepted'){if(b.hash!==j.resultHash)return send(res,409,{error:'確認対象が変わりました'});const source=latest();const handoff=H.save(path.join(dir,'release-handoffs'),j,read(source.revision,j.file),source.revision);game.set({...j,handoff});return send(res,200,{ok:true})}
  if(b.op==='check'&&j.status==='accepted'){try{const result=C.verify(j);game.set({...j,verification:result});return send(res,200,{ok:true})}catch(e){game.set({...j,verification:{hash:j.resultHash,status:'failed',checks:[e.message]}});return send(res,200,{ok:false})}}
  if(b.op==='cancel'&&['planned','review'].includes(j.status)){game.set({...j,status:'cancelled'});return send(res,200,{ok:true})}
- if(b.op==='run'&&j.status==='planned'){if(full())return send(res,409,{error:'AI処理枠が満員です。空いてから実行してください'});if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません'});const source=latest();if(source.revision!==j.revision)return send(res,409,{error:'基準版が変わりました。取消して再計画してください'});if(j.kind==='multi')runMulti(game.set({...j,status:'running'}),source,game);else runGame(game.set({...j,status:'running'}),source,game);return send(res,202,{ok:true})}
+ if(b.op==='run'&&j.status==='planned'){if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});game.set({...j,status:'queued'});enqueue(j.stream,j.id,()=>{if(!loggedIn())throw Error('ChatGPT認証を確認できません');const source=latest();if(source.revision!==j.revision)throw Error('基準版が変わりました。再計画してください');const active=game.set({...j,status:'running'});if(j.kind==='multi')runMulti(active,source,game);else runGame(active,source,game)},error=>game.set({...j,status:'failed',error}));return send(res,202,{ok:true})}
  if(b.op==='accept'&&j.status==='review'){const source=latest();if(j.kind==='multi'){const paths=Multi.catalog(sourceRepo,source.revision);const changes=Multi.overlay(draftDir(),j.stream);const next=Multi.confirm(j,b,p=>Multi.working(sourceRepo,source.revision,paths,changes,p));Multi.save(path.join(dir,'game-drafts'),next);game.set(next);const pages=next.changes.filter(c=>c.before===null&&c.path.endsWith('.html'));if(pages.length===1&&!R.preview(R.locate(s.registry,j.stream).p,R.locate(s.registry,j.stream).t).path){s.draftPages??={};s.draftPages[j.stream]=pages[0].path;save()}}else{game.apply(b,read(source.revision,j.file));autoCheck(game)}return send(res,200,{ok:true})}
  return send(res,400,{error:'対象外の操作です'});
  }catch(e){const safe=['対象・指示を確認してください','対象外のファイルです','対象ファイルが更新されています。新しい変更案が必要です','承認対象不一致','変更内容不一致','保存内容不一致'];return send(res,400,{error:safe.includes(e.message)?e.message:'ゲームソースの取得・保存に失敗しました'})}
  }
  if(route==='/api/implementation'&&req.method==='POST'){
- const b=await body(req);if(!trial||!I.allowed(s,b.stream)||broken||updating||children.size||publishing)return send(res,409,{error:'対象外または処理中です'});
+ const b=await body(req);if(!trial||!I.allowed(s,b.stream)||broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'対象外または処理中です'});
  const j=trial.get();
  try{
  if(b.op==='plan'){if(j&&['planned','running','review'].includes(j.status))return send(res,409,{error:'先に現在の作業を完了してください'});if(typeof b.message!=='string'||!b.message.trim())return send(res,400,{error:'実装試験の入力欄に変更指示を入力してください'});const source=L.context(s,b.stream,()=>L.readLatest(path.join(dir,'update-repo.git')));trial.set(I.plan(s,b,source.revision));return send(res,200,{ok:true})}
@@ -182,18 +187,18 @@ const srv=http.createServer(async(req,res)=>{
  try{const next=structuredClone(s);next.registry=R.change(s.registry,b,'item-'+crypto.randomUUID());R.init(next);const prior=s;s=next;try{save()}catch(e){s=prior;broken=true;throw e}return send(res,200,{ok:true})}catch(e){return send(res,400,{error:broken?'保存失敗のため停止しました':e.message})}
  }
  if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||latest.status==='running')return send(res,409,{error:'新しい返信があります'});s.streams[b.stream].unread=false;try{save()}catch(e){s.streams[b.stream].unread=true;broken=true;throw e};return send(res,200,{ok:true})}
- if(route==='/api/worker-cancel'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream)||updating||broken)return send(res,400,{error:'対象外'});const p=children.get(b.stream);if(!p)return send(res,409,{error:'実行中の作業なし'});const job=games?.get(b.stream).get(),turn=s.streams[b.stream].turns.at(-1);if(!((job?.status==='running'&&job.id===b.id)||(turn?.status==='running'&&turn.id===b.id)))return send(res,409,{error:'作業対象が変わりました'});try{process.kill(-p.pid,'SIGKILL')}catch(e){return send(res,409,{error:'停止を確認できません'})}return send(res,202,{ok:true})}
+ if(route==='/api/worker-cancel'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream)||updating||broken)return send(res,400,{error:'対象外'});const q=queue.get(b.stream);if(q){if(q.id!==b.id)return send(res,409,{error:'作業対象が変わりました'});const g=games?.get(b.stream),j=g?.get(),t=s.streams[b.stream].turns.at(-1);if(j?.id===b.id&&j.status==='queued')g.set({...j,status:'cancelled'});else if(t?.id===b.id&&t.status==='queued'){t.status='cancelled';t.reply='待機を取り消しました';save()}else return send(res,409,{error:'待機状態不一致'});queue.delete(b.stream);setImmediate(drain);return send(res,200,{ok:true})}const p=children.get(b.stream);if(!p)return send(res,409,{error:'実行中の作業なし'});const job=games?.get(b.stream).get(),turn=s.streams[b.stream].turns.at(-1);if(!((job?.status==='running'&&job.id===b.id)||(turn?.status==='running'&&turn.id===b.id)))return send(res,409,{error:'作業対象が変わりました'});try{process.kill(-p.pid,'SIGKILL')}catch(e){return send(res,409,{error:'停止を確認できません'})}return send(res,202,{ok:true})}
  if(route==='/api/send'&&req.method==='POST'){
  const b=await body(req);if(broken||updating)return send(res,503,{error:updating?'更新中です':'保存に失敗したため停止中です'});
  if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});
  const old=s.streams[b.stream].turns.find(t=>t.id===b.id);if(old)return send(res,200,{ok:true,duplicate:true});
  if(!vps&&used>=M.MAX)return send(res,429,{error:'今回の検証上限に到達しました'});
  if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません。APIへの切替は行いません'});
- if(full()||occupied(b.stream)||publishing)return send(res,409,{error:'AI処理枠が満員、または同じタブで処理中です'});
+ if(occupied(b.stream)||publishing)return send(res,409,{error:'同じタブで処理中、または公開中です'});if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});
  let source=null;
  if(vps&&Projects.target(s,b.stream)){try{source=Projects.latest(dir,s,b.stream)}catch(_){return send(res,400,{error:'最新の正式資料を取得できませんでした。古い資料で回答せず停止しました。再試行してください'})}}
- let refs;try{refs=attachments.resolve(b.stream,b.attachments)}catch(e){return send(res,400,{error:'添付を確認してください'})}const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
- used++;run(b.stream,r.turn,source);return send(res,202,{ok:true})
+ let refs;try{refs=attachments.resolve(b.stream,b.attachments)}catch(e){return send(res,400,{error:'添付を確認してください'})}const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;r.turn.status='queued';if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
+ used++;enqueue(b.stream,r.turn.id,()=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');if(!loggedIn())throw Error('ChatGPT認証を確認できません');turn.status='running';save();run(b.stream,turn,source)},error=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;s.streams[b.stream].unread=true;save()}});return send(res,202,{ok:true})
  }
  return send(res,404,{error:'対象外の操作です'});
  }catch(_){if(!res.headersSent)send(res,400,{error:'操作できませんでした。入力・通信・保存状態を確認してください'});else res.end()}
@@ -201,5 +206,5 @@ const srv=http.createServer(async(req,res)=>{
 srv.requestTimeout=15000;srv.headersTimeout=10000;
 srv.listen(PORT,'127.0.0.1',()=>{console.log('Horror AI workspace '+VERSION+'\nPRIVATE PORT ONLY: '+PORT+'\n'+origin+(vps?'\nPairing information stored in private session file.':session.paired?'\n接続済み：既存のブラウザで開いてください':'\n接続コード（本人のみ・15分有効）: '+pair)+'\nDo not share the code or auth files. No requests until you press send.');notify('ready')});
 srv.on('error',()=>{console.error('Server could not start. Check port 8765.');process.exit(1)});
-function shutdown(){for(const p of children.values())try{process.kill(-p.pid,'SIGKILL')}catch(_){};try{M.recover(s);save();fs.rmSync(work,{recursive:true,force:true})}catch(_){};process.exit(0)}
+function shutdown(){ending=true;for(const p of children.values())try{process.kill(-p.pid,'SIGKILL')}catch(_){};try{M.recover(s);save();fs.rmSync(work,{recursive:true,force:true})}catch(_){};process.exit(0)}
 process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);
