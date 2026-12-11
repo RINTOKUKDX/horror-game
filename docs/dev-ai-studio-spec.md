@@ -10,7 +10,7 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | v0.4.11 / e5c1e0daf6300e58829f350c0bd6e2ea5ed04eeb（実機未確認、v0.4.10試遊の縦復帰不具合報告あり） |
+| 登録最新版 | v0.4.12 / 53d8b2137a2379db2a456f328d6bf28ab285c27a（実機未確認、所有者の最新画像はv0.4.9） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
 | VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
@@ -43,6 +43,9 @@
 
 ### v0.4.11 試遊復帰補正
 - 2026-12-11 JST：所有者報告でダイス試遊が縦向きに戻しても終了しない現象を確認。従来は回転開始時のみ縦復帰し、履歴popstate待ちだった。横対応タブで横向きを経た場合は開始方法にかかわらず縦復帰、screen.orientation・media query・resize・orientationchange・visibilitychangeによる検知、画面復帰を履歴処理から分離、履歴待ち解除のタイムアウトを追加。縦専用試遊・既存認証・保存データは維持。JS構文検査済み、Android実機未確認。ChatGPT側の通信エラーは別件であり制作AIのコード変更対象外。
+
+### v0.4.12 本人専用UI整理
+- 2026-12-11 JST：所有者指示。制作AIは完全本人専用。不要な説明・定型成功通知・利用契約の常時説明・資料名とコミットの定型列挙を通常画面から除き、操作性と表示面積を優先する。入力欄より下に常時通知の領域を設けず、要対応エラー・更新中は上部の通知、参照コミットは動作報告で確認できるようにする。AIの回答も必要な情報に絞る。既存履歴・認証・追加課金防止・保存確認・更新処理は維持。v0.4.12 構文とDOM参照検査済み、VPS適用・実機未確認。所有者画像の版はv0.4.9で、v0.4.11適用の証拠ではない。
 
 ### 運用と次の一手
 - このChatGPTが制作AIのソースを更新し、vps-studio-previewへコミットする。版番号・更新日時・関連資料を更新。VPSの画面内更新で独立supervisorが検査・切替・失敗時復帰を行う。通常更新にSSHや再インストールは不要。
