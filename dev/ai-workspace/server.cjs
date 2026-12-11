@@ -1,5 +1,5 @@
 'use strict';
-// v0.4.19 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.4.20 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
@@ -7,8 +7,8 @@ const R=require('./registry.cjs'),L=require('./project-library.cjs'),I=require('
 const Multi=require('./multi-draft.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
-const Release=require('./multi-release.cjs');
-const VERSION='0.4.19',PORT=8765;
+const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs');
+const VERSION='0.4.20',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -73,6 +73,7 @@ function runGame(j,source){
 }
 
 function runMulti(j,source){
+ const sourceRepo=Projects.repo(dir,Projects.target(s,j.stream));
  let folder=null,p=null,timer=null,out='',done=false,overflow=false;
  function finish(ok,error){if(done)return;done=true;clearTimeout(timer);child=null;try{if(!ok||overflow)throw Error(error||'AIの応答を確認できません');const paths=Multi.catalog(sourceRepo,j.revision),changes=Multi.overlay(draftDir(),j.stream);game.set(Multi.propose(j,out,f=>Multi.working(sourceRepo,j.revision,paths,changes,f)))}catch(e){try{game.set({...j,status:'failed',error:String(e.message).slice(0,120)})}catch(_){broken=true}}finally{if(folder)try{fs.rmSync(folder,{recursive:true,force:true})}catch(_){}}}
  try{
@@ -80,12 +81,12 @@ function runMulti(j,source){
   for(const c of changes)Multi.working(sourceRepo,j.revision,paths,changes,c.path);
   folder=fs.mkdtempSync(path.join(os.tmpdir(),'studio-edit-'));
   // Materialize only regular permitted text files from the immutable revision. No checkout hooks or symlinks.
-  let total=0;for(const f of all){let c;try{c=Multi.working(sourceRepo,j.revision,paths,changes,f)}catch(_){continue}total+=Buffer.byteLength(c);if(total>32*1024*1024)throw Error('ソース容量上限');const dest=path.join(folder,f);fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});fs.writeFileSync(dest,c,{mode:0o600})}
+  let total=0;const skipped=[];for(const f of all){let c;try{c=Multi.working(sourceRepo,j.revision,paths,changes,f)}catch(e){if(String(e.message).startsWith('18万文字制限')){skipped.push(f);continue}throw e}total+=Buffer.byteLength(c);if(total>32*1024*1024)throw Error('ソース容量上限');const dest=path.join(folder,f);fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});fs.writeFileSync(dest,c,{mode:0o600})}
   p=spawn('codex',[...prefix,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral','-'],{env,cwd:folder,stdio:['pipe','pipe','ignore'],detached:true});child=p;
   const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
   timer=setTimeout(()=>{overflow=true;stop()},300000);
   p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>300000){overflow=true;stop()}});
-  p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,source,all));
+  p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,{...source,excluded:skipped,limit:'1ファイル18万文字。excludedは既存の編集対象外、新規作成も禁止'},all.filter(f=>!skipped.includes(f))));
  }catch(e){finish(false,'ソースの準備に失敗しました')}
 }
 
@@ -106,12 +107,12 @@ const srv=http.createServer(async(req,res)=>{
 
  if(route==='/api/multi-release'&&req.method==='POST'){
   const b=await body(req);if(!game||!Multi.applies(s,b.stream)||broken||updating||child||publishing)return send(res,409,{error:'処理中または対象外'});
-  const releases=Release.store(path.join(dir,'multi-releases'));
+  const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const releases=Release.store(path.join(dir,target.id==='horror'?'multi-releases':'bakusoku-releases'));
   try{
    if(b.op==='list')return send(res,200,{items:releases.list(b.stream).map(Release.summary)});
-   if(b.op==='prepare'){const source=L.context(s,b.stream,()=>L.readLatest(sourceRepo)),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);return send(res,200,Release.summary(releases.set(Release.prepare(b.stream,source.revision,changes))))}
-   const j=releases.get(b.id);if(j.stream!==b.stream||j.digest!==b.digest)return send(res,409,{error:'承認対象不一致'});
-   const api=P.client(b.token);delete b.token;publishing=true;
+   if(b.op==='prepare'){const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);return send(res,200,Release.summary(releases.set(Release.prepare(b.stream,source.revision,changes,target.name))))}
+   const j=releases.get(b.id);if(j.stream!==b.stream||j.digest!==b.digest||(j.repository||'RINTOKUKDX/horror-game')!==target.name)return send(res,409,{error:'承認対象不一致'});
+   const api=P.client(b.token,target.name);delete b.token;publishing=true;
    try{
     if(b.op==='publish'){const result=await Release.publish(j,api,x=>releases.set(x));return send(res,200,Release.summary(result))}
     if(b.op==='pages'){const result=releases.set({...j,pages:await Release.pages(j,api)});return send(res,200,Release.summary(result))}
@@ -122,21 +123,21 @@ const srv=http.createServer(async(req,res)=>{
 
  if(route==='/api/draft-preview'&&req.method==='POST'){
   const b=await body(req);if(!game||!Multi.applies(s,b.stream)||broken||updating||child||publishing)return send(res,409,{error:'処理中または対象外'});
-  try{const source=L.context(s,b.stream,()=>L.readLatest(sourceRepo)),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);
+  try{const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);
    if(!changes.length)return send(res,400,{error:'非公開保存済みの変更がありません'});
    for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);
    const pages=[...new Set([...paths,...changes.map(c=>c.path)])].filter(p=>p.endsWith('.html'));
    if(!b.path)return send(res,200,{pages,changed:changes.filter(c=>c.path.endsWith('.html')).map(c=>c.path),selected:s.draftPages?.[b.stream]||null});
    if(b.op==='pin'){if(!pages.includes(b.path))return send(res,400,{error:'画面が見つかりません'});s.draftPages??={};s.draftPages[b.stream]=b.path;save();return send(res,200,{ok:true})}
-   return send(res,200,{url:tickets.issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,b.path)),revision:source.revision});
+   return send(res,200,{url:tickets.issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,b.path,target.root)),revision:source.revision});
   }catch(e){return send(res,400,{error:'未公開試遊の準備に失敗しました。正式版との競合・対象ファイルを確認してください'})}
  }
 
  if(route==='/api/game-draft'&&req.method==='POST'){
  const b=await body(req);if(!game||!Multi.applies(s,b.stream)||broken||updating||child||publishing)return send(res,409,{error:'対象外または処理中です'});
- const j=game.get();const read=(rev,f)=>G.read(sourceRepo,rev,f);const latest=()=>L.context(s,b.stream,()=>L.readLatest(sourceRepo));
+ const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const j=game.get();const read=(rev,f)=>G.read(sourceRepo,rev,f);const latest=()=>Projects.latest(dir,s,b.stream);
  try{
- if(b.op==='plan'){if(j)return send(res,409,{error:'現在の作業を履歴に保存してから開始してください'});game.set(b.file==='auto'?Multi.plan(s,b,latest()):G.plan(s,b,latest(),read));return send(res,200,{ok:true})}
+ if(b.op==='plan'){if(target.id!=='horror'&&b.file!=='auto')return send(res,400,{error:'対象外'});if(j)return send(res,409,{error:'現在の作業を履歴に保存してから開始してください'});game.set(b.file==='auto'?Multi.plan(s,b,latest()):G.plan(s,b,latest(),read));return send(res,200,{ok:true})}
  if(!j||j.id!==b.id||j.stream!==b.stream)return send(res,409,{error:'作業が変わりました'});
  if(b.op==='archive'){game.archive();return send(res,200,{ok:true})}
  if(j.kind==='multi'&&['publish-trial','handoff','check'].includes(b.op))return send(res,400,{error:'複数ファイルの正式公開は未接続です'});

@@ -6,7 +6,7 @@ const EXPECTED='1d290fe78e3b3213ee883e6d12a7519df682a942551a4949b60e4f2776aa7306
 const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 function validate(j){if(!j||j.file!==FILE||j.resultHash!==EXPECTED||j.handoff?.status!=='ready'||j.handoff.resultHash!==j.resultHash||j.handoff.baseHash!==j.baseHash||j.verification?.status!=='passed')throw Error('対象の検証済み変更が必要です');C.verify(j)}
-function client(token){if(typeof token!=='string'||!/^github_pat_[A-Za-z0-9_]{20,250}$/.test(token))throw Error('fine-grainedトークンを確認してください');return async(method,endpoint,data,missing=false)=>{
+function client(token,repository='RINTOKUKDX/horror-game'){if(!['RINTOKUKDX/horror-game','RINTOKUKDX/bakusoku'].includes(repository))throw Error('対象外');const REPO='https://api.github.com/repos/'+repository;if(typeof token!=='string'||!/^github_pat_[A-Za-z0-9_]{20,250}$/.test(token))throw Error('fine-grainedトークンを確認してください');return async(method,endpoint,data,missing=false)=>{
  const r=await fetch(REPO+endpoint,{method,redirect:'error',signal:AbortSignal.timeout(20000),headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'horror-studio-release-test'},...(data?{body:JSON.stringify(data)}:{})});
  if(missing&&r.status===404)return null;if(!r.ok)throw Error('GitHub応答 HTTP '+r.status);return r.json();
 }}
