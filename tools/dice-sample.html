@@ -46,8 +46,8 @@
 </style>
 <script src="../assets/dev/studio-embed.js?v=0.1.0"></script><style>/* Studio-only layout: keep controls in their original document, with native input activation. */
 html.studio-embedded{--studio-preview:min(56.25vw,100vh)}
-html.studio-embedded:not(.studio-playing) #stage{inset:0 0 auto;height:var(--studio-preview)}
-html.studio-embedded.studio-playing #stage{inset:0;height:100%}
+html.studio-embedded:not(.studio-playing) #stage{inset:0 0 auto!important;height:var(--studio-preview)!important}
+html.studio-embedded.studio-playing #stage{inset:0!important;height:100%!important}
 html.studio-embedded:not(.studio-playing) #panel,html.studio-embedded:not(.studio-playing) #tool,html.studio-embedded:not(.studio-playing) .spWrap{box-sizing:border-box}
 html.studio-embedded.studio-playing #panel,html.studio-embedded.studio-playing #tool,html.studio-embedded.studio-playing .spWrap,html.studio-embedded .spBtn{display:none!important}
 html.studio-embedded #show,html.studio-embedded #playTools,html.studio-embedded #rot{display:none!important}
@@ -56,7 +56,7 @@ html.studio-embedded.studio-playing #start{height:100%}
 html.studio-embedded:not(.studio-playing) #bg{inset:0 0 auto;height:var(--studio-preview)}
 html.studio-embedded:not(.studio-playing) #tool{position:absolute;inset:var(--studio-preview) 0 0;display:flex;align-items:stretch;gap:0;overflow:hidden;touch-action:pan-y}
 html.studio-embedded:not(.studio-playing) #panel{display:block!important;flex:1;width:100%;max-height:none;min-height:0;overflow:auto;padding:8px;touch-action:pan-y}
-html.studio-embedded #toggle,html.studio-embedded .ver,html.studio-embedded #panel p:not(#seNow){display:none}
+html.studio-embedded .start-orientation,html.studio-embedded #toggle,html.studio-embedded .ver,html.studio-embedded #panel p:not(#seNow){display:none}
 html.studio-embedded #panel label,html.studio-embedded #panel label .n,html.studio-embedded #panel h4,html.studio-embedded #panel button,html.studio-embedded #seQ{font-size:12px!important}
 html.studio-embedded #panel label .n{flex-basis:8em}
 html.studio-embedded #panel label{min-height:30px;gap:5px}
@@ -102,7 +102,7 @@ html.studio-embedded #panel button{min-height:32px}
   <button type="button" id="toggle">☰ 設定</button>
 </div>
 <div class="ver">ダイス 見本 v1.34.2</div>
-<div id="start"><b>タップして始める</b><span>音が出ます</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.34.2</span></div>
+<div id="start"><b>タップして始める</b><span class="start-orientation">全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.34.2</span></div>
 
 <script src="../assets/manifest.js"></script>
 <!-- 部品を直したら ?v= を上げる（スマホに古い部品が残るのを防ぐ） -->

@@ -57,8 +57,8 @@
 </style>
 <script src="../assets/dev/studio-embed.js?v=0.1.0"></script><style>/* Studio-only layout: keep controls in their original document, with native input activation. */
 html.studio-embedded{--studio-preview:min(56.25vw,100vh)}
-html.studio-embedded:not(.studio-playing) #stage{inset:0 0 auto;height:var(--studio-preview)}
-html.studio-embedded.studio-playing #stage{inset:0;height:100%}
+html.studio-embedded:not(.studio-playing) #stage{inset:0 0 auto!important;height:var(--studio-preview)!important}
+html.studio-embedded.studio-playing #stage{inset:0!important;height:100%!important}
 html.studio-embedded:not(.studio-playing) #panel,html.studio-embedded:not(.studio-playing) #tool,html.studio-embedded:not(.studio-playing) .spWrap{box-sizing:border-box}
 html.studio-embedded.studio-playing #panel,html.studio-embedded.studio-playing #tool,html.studio-embedded.studio-playing .spWrap,html.studio-embedded .spBtn{display:none!important}
 html.studio-embedded #show,html.studio-embedded #playTools,html.studio-embedded #rot{display:none!important}
