@@ -41,3 +41,5 @@ assert.equal(proposed.status,'review');
 assert.throws(()=>I.confirm(proposed,{id:p.id,hash:'bad'}));
 assert.equal(I.confirm(proposed,{id:p.id,hash:proposed.resultHash}).status,'accepted');
 console.log('PASS: implementation trial scope, output validation and approval binding');
+
+assert.equal(I.safeError({code:'EACCES'}),'試験領域の保存に失敗しました（EACCES）');assert(!I.safeError(Error('private path')).includes('private path'));console.log('PASS: safe implementation diagnostics');

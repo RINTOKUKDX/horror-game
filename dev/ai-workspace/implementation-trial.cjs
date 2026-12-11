@@ -1,5 +1,5 @@
 'use strict';
-// v0.3.0: isolated implementation trial. No repository writes, arbitrary paths or generated-code execution.
+// v0.3.1: isolated implementation trial. No repository writes, arbitrary paths or generated-code execution.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const R=require('./registry.cjs');
 const FILE='trial-message.js', ORIGINAL="'use strict';\nconst message = '制作テスト';\n";
@@ -30,4 +30,5 @@ function store(dir){
   j=save(next);return j;
  }};
 }
-module.exports={FILE,ORIGINAL,allowed,plan,prompt,result,confirm,store};
+function safeError(e){const known=['対象・作業範囲を確認してください','確認した変更と一致しません','Invalid source bundle','Missing source','Source bundle exceeds limit','Invalid revision'];if(known.includes(e?.message))return e.message==='Source bundle exceeds limit'?'正式資料が取得上限を超えています':e.message==='Missing source'||e.message==='Invalid source bundle'||e.message==='Invalid revision'?'正式資料の取得内容を確認できません':e.message;if(['EACCES','EPERM','ENOSPC','EROFS','EEXIST'].includes(e?.code))return '試験領域の保存に失敗しました（'+e.code+'）';if(e?.status!==undefined||e?.code==='ETIMEDOUT')return 'GitHub資料の取得処理に失敗しました';return '実装試験の内部処理に失敗しました（診断記録あり）'}
+module.exports={FILE,ORIGINAL,allowed,plan,prompt,result,confirm,store,safeError};

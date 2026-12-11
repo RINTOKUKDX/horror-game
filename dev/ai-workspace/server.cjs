@@ -1,10 +1,10 @@
 'use strict';
-// v0.3.0 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.3.1 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
 const R=require('./registry.cjs'),L=require('./project-library.cjs'),I=require('./implementation-trial.cjs');
-const VERSION='0.3.0',PORT=8765;
+const VERSION='0.3.1',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -70,12 +70,14 @@ const srv=http.createServer(async(req,res)=>{
  if(route==='/api/implementation'&&req.method==='POST'){
  const b=await body(req);if(!trial||!I.allowed(s,b.stream)||broken||updating||child)return send(res,409,{error:'対象外または処理中です'});
  const j=trial.get();
- if(b.op==='plan'){if(j&&['planned','running','review'].includes(j.status))return send(res,409,{error:'先に現在の作業を完了してください'});const source=L.context(s,b.stream,()=>L.readLatest(path.join(dir,'update-repo.git')));trial.set(I.plan(s,b,source.revision));return send(res,200,{ok:true})}
+ try{
+ if(b.op==='plan'){if(j&&['planned','running','review'].includes(j.status))return send(res,409,{error:'先に現在の作業を完了してください'});if(typeof b.message!=='string'||!b.message.trim())return send(res,400,{error:'実装試験の入力欄に変更指示を入力してください'});const source=L.context(s,b.stream,()=>L.readLatest(path.join(dir,'update-repo.git')));trial.set(I.plan(s,b,source.revision));return send(res,200,{ok:true})}
  if(!j||j.id!==b.id||j.stream!==b.stream)return send(res,409,{error:'作業が変わりました'});
  if(b.op==='cancel'&&['planned','review'].includes(j.status)){trial.set({...j,status:'cancelled'});return send(res,200,{ok:true})}
  if(b.op==='accept'){const source=L.context(s,b.stream,()=>L.readLatest(path.join(dir,'update-repo.git')));if(source.revision!==j.revision)return send(res,409,{error:'基準版が変わりました。取消して新規作業を作成してください'});trial.apply(b);return send(res,200,{ok:true})}
  if(b.op==='run'&&j.status==='planned'){if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません'});const source=L.context(s,b.stream,()=>L.readLatest(path.join(dir,'update-repo.git')));if(source.revision!==j.revision)return send(res,409,{error:'基準版が変わりました。取消して新規作業を作成してください'});const active=trial.set({...j,status:'running'});runTrial(active,source);return send(res,202,{ok:true})}
  return send(res,400,{error:'対象外の操作です'});
+ }catch(e){const known=I.safeError(e);console.error('IMPLEMENTATION FAILURE '+(typeof b.op==='string'&&['plan','run','accept','cancel'].includes(b.op)?b.op:'unknown')+' '+(typeof e.code==='string'&&/^[A-Z0-9_]+$/.test(e.code)?e.code:'validation'));return send(res,400,{error:known});}
  }
  if(route==='/api/registry'&&req.method==='POST'){
  const b=await body(req);if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});
