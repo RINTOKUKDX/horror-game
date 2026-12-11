@@ -28,3 +28,6 @@ html{height:100%;overflow:hidden}body{position:fixed;top:var(--visible-top,0px);
 
 /* v0.4.8: preview spans the available viewport; other panels keep their padding. */
 body:not(.playing) #preview-frame{margin-inline:-12px;width:calc(100% + 24px);max-width:none;border:0;border-radius:0;align-self:center}body:not(.playing) #preview-slot{width:100%;aspect-ratio:16/9}body:not(.playing) #preview-caption{padding-inline:12px}
+
+/* v0.4.9: the chat owns all available height; the composer stays at its bottom. */
+body[data-mode="chat"] #workspace{flex:1 1 0;min-height:0;animation:none}body[data-mode="chat"] #chat{flex:1 1 0;min-height:0}body[data-mode="chat"] #compose{flex:0 0 auto;margin-top:auto}body[data-mode="chat"].keyboard-tight #chat-head{display:flex;padding:2px 8px}body[data-mode="chat"].keyboard-tight #chat-head button{min-height:34px;padding:4px 8px}

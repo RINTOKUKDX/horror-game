@@ -7,24 +7,26 @@ function visibleGeometry(inner,v,k){
  const zoom=v&&Math.abs(v.scale-1)>0.02;
  const top=!zoom&&v?Math.max(0,v.offsetTop||0):0;
  let h=Math.max(1,Math.min(inner,!zoom&&v?v.height:inner));
- if(k&&k.height>0&&k.top>=top&&k.top<top+h)h=k.top-top;
+ // Do not subtract the keyboard twice when the visual viewport already shrank.
+ if(k&&k.height>0&&k.top>top&&k.top<top+h)h=k.top-top;
  h=Math.max(1,Math.floor(h));
  return {top:Math.round(top),h,max:Math.max(42,Math.min(132,Math.floor(h*.28)))};
 }
 const composerViewport=(()=>{
  const vk=navigator.virtualKeyboard,vv=window.visualViewport;
- let frame=0;
+ let frame=0,settle=[];
  function grow(){const el=$('message');if(!el||el.offsetHeight===0)return;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,parseFloat(getComputedStyle(el).maxHeight)||132)+'px'}
  function update(){frame=0;const box=$('chat'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<80;const g=visibleGeometry(window.innerHeight,vv,vk?.boundingRect);document.body.style.setProperty('--visible-height',g.h+'px');document.body.style.setProperty('--visible-top',g.top+'px');document.body.style.setProperty('--composer-max',g.max+'px');const editing=document.activeElement?.matches('input,textarea')||vk?.boundingRect?.height>0;document.body.classList.toggle('keyboard-tight',!!editing&&g.h<320);grow();if(bottom)box.scrollTop=box.scrollHeight}
  function schedule(){if(!frame)frame=requestAnimationFrame(update)}
+ function stabilize(){schedule();for(const t of settle)clearTimeout(t);settle=[80,180,350,650].map(ms=>setTimeout(schedule,ms))}
  // Chromium can supply explicit keyboard geometry even when fullscreen
  // does not resize the layout viewport. Other browsers use visualViewport.
- if(vk){try{vk.overlaysContent=true;vk.addEventListener('geometrychange',schedule)}catch(_){}}
- for(const event of ['resize','orientationchange','pageshow'])window.addEventListener(event,schedule);
- for(const event of ['resize','scroll'])vv?.addEventListener(event,schedule);
- for(const event of ['focusin','focusout','fullscreenchange','visibilitychange'])document.addEventListener(event,schedule);
+ if(vk){try{vk.overlaysContent=false;vk.addEventListener('geometrychange',stabilize)}catch(_){}}
+ for(const event of ['resize','orientationchange','pageshow'])window.addEventListener(event,stabilize);
+ for(const event of ['resize','scroll'])vv?.addEventListener(event,stabilize);
+ for(const event of ['focusin','focusout','fullscreenchange','visibilitychange'])document.addEventListener(event,stabilize);
  $('message').addEventListener('input',schedule);
- schedule();return {schedule};
+ stabilize();return {schedule:stabilize};
 })();
 
 const draftKey=k=>'horror-ai-draft-v1:'+k;
