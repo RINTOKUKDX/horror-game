@@ -43,3 +43,5 @@ header #studio-actions{display:contents}header .head-actions{gap:4px}header .hea
 
 /* v0.4.14: compact single-row tabs, no duplicated headings or status rows. */
 #tabbar{padding:2px 4px;gap:3px;border-top:0}#streams{padding:0;gap:4px}.tab-group{padding:2px;gap:0}.tab-row button{min-height:36px;padding:5px 8px}#overview{padding-block:0;gap:6px}body.playing #overview{gap:0}
+
+#draft-preview-overlay{position:fixed;inset:0;z-index:50;background:#171717;display:flex;flex-direction:column}#draft-preview-overlay[hidden]{display:none}#draft-preview-head{display:flex;gap:6px;padding:4px}#draft-preview-page{flex:1;min-width:0}#draft-preview-frame{flex:1;min-height:0;border:0;width:100%;background:#111}
