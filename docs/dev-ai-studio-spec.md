@@ -281,3 +281,5 @@ AIボタンで全画面チャットを重ねる。チャット中は常設タブ
 参考（2026-12-11 JST確認）：https://vpscloud.xserver.ne.jp/price/ 、https://vpscloud.xserver.ne.jp/support/faq/contract_new_shortest_use.php 、https://tailscale.com/docs/features/tailscale-serve 。
 
 ### 2026-12-11 12:11 JST：所有者の申込確認・支払完了画面によりXServer VPSクラウドの契約を確認。Ubuntu 24.04、4GB/4vCPU、NVMe 50GB、1ヶ月契約、OSのみ、SSHキー未登録、帯域拡張なし。初回日割り税込1,600円、2027年1月1日〜3月31日は3ヶ月無料キャンペーン、通常月額2,480円の表示。カード支払いに伴う自動更新設定が有効と表示された。次回請求日・更新期間は管理画面で確認し、継続設定は本人判断とする。サーバー稼働・初期設定・認証・移行・実機検証は未確認。Google AI Proは制作基盤に組み込まず契約操作は保留。既存Codespace・履歴・バックアップは保持。次は支払完了画面のトップへ戻るからVPSの稼働状況を確認する。秘密情報や個別接続先は記録しない。
+
+- 2026-12-11 JST：VPS試験版v0.2.5（独立ブランチ vps-studio-preview、導入修正コミット536623c76e3286398c5ffbad80c79b3b3ba44c32）。初回導入は認証表示の標準エラー出力をパイプが拾えず停止したと推定。両出力を捕捉する修正後、所有者画面で検査合格・LOCAL HTTP OK・systemd登録、Tailscale Serve tailnet only・サービスactive、スマホHTTPS画面表示・本人接続認証を確認。Funnel許可は所有者が削除保存したと報告。短文テストへの返信も所有者報告で成功。旧履歴移行、自動更新、再起動後の稼働、非公開性の独立検証は未完了。旧環境・バックアップ・新VPS認証を保持。所有者は本チャットで基盤移行を完了してから新環境に移る方針。ゲーム本体・課金設定は不変。
