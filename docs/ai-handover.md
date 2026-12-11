@@ -4,6 +4,7 @@
 
 **次のチャットはここから読む。以下は旧Codespaces案や初期設計ではなく、専用VPSで実際に導入した制作AIの所在と運用である。** 過去の記録は経緯として残す。
 
+- 2026-12-12 JST：独立更新管理 v1.7 と導入スクリプト v0.3.0 を vps-studio-preview に統合（c8732f6400a2d7ab9ad288d0e70d212439583e9e）。総合CI run 48850190085 全工程合格（既存回帰・PDF・Chromium画面・復元部品・実supervisor 8場面・実systemd導入試験）。試験ブランチCI run 48849421868 合格。主な変更：①保存データを名前の許可リストではなく「データフォルダ内の全項目（Gitキャッシュ・supervisor自身・一時ファイルを除く）」で保護し、今後増える保存フォルダも自動で対象化。②新版起動後60秒の動作確認期間を設け、その間に新版が落ちたら旧版と更新前データへ自動復帰。管理プログラム自体が確認期間中に強制終了・停止しても、次回起動時に旧版へ戻す。③復元時の空き容量事前検査、復元用一時コピーの失敗時削除、起動時の残骸（中断したバックアップ・復元用一時コピー）掃除、取引記録と稼働版記録のfsync。④更新失敗後の再起動時は同じ版を自動で再提示しない。⑤アプリ更新検出から supervisor.cjs と recovery-backup.cjs を除外（自己更新の誤検出防止）。導入スクリプト v0.3.0（vps-repair-updater.sh）：supervisor と require する部品を自動収集し、コミット別の root 所有フォルダ /opt/horror-studio-preview/supervisor-<コミット>/ に新規配置（既存ファイルを上書きしない）。導入前に構文・復元部品試験・実supervisor試験を studio 権限の使い捨てフォルダで実行、AI処理中・待機中・更新/復元途中なら停止、systemd の drop-in 1ファイルを原子的に差し替え、起動プロセスが新フォルダの supervisor であること・HTTP 200・10秒後も同一プロセスを確認、失敗時は旧 drop-in に戻して再起動。SSH切断時も継続し root 専用ログを残す。再実行は変更なし。**実VPS適用・Android実機・実Codexは未確認。** 停電・ストレージ障害の完全な耐性は保証しない（fsyncで危険を減らしただけ）。確認期間（60秒）を過ぎてからの異常終了は通常の再起動扱いで自動復帰しない。保持は成功2世代、失敗時のバックアップと退避データは自動削除しない（容量監視は未実装）。導入スクリプトの busy 判定と再起動の間に新しい依頼が入るわずかな競合は残る。次の安全な一手は本人のVPS操作1回（ai-handover の手順）。
 - 2026-12-12 JST：独立復旧強化を studio-recovery-trial に隔離。許可リストの制作データをハッシュ照合付きでコピーし、復元前データを退避する試験部品を追加。基本CI 48841012704、中断再試行CI 48841165322 は成功。v1.5-trial の supervisor 接続を c841f6aba0b2dd5d8f2e26e186238a7e6d163bad に登録、CI 48841471146 は実行中確認。保存世代・実際の管理プログラムへの導入・停電耐性は未確認。vps-studio-preview、本番VPS、ゲーム版は未変更。
 - 2026-12-12 JST：実機適用前点検。vps-studio-preview HEAD c5ca123a0b4e06593d3f1048497be3d32a9b9f5c と総合CI run 48837957155 の全ステップ成功をGitHub上で再照合。supervisor.cjs の snapshot/restore と supervisor-fixture-test.cjs、server.cjs、game-draft.cjs を静的確認。自動復元は state.json のみ（会話・登録構成等）。別保存の編集作業・履歴・添付・公開記録・セッションは復元対象外。通常更新で消失するという意味ではないが、新版起動失敗時の変更保護範囲が不足。次は独立更新管理の保護範囲拡張を隔離環境で設計・検証し、導入済み管理プログラムの版と安全な適用経路を確認する。自己書換え禁止を維持。VPS直接検査・新規試験実行・コード変更なし。v0.4.29維持。
 - 2026-12-12 JST：v0.4.29の総合CI（c5ca123a0b4e06593d3f1048497be3d32a9b9f5c、run 48837957155 / job 150169746225）全ステップ合格。Chromium実ブラウザのスマホ模擬画面で相談・編集下書き・共通資料画面・縦横・縮小時の送信ボタン可視性・JS例外なしを確認。従来の基本・模擬公開・HTTP・2枠・資料保護・更新復旧・PDFも再合格。実Androidキーボード、PWA回転、外部試遊、実Codex、VPS更新、PDF依存の有無、実公開は未確認。次は実機適用前の最終点検。
@@ -33,10 +34,10 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | v0.4.28 / e19cea44705390f911f216d96c0c6a9222bbd958（実機未確認） |
+| 登録最新版 | 制作AI v0.4.29（本体）＋独立更新管理 v1.7 / c8732f6400a2d7ab9ad288d0e70d212439583e9e（総合CI合格、実機未確認） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
-| VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
+| VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と旧更新管理 vps-supervisor.cjs。v0.3.0導入スクリプト適用後はコミット別の supervisor-<コミット>/ に supervisor.cjs・runtime.cjs・recovery-backup.cjs を置き、systemd drop-in 20-update-supervisor.conf がそれを指す。2026-12-12時点で未適用） |
 | 実際の更新版の展開先 | studioユーザーのホーム配下 .horror-ai-workspace-v1/supervisor/release-*（起動ごと・更新ごとに異なる。固定の初期版を編集しない） |
 | 稼働版記録 | 同じ supervisor ディレクトリの current（コミットSHA） |
 | 更新取得用Git | studioホーム配下 .horror-ai-workspace-v1/update-repo.git（bare repository） |
@@ -47,6 +48,14 @@
 | ゲーム本体・正式資料 | mainブランチ。制作AIはmainから正式資料6件を同一コミットで取得するが、自身の更新はvps-studio-previewから取得 |
 
 標準配置は現行ブランチの vps-install.sh、vps-enable-updates.sh、supervisor.cjs、server.cjs、project-library.cjs を読んで確認したもの。実際のVPSファイル一覧をこのチャットから直接検査したものではない。個別接続先・認証値・実際のバックアップパスは公開資料に含めない。
+
+### 2026-12-12 JST：独立更新管理 v1.7 のVPS導入手順（本人操作1回・未実施）
+- 目的：更新失敗時に会話だけでなく編集作業・履歴・添付・公開記録も旧状態へ戻せる管理プログラムに入れ替える。制作データは変更しない。
+- 前提：制作AIで回答中・待機中・公開中の作業がないこと（あればスクリプトが変更せず停止）。
+- TermiusでVPSに管理者ログインし、次の1行を貼り付けて実行（一時フォルダに必要部分だけ取得し、公開ブランチ先頭と一致する場合のみ導入）：
+  `sudo bash -c 'd=$(mktemp -d) && cd "$d" && git clone -q --depth 1 --filter=blob:none --sparse --branch vps-studio-preview https://github.com/RINTOKUKDX/horror-game.git src && cd src && git sparse-checkout set dev/ai-workspace && bash dev/ai-workspace/vps-repair-updater.sh "$(git rev-parse HEAD)"'`
+- 期待結果：最後に `SUPERVISOR INSTALL OK <コミット>`。失敗時は `STOPPED: …（no changes made）` または `PREVIOUS SUPERVISOR RESTORED, HTTP OK`（旧管理に戻した）。結果の行だけ共有する。ログは root 専用の /var/log/horror-supervisor-install.log。
+- 導入後の確認（スマホ）：制作AIが開くこと。画面に更新ありが出た場合は押してよい（本体は同じv0.4.29で、新しい更新経路・バックアップ・60秒の動作確認の実地確認になる）。
 
 ### 2026-12-11 JST：v0.4.6 通常画面整理
 - 試験指示自動入力とGitHub試験登録・復元の通常画面UIを削除。旧実装試験は未完了の場合のみその他に表示。動作報告をその他に移動。非公開保存済み作業は試験登録を要求せず履歴へ進める。試験API、保存データ、認証、更新管理は保持。JS構文とDOM参照検査合格。VPS更新・実機未確認。
