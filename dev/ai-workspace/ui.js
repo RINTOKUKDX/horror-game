@@ -44,7 +44,7 @@ function render(){if(!data)return;$('report-copy').hidden=false;if(!data.registr
  $('work-title').textContent=project.name+' / '+data.labels[stream];$('chat-title').textContent=data.labels[stream];$('work-detail').textContent=active.unread?'返信・結果の確認待ち':active.turns.some(t=>t.status==='running')?'回答中':'相談できます';$('source-status').textContent=data.projectSources&&project.id==='horror'?'送信時にGitHubの最新正式資料を参照（取得失敗時は送信停止）':'正式資料未接続';$('ack').hidden=!active.unread;$('open-chat').classList.toggle('attention',!!active.unread);
  const other=Object.entries(data.streams).filter(([k,v])=>k!==stream&&v.unread).length;$('other-notice').hidden=mode!=='chat'||!other;$('other-notice').textContent='他の制作で確認待ち '+other+'件';
  $('status').textContent=(data.implementation?.job?.status==='running'?'実装処理中':running?'回答中（検証版は1件ずつ）':'待機中（操作できます）')+(data.remaining===null?'　ChatGPT契約の利用枠に従います':'　アプリ内試験枠：残り '+data.remaining+'回（契約の残量とは別）');
- const implementing=data.implementation?.job?.status==='running'||data.gameDraft?.job?.status==='running';window.GameDraft.show(data,stream,busy||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.ImplementationTrial.show(data,stream,busy||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.WorkspaceUpdate.show(data.update,busy||running||implementing||!!pending||registryBusy);$('submit').disabled=busy||running||implementing||data.remaining===0||data.broken||window.WorkspaceUpdate.isUpdating();
+ const implementing=data.implementation?.job?.status==='running'||data.gameDraft?.job?.status==='running';window.GameDraft.show(data,stream,busy||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.ImplementationTrial.show(data,stream,busy||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.WorkspaceUpdate.show(data.update,busy||running||implementing||!!pending||registryBusy);$('submit').disabled=busy||running||implementing||data.remaining===0||data.broken||window.WorkspaceUpdate.isUpdating();renderNext();
  const sig=JSON.stringify([stream,active.turns]);if(sig!==signature){const box=$('chat'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<80;box.replaceChildren();for(const t of active.turns){for(const [cls,msg] of [['user',t.user],['reply '+(t.status==='running'?'pending':t.status==='done'?'':'error'),t.status==='running'?'回答中…':t.status==='interrupted'?'サーバー停止により中断。自動再送はしていません。':t.reply]]){const el=document.createElement('div');el.className='message '+cls;el.textContent=msg;box.append(el)}if(t.sourceRevision){const el=document.createElement('div');el.className='muted';el.textContent='参照版 main: '+t.sourceRevision.slice(0,12);box.append(el)}}if(!active.turns.length){const el=document.createElement('div');el.className='message pending';el.textContent='この制作の相談を始めてください。既存ChatGPTの会話や資料はまだ引き継いでいません。';box.append(el)}if(bottom||!signature)box.scrollTop=box.scrollHeight;signature=sig}
  if(pending&&data.streams[pending.stream]?.turns.some(t=>t.id===pending.id)){put(draftKey(pending.stream),'');if(stream===pending.stream&&$('message').value===pending.message)$('message').value='';put('horror-ai-pending','');pending=null;note('送信を確認しました。');composerViewport.schedule()}
 }
@@ -55,6 +55,23 @@ $('full').onclick=()=>{if(!document.fullscreenElement)document.documentElement.r
 document.addEventListener('click',e=>{if(!e.isTrusted||document.fullscreenElement||document.activeElement?.matches('input,textarea')||selecting()||e.target.closest('input,textarea,button,nav,pre,p,.message,#report-box,#status,#notice,#update-status'))return;document.documentElement.requestFullscreen?.().catch(()=>{})});
 stream=get('horror-ai-stream')||'evidence';$('message').value=get(draftKey(stream));try{pending=JSON.parse(get('horror-ai-pending')||'null')}catch(_){}
 $('message').oninput=()=>put(draftKey(stream),$('message').value);
+function renderNext(){
+ const j=data.gameDraft?.job, mine=j?.stream===stream?j:null;
+ let label='',target=null;
+ if(data.update?.phase==='available'){label='最新版が利用できます。まず更新してください。';target='update'}
+ else if(mine?.status==='planned'){label='対象を確認済み。AIに変更案を作らせます。';target='game-run'}
+ else if(mine?.status==='review'){label='下の変更内容を確認し、非公開保存を承認してください。';target='game-accept'}
+ else if(mine?.status==='running'){label='AIが処理中です。操作は不要です。'}
+ else if(mine?.status==='accepted'){label=mine.verification?.status==='failed'?'検査結果を報告してください。':'今回の作業は保存済みです。結果を報告してください。';target='report-copy'}
+ else if(activeTrial()){label='旧試験が未完了です。詳細はその他から表示できます。'}
+ const p=$('next-action'),b=$('next-button');p.hidden=!label;
+ if($('next-label').textContent!==label)$('next-label').textContent=label;
+ b.hidden=!target;b.disabled=!target||$(target).disabled;
+ if(target){const t=target==='report-copy'?'結果をコピー':$(target).textContent;if(b.textContent!==t)b.textContent=t;b.onclick=()=>$(target).click()}
+ $('game-run').classList.toggle('via-next',target==='game-run');$('game-accept').classList.toggle('via-next',target==='game-accept');
+}
+function activeTrial(){return ['planned','running','review'].includes(data?.implementation?.job?.status)}
+$('show-legacy').onclick=()=>{const el=$('legacy-trial');el.hidden=!el.hidden;el.open=!el.hidden;$('tools-menu').open=false;if(!el.hidden)el.scrollIntoView({block:'start'})};
 window.GameDraft.connect(api,refresh);
 window.ImplementationTrial.connect(api,refresh);
 window.WorkspaceUpdate.connect(api,()=>!busy&&!pending&&!registryBusy&&put(draftKey(stream),$('message').value)&&put('horror-ai-stream',stream));

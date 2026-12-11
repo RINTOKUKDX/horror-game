@@ -1,10 +1,10 @@
 'use strict';
-// v0.4.1 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.4.2 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
 const R=require('./registry.cjs'),L=require('./project-library.cjs'),I=require('./implementation-trial.cjs'),G=require('./game-draft.cjs'),C=require('./game-check.cjs');
-const VERSION='0.4.1',PORT=8765;
+const VERSION='0.4.2',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -20,6 +20,8 @@ function save(){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s),{mo
 save();
 const trial=vps?I.store(path.join(dir,'implementation-trial')):null;
 const game=vps?G.store(path.join(dir,'game-drafts')):null,sourceRepo=path.join(dir,'update-repo.git');
+function autoCheck(){const j=game?.get();if(j?.status!=='accepted'||j.file!=='assets/haptic/haptic.js'||j.verification?.hash===j.resultHash)return;let verification;try{verification=C.verify(j)}catch(e){verification={hash:j.resultHash,status:'failed',checks:[e.message]}}game.set({...j,verification})}
+autoCheck();
 const supervised=process.env.HORROR_SUPERVISED==='1'&&typeof process.send==='function';
 const sessionFile=vps?path.join(dir,'vps-session.json'):supervised?path.join(dir,'supervisor','session.json'):null;
 let session=sessionFile&&fs.existsSync(sessionFile)?JSON.parse(fs.readFileSync(sessionFile,'utf8')):{pair:crypto.randomBytes(8).toString('hex').toUpperCase(),secret:crypto.randomBytes(32).toString('hex'),deadline:Date.now()+15*60000,paired:false,attempts:0};
@@ -85,7 +87,7 @@ const srv=http.createServer(async(req,res)=>{
  if(b.op==='check'&&j.status==='accepted'){try{const result=C.verify(j);game.set({...j,verification:result});return send(res,200,{ok:true})}catch(e){game.set({...j,verification:{hash:j.resultHash,status:'failed',checks:[e.message]}});return send(res,200,{ok:false})}}
  if(b.op==='cancel'&&['planned','review'].includes(j.status)){game.set({...j,status:'cancelled'});return send(res,200,{ok:true})}
  if(b.op==='run'&&j.status==='planned'){if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません'});const source=latest();if(source.revision!==j.revision)return send(res,409,{error:'基準版が変わりました。取消して再計画してください'});runGame(game.set({...j,status:'running'}),source);return send(res,202,{ok:true})}
- if(b.op==='accept'&&j.status==='review'){const source=latest();game.apply(b,read(source.revision,j.file));return send(res,200,{ok:true})}
+ if(b.op==='accept'&&j.status==='review'){const source=latest();game.apply(b,read(source.revision,j.file));autoCheck();return send(res,200,{ok:true})}
  return send(res,400,{error:'対象外の操作です'});
  }catch(e){const safe=['対象・指示を確認してください','対象外のファイルです','対象ファイルが更新されています。新しい変更案が必要です','承認対象不一致','変更内容不一致','保存内容不一致'];return send(res,400,{error:safe.includes(e.message)?e.message:'ゲームソースの取得・保存に失敗しました'})}
  }
