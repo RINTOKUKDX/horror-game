@@ -62,13 +62,14 @@ function renderNext(){
  else if(mine?.status==='planned'){label='対象を確認済み。AIに変更案を作らせます。';target='game-run'}
  else if(mine?.status==='review'){label='下の変更内容を確認し、非公開保存を承認してください。';target='game-accept'}
  else if(mine?.status==='running'){label='AIが処理中です。操作は不要です。'}
+ else if(mine?.status==='accepted'&&mine.verification?.status==='passed'&&!mine.handoff){label='検査合格。元のコードと変更後のコードを復元用に保存します。公開はしません。';target='game-handoff'}
  else if(mine?.status==='accepted'){label=mine.verification?.status==='failed'?'検査結果を報告してください。':'今回の作業は保存済みです。結果を報告してください。';target='report-copy'}
  else if(activeTrial()){label='旧試験が未完了です。詳細はその他から表示できます。'}
  const p=$('next-action'),b=$('next-button');p.hidden=!label;
  if($('next-label').textContent!==label)$('next-label').textContent=label;
  b.hidden=!target;b.disabled=!target||$(target).disabled;
  if(target){const t=target==='report-copy'?'結果をコピー':$(target).textContent;if(b.textContent!==t)b.textContent=t;b.onclick=()=>$(target).click()}
- $('game-run').classList.toggle('via-next',target==='game-run');$('game-accept').classList.toggle('via-next',target==='game-accept');
+ $('game-handoff').classList.toggle('via-next',target==='game-handoff');$('game-run').classList.toggle('via-next',target==='game-run');$('game-accept').classList.toggle('via-next',target==='game-accept');
 }
 function activeTrial(){return ['planned','running','review'].includes(data?.implementation?.job?.status)}
 $('show-legacy').onclick=()=>{const el=$('legacy-trial');el.hidden=!el.hidden;el.open=!el.hidden;$('tools-menu').open=false;if(!el.hidden)el.scrollIntoView({block:'start'})};
@@ -82,7 +83,7 @@ $('report-copy').onclick=async()=>{
  const status={planned:'変更対象確認済み',running:'処理中',review:'変更案作成成功・反映前',accepted:'試験ファイル反映成功',failed:'失敗',interrupted:'中断',cancelled:'取消',done:'回答成功'};
  const lines=['【制作AI 動作報告】','版：v'+(data?.version||'不明'),'対象：'+(project?.name||'不明')+' / '+(data?.labels?.[stream]||stream),'更新：'+(u?.phase||'不明')+' '+(u?.message||''),'稼働版コミット：'+(u?.current||'不明')];
  if(j&&j.stream===stream){lines.push('実装：'+(status[j.status]||j.status),'対象ファイル：'+j.file,'基準版：'+j.revision,'作業ID：'+j.id);if(j.tests)lines.push('検査：'+j.tests.join('、'));if(j.error)lines.push('実装エラー：'+j.error);if(j.resultHash)lines.push('変更ハッシュ：'+j.resultHash)}
- const g=data?.gameDraft?.job;if(g&&g.stream===stream){lines.push('ゲームコード編集：'+(g.status==='accepted'?'非公開ソース保存成功':status[g.status]||g.status),'対象：'+g.file,'基準版：'+g.revision);if(g.tests)lines.push('検査：'+g.tests.join('、'));if(g.verification)lines.push('追加検査：'+g.verification.status+' / '+g.verification.checks.join('、'));if(g.error)lines.push('編集エラー：'+g.error);if(g.resultHash)lines.push('変更ハッシュ：'+g.resultHash)}const ge=window.GameDraft.reportError();if(ge)lines.push('編集操作エラー：'+ge);
+ const g=data?.gameDraft?.job;if(g&&g.stream===stream){lines.push('ゲームコード編集：'+(g.status==='accepted'?'非公開ソース保存成功':status[g.status]||g.status),'対象：'+g.file,'基準版：'+g.revision);if(g.tests)lines.push('検査：'+g.tests.join('、'));if(g.handoff)lines.push('正式反映準備：完了（未公開）','反映準備基準版：'+g.handoff.baseRevision);if(g.verification)lines.push('追加検査：'+g.verification.status+' / '+g.verification.checks.join('、'));if(g.error)lines.push('編集エラー：'+g.error);if(g.resultHash)lines.push('変更ハッシュ：'+g.resultHash)}const ge=window.GameDraft.reportError();if(ge)lines.push('編集操作エラー：'+ge);
  if(t)lines.push('直近の相談：'+(status[t.status]||t.status),'参照版：'+(t.sourceRevision||'なし'));
  const err=window.ImplementationTrial.reportError();if(err&&stream==='horror-main')lines.push('操作エラー：'+err);if(lastIssue)lines.push('直近の画面警告：'+lastIssue);
  lines.push('保存状態：'+(data?.broken?'停止':'正常'),'※会話本文・認証情報・接続先は含みません');
