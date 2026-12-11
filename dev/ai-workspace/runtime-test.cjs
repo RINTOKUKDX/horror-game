@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict'),{runtime}=require('./runtime.cjs');
+const e={HORROR_RUNTIME:'vps',HORROR_VPS_ORIGIN:'https://example.tail123.ts.net'};
+assert.equal(runtime(e,1000).vps,true);
+assert.throws(()=>runtime(e,0));
+assert.throws(()=>runtime(e,undefined));
+for(const origin of ['http://example.tail123.ts.net','https://example.com','https://example.tail123.ts.net/path','https://example.tail123.ts.net:443'])assert.throws(()=>runtime({...e,HORROR_VPS_ORIGIN:origin},1000));
+assert.throws(()=>runtime({},1000));
+assert.equal(runtime({CODESPACES:'true',CODESPACE_NAME:'example'},1000).origin,'https://example-8765.app.github.dev');
+console.log('runtime guard PASS');
