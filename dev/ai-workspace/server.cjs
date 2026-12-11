@@ -1,14 +1,11 @@
 'use strict';
-// v0.2.4 2026-12-10 — owner-only Codespaces experiment, NOT a public API.
+// v0.2.5 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
 const R=require('./registry.cjs');
-const VERSION='0.2.4',PORT=8765;
-if(process.env.CODESPACES!=='true'||!/^[a-z0-9-]+$/.test(process.env.CODESPACE_NAME||'')){console.error('Run only in your private GitHub Codespace.');process.exit(1)}
-const domain=process.env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN||'app.github.dev';
-if(!/^[a-z0-9.-]+$/.test(domain))throw Error('invalid forwarding domain');
-const origin='https://'+process.env.CODESPACE_NAME+'-'+PORT+'.'+domain;
+const VERSION='0.2.5',PORT=8765;
+const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
 fs.mkdirSync(dir,{recursive:true,mode:0o700});fs.chmodSync(dir,0o700);
@@ -22,9 +19,10 @@ let s=fs.existsSync(file)?M.recover(JSON.parse(fs.readFileSync(file,'utf8'))):M.
 function save(){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s),{mode:0o600});fs.renameSync(tmp,file)}
 save();
 const supervised=process.env.HORROR_SUPERVISED==='1'&&typeof process.send==='function';
-const sessionFile=supervised?path.join(dir,'supervisor','session.json'):null;
-let session=sessionFile?JSON.parse(fs.readFileSync(sessionFile,'utf8')):{pair:crypto.randomBytes(8).toString('hex').toUpperCase(),secret:crypto.randomBytes(32).toString('hex'),deadline:Date.now()+15*60000,paired:false,attempts:0};
+const sessionFile=supervised?path.join(dir,'supervisor','session.json'):vps?path.join(dir,'vps-session.json'):null;
+let session=sessionFile&&fs.existsSync(sessionFile)?JSON.parse(fs.readFileSync(sessionFile,'utf8')):{pair:crypto.randomBytes(8).toString('hex').toUpperCase(),secret:crypto.randomBytes(32).toString('hex'),deadline:Date.now()+15*60000,paired:false,attempts:0};
 function saveSession(){if(sessionFile){fs.writeFileSync(sessionFile+'.tmp',JSON.stringify(session),{mode:0o600});fs.renameSync(sessionFile+'.tmp',sessionFile)}}
+if(vps){if(!session.paired&&(Date.now()>session.deadline||session.attempts>=8)){session.pair=crypto.randomBytes(8).toString('hex').toUpperCase();session.deadline=Date.now()+15*60000;session.attempts=0}saveSession()}
 const {pair,secret,deadline}=session;
 let used=0,child=null,broken=false,updating=false;
 let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMMIT||null,message:supervised?'更新確認中':'更新管理なし'};
@@ -54,7 +52,7 @@ const srv=http.createServer(async(req,res)=>{
  try{
  const u=new URL(req.url,'http://localhost'),route=u.pathname;
  if(req.method==='GET'&&Object.hasOwn(assets,route)){const [name,type]=assets[route];res.writeHead(200,{'Content-Type':type});return res.end(fs.readFileSync(path.join(__dirname,name)))}
- if(req.method==='POST'&&!validPost(req.headers))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
+ if(req.method==='POST'&&(!validPost(req.headers)||(vps&&req.headers.origin!==origin)))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
  if(route==='/api/pair'&&req.method==='POST'){if(session.paired||Date.now()>deadline||session.attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});session.attempts++;saveSession();const b=await body(req);if(session.paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});session.paired=true;saveSession();res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000');return send(res,200,{ok:true})}
  if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
  if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:M.MAX-used,broken,update:supervised?updateInfo:null});
@@ -78,7 +76,7 @@ const srv=http.createServer(async(req,res)=>{
  }catch(_){if(!res.headersSent)send(res,400,{error:'操作できませんでした。入力・通信・保存状態を確認してください'});else res.end()}
 });
 srv.requestTimeout=15000;srv.headersTimeout=10000;
-srv.listen(PORT,'127.0.0.1',()=>{console.log('Horror AI workspace '+VERSION+'\nPRIVATE PORT ONLY: '+PORT+'\n'+origin+(session.paired?'\n接続済み：既存のブラウザで開いてください':'\n接続コード（本人のみ・15分有効）: '+pair)+'\nDo not share the code or auth files. No requests until you press send.');notify('ready')});
+srv.listen(PORT,'127.0.0.1',()=>{console.log('Horror AI workspace '+VERSION+'\nPRIVATE PORT ONLY: '+PORT+'\n'+origin+(vps?'\nPairing information stored in private session file.':session.paired?'\n接続済み：既存のブラウザで開いてください':'\n接続コード（本人のみ・15分有効）: '+pair)+'\nDo not share the code or auth files. No requests until you press send.');notify('ready')});
 srv.on('error',()=>{console.error('Server could not start. Check port 8765.');process.exit(1)});
 function shutdown(){if(child)try{process.kill(-child.pid,'SIGKILL')}catch(_){};try{M.recover(s);save();fs.rmSync(work,{recursive:true,force:true})}catch(_){};process.exit(0)}
 process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);
