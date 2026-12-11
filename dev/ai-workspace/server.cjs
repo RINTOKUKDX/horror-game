@@ -1,10 +1,10 @@
 'use strict';
-// v0.4.14 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.4.15 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
 const R=require('./registry.cjs'),L=require('./project-library.cjs'),I=require('./implementation-trial.cjs'),G=require('./game-draft.cjs'),C=require('./game-check.cjs'),H=require('./release-handoff.cjs'),P=require('./github-release-trial.cjs');
-const VERSION='0.4.14',PORT=8765;
+const VERSION='0.4.15',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -33,7 +33,7 @@ let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMM
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
 
-const assets={'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
+const assets={'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function equal(a,b){if(typeof a!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y)}
 function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.trim(),'horror_session='+secret))}
@@ -68,9 +68,10 @@ function runGame(j,source){
  p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>40000){overflow=true;stop()}});p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(G.prompt(j,source));
 }
 const srv=http.createServer(async(req,res)=>{
- res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-src https://rintokukdx.github.io; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+ res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; img-src 'self'; frame-src https://rintokukdx.github.io; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
  try{
  const u=new URL(req.url,'http://localhost'),route=u.pathname;
+ if(req.method==='GET'&&route==='/studio-icon.svg'){res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8'});return res.end("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" rx=\"96\" fill=\"#171717\"/><g fill=\"none\" stroke=\"#d6bd88\" stroke-width=\"24\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"112\" y=\"124\" width=\"288\" height=\"218\" rx=\"24\"/><path d=\"M164 398h184M256 342v56M198 194l-42 39 42 39m116-78 42 39-42 39m-42-94-32 110\"/></g></svg>")}
  if(req.method==='GET'&&Object.hasOwn(assets,route)){const [name,type]=assets[route];res.writeHead(200,{'Content-Type':type});return res.end(fs.readFileSync(path.join(__dirname,name)))}
  if(req.method==='POST'&&(!validPost(req.headers)||(vps&&req.headers.origin!==origin)))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
  if(route==='/api/pair'&&req.method==='POST'){if(session.paired||Date.now()>deadline||session.attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});session.attempts++;saveSession();const b=await body(req);if(session.paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});session.paired=true;saveSession();res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000');return send(res,200,{ok:true})}
