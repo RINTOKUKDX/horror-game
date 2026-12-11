@@ -1,5 +1,5 @@
 'use strict';
-// Recovery prototype v1.3-trial, 2026-12-12 JST. Offline component; caller must stop writers.
+// Recovery prototype v1.4-trial, 2026-12-12 JST. Offline component; caller must stop writers.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const names=Object.freeze(['state.json','state-before-v0.2.0.json','vps-session.json','game-drafts','attachments','implementation-trial','multi-releases','bakusoku-releases','release-handoffs']);
 function exists(p){try{fs.lstatSync(p);return true}catch(e){if(e.code==='ENOENT')return false;throw e}}
@@ -20,12 +20,18 @@ function snapshot(data,root){
  const folder=fs.mkdtempSync(path.join(root,'data-backup-'));fs.chmodSync(folder,0o700);
  try{for(const [n,entries] of m)if(entries)copy(path.join(data,n),path.join(folder,n));verify(folder,m);verify(data,m);fs.writeFileSync(path.join(folder,'manifest.json'),JSON.stringify(m),{mode:0o600,flag:'wx'});return folder}catch(e){fs.rmSync(folder,{recursive:true,force:true});throw e}
 }
+// Retry from immutable backup after an interrupted restore. Each attempt keeps its own quarantine.
+// Process interruption is covered; filesystem durability across power loss is not guaranteed.
 function restore(data,folder){
  const m=JSON.parse(fs.readFileSync(path.join(folder,'manifest.json'),'utf8'));verify(folder,m);
  const staging=fs.mkdtempSync(path.join(data,'.restore-stage-'));const quarantine=fs.mkdtempSync(path.join(data,'.restore-original-'));
- // Keep displaced files for manual recovery. Never delete the only copy.
  for(const [n,entries] of m)if(entries)copy(path.join(folder,n),path.join(staging,n));verify(staging,m);
+ const marker=path.join(data,'.recovery-pending.json');
+ const pending={backup:folder};
+ if(exists(marker)){const old=JSON.parse(fs.readFileSync(marker,'utf8'));if(old.backup!==folder)throw Error('Different restore already pending')}
+ else fs.writeFileSync(marker,JSON.stringify(pending),{mode:0o600,flag:'wx'});
  for(const n of names){const dst=path.join(data,n);if(exists(dst))fs.renameSync(dst,path.join(quarantine,n));if(exists(path.join(staging,n)))fs.renameSync(path.join(staging,n),dst)}
- verify(data,m);fs.rmdirSync(staging);return quarantine;
+ verify(data,m);fs.rmdirSync(staging);fs.unlinkSync(marker);return quarantine;
 }
-module.exports={snapshot,restore,names};
+function pending(data){const p=path.join(data,'.recovery-pending.json');return exists(p)?JSON.parse(fs.readFileSync(p,'utf8')).backup:null}
+module.exports={snapshot,restore,pending,names};
