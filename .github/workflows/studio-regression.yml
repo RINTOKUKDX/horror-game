@@ -28,3 +28,4 @@ jobs:
           node request-guard-test.cjs
           node runtime-test.cjs
           node release-test.cjs
+          node http-fixture-test.cjs
