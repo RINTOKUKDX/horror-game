@@ -30,3 +30,4 @@ jobs:
           node release-test.cjs
           node http-fixture-test.cjs
           node vps-fixture-test.cjs
+          node supervisor-fixture-test.cjs
