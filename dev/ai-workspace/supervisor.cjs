@@ -1,5 +1,5 @@
 'use strict';
-// Stable owner-only supervisor v1.7-trial (2026-12-12 JST). VPS and Codespaces, fixed child commands.
+// Stable owner-only supervisor v1.7 (2026-12-12 JST). VPS and Codespaces, fixed child commands.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn,execFile}=require('node:child_process'),{promisify}=require('node:util');
 const exec=promisify(execFile);

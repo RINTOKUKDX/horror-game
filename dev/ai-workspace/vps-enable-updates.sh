@@ -25,6 +25,8 @@ sudo -iu studio git -C "$repo" cat-file -e "$initial^{commit}"
 # Preserve current session and state. Refuse to interrupt an active reply.
 sudo -iu studio node -e 'const fs=require("fs"),p=process.env.HOME+"/.horror-ai-workspace-v1/";const s=JSON.parse(fs.readFileSync(p+"state.json"));const a=JSON.parse(fs.readFileSync(p+"vps-session.json"));if(s.schema!==1||!s.streams||!a.paired||!a.secret||Object.values(s.streams).some(v=>v.turns.some(t=>t.status==="running")))process.exit(1);console.log("STATE AND SESSION OK")'
 install -m 644 supervisor.cjs "$base/vps-supervisor.cjs"
+# The supervisor loads these modules from its own folder.
+install -m 644 runtime.cjs recovery-backup.cjs "$base/"
 install -d -m 755 "$drop"
 rollback(){
   trap - ERR

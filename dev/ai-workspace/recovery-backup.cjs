@@ -1,10 +1,10 @@
 'use strict';
-// Recovery component v1.7-trial, 2026-12-12 JST. Offline component; caller must stop writers.
+// Recovery component v1.7, 2026-12-12 JST. Offline component; caller must stop writers.
 // Every top-level entry of the private data folder is protected unless it is a rebuildable cache,
 // the supervisor's own folder, or a temporary file of this component. New data folders added by
 // later app versions are therefore protected without changing this list.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const VERSION='1.7-trial';
+const VERSION='1.7';
 const MARGIN=64n*1024n*1024n;
 function excluded(n){return n==='supervisor'||n.endsWith('.git')||n.endsWith('.tmp')||n.startsWith('.restore-')||n.startsWith('.recovery-')}
 function exists(p){try{fs.lstatSync(p);return true}catch(e){if(e.code==='ENOENT')return false;throw e}}

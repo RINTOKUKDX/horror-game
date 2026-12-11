@@ -2,7 +2,8 @@ name: Studio isolated regression tests
 on:
   push:
     branches: [vps-studio-preview]
-    paths: ['dev/ai-workspace/**', '.github/workflows/studio-regression.yml']
+    paths: ['dev/ai-workspace/**', '.github/workflows/studio-regression.yml', '.github/scripts/studio-installer-fixture.sh']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -32,6 +33,7 @@ jobs:
           node release-test.cjs
           node http-fixture-test.cjs
           node vps-fixture-test.cjs
+          node recovery-backup-test.cjs
           node supervisor-fixture-test.cjs
           node pdf-fixture-test.cjs
       - name: Mobile browser fixture
@@ -39,3 +41,18 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install chromium --with-deps
           node browser-fixture-test.cjs
+  installer:
+    # Disposable runner with real systemd: production-like layout, unmodified supervisor installer.
+    needs: regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash -n dev/ai-workspace/vps-repair-updater.sh
+      - run: sudo --preserve-env=GITHUB_WORKSPACE,PATH bash .github/scripts/studio-installer-fixture.sh
