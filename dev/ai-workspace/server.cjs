@@ -1,5 +1,5 @@
 'use strict';
-// v0.4.22 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.4.23 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
@@ -8,7 +8,7 @@ const Multi=require('./multi-draft.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
-const VERSION='0.4.22',PORT=8765;
+const VERSION='0.4.23',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -88,11 +88,12 @@ function runMulti(j,source,game){
   folder=fs.mkdtempSync(path.join(os.tmpdir(),'studio-edit-'));
   // Materialize only regular permitted text files from the immutable revision. No checkout hooks or symlinks.
   let total=0;const skipped=[];for(const f of all){let c;try{c=Multi.working(sourceRepo,j.revision,paths,changes,f)}catch(e){if(String(e.message).startsWith('18万文字制限')){skipped.push(f);continue}throw e}total+=Buffer.byteLength(c);if(total>32*1024*1024)throw Error('ソース容量上限');const dest=path.join(folder,f);fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});fs.writeFileSync(dest,c,{mode:0o600})}
-  p=spawn('codex',[...prefix,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral','-'],{env,cwd:folder,stdio:['pipe','pipe','ignore'],detached:true});track(j.stream,p);
+  const input=attachments.input(j.stream,j.attachments?.map(a=>a.id),folder);j={...j,excluded:skipped};game.set(j);
+  p=spawn('codex',[...prefix,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral',...input.args,'-'],{env,cwd:folder,stdio:['pipe','pipe','ignore'],detached:true});track(j.stream,p);
   const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
   timer=setTimeout(()=>{overflow=true;stop()},300000);
   p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>300000){overflow=true;stop()}});
-  p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,{...source,excluded:skipped,limit:'1ファイル18万文字。excludedは既存の編集対象外、新規作成も禁止'},all.filter(f=>!skipped.includes(f))));
+  p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,{...source,excluded:skipped,limit:'1ファイル18万文字。excludedは既存の編集対象外、新規作成も禁止'},all.filter(f=>!skipped.includes(f)))+input.context);
  }catch(e){finish(false,'ソースの準備に失敗しました')}
 }
 
@@ -144,7 +145,7 @@ const srv=http.createServer(async(req,res)=>{
  const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||occupied(b.stream)||publishing)return send(res,409,{error:'対象外または処理中です'});
  const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target),game=games.get(b.stream);const j=game.get();const read=(rev,f)=>G.read(sourceRepo,rev,f);const latest=()=>Projects.latest(dir,s,b.stream);
  try{
- if(b.op==='plan'){if(target.id!=='horror'&&b.file!=='auto')return send(res,400,{error:'対象外'});if(j)return send(res,409,{error:'現在の作業を履歴に保存してから開始してください'});game.set(b.file==='auto'?Multi.plan(s,b,latest()):G.plan(s,b,latest(),read));return send(res,200,{ok:true})}
+ if(b.op==='plan'){if(target.id!=='horror'&&b.file!=='auto')return send(res,400,{error:'対象外'});if(j)return send(res,409,{error:'現在の作業を履歴に保存してから開始してください'});const refs=attachments.resolve(b.stream,b.attachments);if(refs.length&&b.file!=='auto')return send(res,400,{error:'添付付き編集はAI自動対象を選択してください'});game.set({... (b.file==='auto'?Multi.plan(s,b,latest()):G.plan(s,b,latest(),read)),attachments:refs});return send(res,200,{ok:true})}
  if(!j||j.id!==b.id||j.stream!==b.stream)return send(res,409,{error:'作業が変わりました'});
  if(b.op==='archive'){game.archive();return send(res,200,{ok:true})}
  if(j.kind==='multi'&&['publish-trial','handoff','check'].includes(b.op))return send(res,400,{error:'複数ファイルの正式公開は未接続です'});
@@ -178,6 +179,7 @@ const srv=http.createServer(async(req,res)=>{
  try{const next=structuredClone(s);next.registry=R.change(s.registry,b,'item-'+crypto.randomUUID());R.init(next);const prior=s;s=next;try{save()}catch(e){s=prior;broken=true;throw e}return send(res,200,{ok:true})}catch(e){return send(res,400,{error:broken?'保存失敗のため停止しました':e.message})}
  }
  if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||latest.status==='running')return send(res,409,{error:'新しい返信があります'});s.streams[b.stream].unread=false;try{save()}catch(e){s.streams[b.stream].unread=true;broken=true;throw e};return send(res,200,{ok:true})}
+ if(route==='/api/worker-cancel'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream)||updating||broken)return send(res,400,{error:'対象外'});const p=children.get(b.stream);if(!p)return send(res,409,{error:'実行中の作業なし'});const job=games?.get(b.stream).get(),turn=s.streams[b.stream].turns.at(-1);if(!((job?.status==='running'&&job.id===b.id)||(turn?.status==='running'&&turn.id===b.id)))return send(res,409,{error:'作業対象が変わりました'});try{process.kill(-p.pid,'SIGKILL')}catch(e){return send(res,409,{error:'停止を確認できません'})}return send(res,202,{ok:true})}
  if(route==='/api/send'&&req.method==='POST'){
  const b=await body(req);if(broken||updating)return send(res,503,{error:updating?'更新中です':'保存に失敗したため停止中です'});
  if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});
@@ -186,7 +188,7 @@ const srv=http.createServer(async(req,res)=>{
  if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません。APIへの切替は行いません'});
  if(full()||occupied(b.stream)||publishing)return send(res,409,{error:'AI処理枠が満員、または同じタブで処理中です'});
  let source=null;
- if(vps&&L.applies(s,b.stream)){try{source=L.context(s,b.stream,()=>L.readLatest(path.join(dir,'update-repo.git')))}catch(_){return send(res,400,{error:'最新の正式資料を取得できませんでした。古い資料で回答せず停止しました。再試行してください'})}}
+ if(vps&&Projects.target(s,b.stream)){try{source=Projects.latest(dir,s,b.stream)}catch(_){return send(res,400,{error:'最新の正式資料を取得できませんでした。古い資料で回答せず停止しました。再試行してください'})}}
  let refs;try{refs=attachments.resolve(b.stream,b.attachments)}catch(e){return send(res,400,{error:'添付を確認してください'})}const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
  used++;run(b.stream,r.turn,source);return send(res,202,{ok:true})
  }
