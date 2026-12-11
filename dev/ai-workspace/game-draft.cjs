@@ -26,11 +26,18 @@ function propose(j,raw){if(j.status!=='running'||hash(j.before)!==j.baseHash)thr
 function confirm(j,b,latest){if(!j||j.status!=='review'||j.id!==b.id||j.resultHash!==b.hash||!scopes[j.stream]?.includes(j.file)||!/^[a-f0-9-]{36}$/.test(j.id)||hash(j.before)!==j.baseHash||hash(j.after)!==j.resultHash)throw Error('承認対象不一致');if(hash(latest)!==j.baseHash)throw Error('対象ファイルが更新されています。新しい変更案が必要です');
  const checked=propose({...j,status:'running'},JSON.stringify({edits:j.diff}));if(checked.after!==j.after)throw Error('変更内容不一致');return {...j,status:'accepted',accepted:new Date().toISOString()};
 }
-function store(dir){fs.mkdirSync(dir,{recursive:true,mode:0o700});const meta=path.join(dir,'job.json');let j=null;function set(x){fs.writeFileSync(meta+'.tmp',JSON.stringify(x),{mode:0o600});fs.renameSync(meta+'.tmp',meta);j=x;return x}
+function store(dir,stream=null){fs.mkdirSync(dir,{recursive:true,mode:0o700});const meta=path.join(dir,stream?'job-'+stream+'.json':'job.json');let j=null;function set(x){if(stream&&x.stream!==stream)throw Error('作業対象不一致');fs.writeFileSync(meta+'.tmp',JSON.stringify(x),{mode:0o600});fs.renameSync(meta+'.tmp',meta);j=x;return x}
  if(fs.existsSync(meta)){j=JSON.parse(fs.readFileSync(meta,'utf8'));if(j.status==='running')set({...j,status:'interrupted'})}
  const historyDir=path.join(dir,'history');fs.mkdirSync(historyDir,{mode:0o700,recursive:true});
  function archive(){if(!j||!['accepted','cancelled','failed','interrupted'].includes(j.status)||j.publishTrial?.status==='running'||!/^[a-f0-9-]{36}$/.test(j.id))throw Error('作業を終了できません');const dest=path.join(historyDir,j.id+'.json'),value=JSON.stringify(j);try{fs.writeFileSync(dest,value,{flag:'wx',mode:0o600})}catch(e){if(e.code!=='EEXIST')throw e}if(!fs.lstatSync(dest).isFile()||fs.readFileSync(dest,'utf8')!==value)throw Error('履歴保存内容不一致');fs.unlinkSync(meta);j=null;return true}
  function history(stream){return fs.readdirSync(historyDir).filter(n=>/^[a-f0-9-]{36}\.json$/.test(n)).slice(-100).map(n=>JSON.parse(fs.readFileSync(path.join(historyDir,n),'utf8'))).filter(x=>x.stream===stream).map(x=>({id:x.id,file:x.file,status:x.status,created:x.created,resultHash:x.resultHash,publishTrial:x.publishTrial?.status||null})).sort((a,b)=>b.created.localeCompare(a.created))}
  return {get:()=>j,set,archive,history,apply:(b,latest)=>{const next=confirm(j,b,latest),folder=path.join(dir,j.id);try{fs.mkdirSync(folder,{mode:0o700})}catch(e){if(e.code!=='EEXIST')throw e}if(!fs.lstatSync(folder).isDirectory())throw Error('作業領域不一致');const dest=path.join(folder,path.basename(j.file));try{fs.writeFileSync(dest,j.after,{flag:'wx',mode:0o600})}catch(e){if(e.code!=='EEXIST')throw e}if(!fs.lstatSync(dest).isFile()||fs.readFileSync(dest,'utf8')!==j.after)throw Error('保存内容不一致');return set({...next,tests:[...next.tests,'隔離ソース保存・再読込一致']})}};
 }
-module.exports={files,read,plan,prompt,propose,confirm,store};
+function stores(dir){
+ const map=new Map(),valid=k=>typeof k==='string'&&/^[a-z][a-z0-9-]{0,79}$/.test(k);
+ const legacy=path.join(dir,'job.json');
+ if(fs.existsSync(legacy)){const j=JSON.parse(fs.readFileSync(legacy,'utf8'));if(!valid(j.stream))throw Error('旧作業対象不正');const dest=path.join(dir,'job-'+j.stream+'.json');if(!fs.existsSync(dest))fs.copyFileSync(legacy,dest,fs.constants.COPYFILE_EXCL);else if(fs.readFileSync(dest,'utf8')!==fs.readFileSync(legacy,'utf8'))throw Error('旧作業移行競合');fs.renameSync(legacy,path.join(dir,'legacy-job-v0.4.20.json'))}
+ function get(k){if(!valid(k))throw Error('作業対象不正');if(!map.has(k))map.set(k,store(dir,k));return map.get(k)}
+ return {get};
+}
+module.exports={files,read,plan,prompt,propose,confirm,store,stores};

@@ -4,7 +4,7 @@ window.RegistryUI=(()=>{
  const button=(txt,fn,cls)=>{const b=el('button',txt,cls);b.type='button';b.onclick=()=>{try{Promise.resolve(fn()).catch(()=>{})}catch(_){}};return b};
  let last='',manageId=null,callbacks,model,selected,editing=false,manageSig='',previousActive=null;
  function find(id){return model.registry.projects.find(p=>p.id===id)}
- function status(t){const x=model.streams[t.id];return x?.unread?'attention':x?.turns.some(t=>t.status==='running')?'running':''}
+ function status(t){const x=model.streams[t.id];const j=model.gameDraft?.jobs?.[t.id];return x?.unread||j?.status==='review'?'attention':x?.turns.some(t=>t.status==='running')||j?.status==='running'?'running':''}
  function long(b,fn){let timer=0,x=0,y=0,fired=false;function clear(){clearTimeout(timer);timer=0}
  b.addEventListener('pointerdown',e=>{if(e.button!==0)return;fired=false;x=e.clientX;y=e.clientY;timer=setTimeout(()=>{fired=true;fn()},550)});
  b.addEventListener('pointermove',e=>{if(Math.hypot(e.clientX-x,e.clientY-y)>9)clear()});for(const a of ['pointerup','pointercancel','pointerleave'])b.addEventListener(a,clear);b.addEventListener('contextmenu',e=>e.preventDefault());b.addEventListener('click',e=>{if(fired){e.stopImmediatePropagation();e.preventDefault();fired=false}},true)}
