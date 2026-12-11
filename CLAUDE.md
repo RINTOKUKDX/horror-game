@@ -2,8 +2,11 @@
 
 
 ## 制作AIの現行情報（2026-12-11 JST）
-- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.11、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
+- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.12、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
 
+
+## 制作AIのUI方針
+- 本人専用につき不要な説明・成功通知・定型案内を常設しない。操作性優先。要対応エラー・承認・重要な状態は維持する。作品本体の利用者向けUIとは別の方針。
 
 ## チャット引き継ぎ・作業記録（全AI共通・2026-12-10 承認）
 - 作業開始前に最新の CLAUDE.md、docs/game-spec.md、docs/ai-handover.md、docs/decision-log.md、docs/pending-tasks.md と対象の詳細仕様を確認する。最新の承認済み内容を優先し、古い引き継ぎを根拠に完了済み作業を繰り返さない。
