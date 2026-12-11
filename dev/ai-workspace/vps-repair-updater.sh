@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# v0.3.0 / 2026-12-12 JST. Install the stable supervisor bundle (supervisor + its local modules).
+# v0.3.1 / 2026-12-12 JST. Install the stable supervisor bundle (supervisor + its local modules).
 # - Installs into a new root-owned folder per commit; existing files are never overwritten.
 # - The app's own updater cannot change this folder (supervisor never writes it, studio cannot).
 # - Switches by atomically replacing one systemd drop-in; any failure restores the previous one.
@@ -11,9 +11,11 @@ umask 022
 trap '' HUP PIPE
 log=/var/log/horror-supervisor-install.log
 [[ $(id -u) == 0 ]] || { echo 'Administrator required'; exit 1; }
-exec > >(tee -a "$log") 2>&1
+# Create the log before redirecting (the tee process starts asynchronously).
+touch "$log"
 chmod 600 "$log"
-echo "=== $(date -Is) supervisor install v0.3.0"
+exec > >(tee -a "$log") 2>&1
+echo "=== $(date -Is) supervisor install v0.3.1"
 exec 9>/run/horror-supervisor-install.lock
 flock -n 9 || { echo 'Another installation is running; no changes'; exit 1; }
 fail(){ echo "STOPPED: $1 (no changes made)"; exit 1; }

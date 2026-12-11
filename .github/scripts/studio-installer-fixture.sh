@@ -73,6 +73,7 @@ installer=$src/dev/ai-workspace/vps-repair-updater.sh
 before=$(sha256sum "$conf")
 state_before=$(sha256sum "$data/state.json")
 
+rm -f /var/log/horror-supervisor-install.log  # first run must create the log itself
 say 'Busy app blocks the install without changes'
 install -d -o studio -m 700 "$data/game-drafts/fixture"
 echo '{"status":"running"}' | sudo -u studio tee "$data/game-drafts/fixture/job.json" >/dev/null
