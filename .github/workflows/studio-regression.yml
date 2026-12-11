@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Install local PDF test dependency
+        run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils
       - name: Syntax check
         run: |
           for file in *.cjs *.js; do node --check "$file"; done
@@ -31,3 +33,4 @@ jobs:
           node http-fixture-test.cjs
           node vps-fixture-test.cjs
           node supervisor-fixture-test.cjs
+          node pdf-fixture-test.cjs
