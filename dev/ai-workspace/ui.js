@@ -38,12 +38,12 @@ function manage(p){if(busy||pending||registryBusy||!data)return;view('manage');w
 async function changeRegistry(b){if(registryBusy||busy||pending||window.WorkspaceUpdate.isUpdating()){note('処理中です');return false}registryBusy=true;try{await api('/api/registry',b);data=await api('/api/state');render();note('保存しました');return true}catch(e){note(e.message);return false}finally{registryBusy=false}}
 $('manage').onclick=()=>manage();$('open-chat').onclick=()=>view('chat');$('close-chat').onclick=()=>{if(!put(draftKey(stream),$('message').value)){note('下書きを保存できません');return}view('overview')};
 $('ack').onclick=async()=>{if(!data?.streams[stream]?.unread)return;try{await api('/api/read',{stream,turnId:data.streams[stream].turns.at(-1)?.id});await refresh()}catch(e){note(e.message)}};
-function render(){if(!data)return;$('report-copy').hidden=false;if(!data.registry){note('旧版への復帰を検出しました。再読み込みしてください');return}if(!Object.hasOwn(data.streams,stream)){stream='evidence';$('message').value=get(draftKey(stream));signature=''}const active=data.streams[stream],running=Object.values(data.streams).some(v=>v.turns.some(t=>t.status==='running'));
+function render(){if(!data)return;$('show-legacy').hidden=!activeTrial();if(!activeTrial())$('legacy-trial').hidden=true;if(!data.registry){note('旧版への復帰を検出しました。再読み込みしてください');return}if(!Object.hasOwn(data.streams,stream)){stream='evidence';$('message').value=get(draftKey(stream));signature=''}const active=data.streams[stream],running=Object.values(data.streams).some(v=>v.turns.some(t=>t.status==='running'));
  const project=data.registry.projects.find(p=>p.tabs.some(t=>t.id===stream));
  window.RegistryUI.render(data,stream,{select:switchStream,manage,closeManage:()=>view('overview'),change:changeRegistry});
  $('work-title').textContent=project.name+' / '+data.labels[stream];$('chat-title').textContent=data.labels[stream];$('work-detail').textContent=active.unread?'返信・結果の確認待ち':active.turns.some(t=>t.status==='running')?'回答中':'相談できます';$('source-status').textContent=data.projectSources&&project.id==='horror'?'送信時にGitHubの最新正式資料を参照（取得失敗時は送信停止）':'正式資料未接続';$('ack').hidden=!active.unread;$('open-chat').classList.toggle('attention',!!active.unread);
  const other=Object.entries(data.streams).filter(([k,v])=>k!==stream&&v.unread).length;$('other-notice').hidden=mode!=='chat'||!other;$('other-notice').textContent='他の制作で確認待ち '+other+'件';
- $('status').textContent=(data.implementation?.job?.status==='running'?'実装処理中':running?'回答中（検証版は1件ずつ）':'待機中（操作できます）')+(data.remaining===null?'　ChatGPT契約の利用枠に従います':'　アプリ内試験枠：残り '+data.remaining+'回（契約の残量とは別）');
+ $('status').textContent=(data.implementation?.job?.status==='running'?'実装処理中':running?'回答中（1件ずつ）':'待機中（操作できます）')+(data.remaining===null?'　ChatGPT契約の利用枠に従います':'　アプリ内試験枠：残り '+data.remaining+'回（契約の残量とは別）');
  const implementing=data.implementation?.job?.status==='running'||data.gameDraft?.job?.status==='running'||!!data.gameDraft?.publishing;window.GameDraft.show(data,stream,busy||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.ImplementationTrial.show(data,stream,busy||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.WorkspaceUpdate.show(data.update,busy||running||implementing||!!pending||registryBusy);$('submit').disabled=busy||running||implementing||data.remaining===0||data.broken||window.WorkspaceUpdate.isUpdating();renderNext();
  const sig=JSON.stringify([stream,active.turns]);if(sig!==signature){const box=$('chat'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<80;box.replaceChildren();for(const t of active.turns){for(const [cls,msg] of [['user',t.user],['reply '+(t.status==='running'?'pending':t.status==='done'?'':'error'),t.status==='running'?'回答中…':t.status==='interrupted'?'サーバー停止により中断。自動再送はしていません。':t.reply]]){const el=document.createElement('div');el.className='message '+cls;el.textContent=msg;box.append(el)}if(t.sourceRevision){const el=document.createElement('div');el.className='muted';el.textContent='参照版 main: '+t.sourceRevision.slice(0,12);box.append(el)}}if(!active.turns.length){const el=document.createElement('div');el.className='message pending';el.textContent='この制作の相談を始めてください。既存ChatGPTの会話や資料はまだ引き継いでいません。';box.append(el)}if(bottom||!signature)box.scrollTop=box.scrollHeight;signature=sig}
  if(pending&&data.streams[pending.stream]?.turns.some(t=>t.id===pending.id)){put(draftKey(pending.stream),'');if(stream===pending.stream&&$('message').value===pending.message)$('message').value='';put('horror-ai-pending','');pending=null;note('送信を確認しました。');composerViewport.schedule()}
@@ -63,12 +63,8 @@ function renderNext(){
  else if(mine?.status==='review'){label='下の変更内容を確認し、非公開保存を承認してください。';target='game-accept'}
  else if(mine?.status==='running'){label='AIが処理中です。操作は不要です。'}
  else if(data.gameDraft?.publishing){label='GitHub試験登録・復元中です。操作は不要です。'}
- else if(mine?.publishTrial?.status==='passed'){label='GitHub登録・復元試験は完了しました。履歴に保存して通常制作へ進みます。';target='game-archive'}
- else if(mine?.status==='accepted'&&mine.handoff&&mine.publishTrial?.status!=='passed'){label=mine.publishTrial?.status==='failed'?'試験結果を確認してください。再試行する場合だけトークンを入力してください。':'GitHub書き込みの初回接続が必要です。下の案内に従ってください。'}
  else if(mine?.status==='accepted'&&mine.verification?.status==='passed'&&!mine.handoff){label='検査合格。元のコードと変更後のコードを復元用に保存します。公開はしません。';target='game-handoff'}
- else if(mine?.status==='accepted'){label=mine.verification?.status==='failed'?'検査結果を報告してください。':'今回の作業は保存済みです。結果を報告してください。';target='report-copy'}
- else if(activeTrial()){label='旧試験が未完了です。詳細はその他から表示できます。'}
- const auth=$('publish-auth');auth.hidden=!(mine?.handoff&&mine.publishTrial?.status!=='passed'&&!data.gameDraft?.publishing&&data.update?.phase!=='available');$('publish-submit').disabled=!!data.gameDraft?.publishing||busy||registryBusy||window.WorkspaceUpdate.isUpdating();
+ else if(mine?.status==='accepted'){label=mine.verification?.status==='failed'?'検査不合格。詳細を確認してください。':'非公開保存済み。履歴に保存して次の作業へ進めます。';target='game-archive'}
  const p=$('next-action'),b=$('next-button');p.hidden=!label;
  if($('next-label').textContent!==label)$('next-label').textContent=label;
  b.hidden=!target;b.disabled=!target||$(target).disabled;
@@ -77,7 +73,6 @@ function renderNext(){
 }
 function activeTrial(){return ['planned','running','review'].includes(data?.implementation?.job?.status)}
 $('show-legacy').onclick=()=>{const el=$('legacy-trial');el.hidden=!el.hidden;el.open=!el.hidden;$('tools-menu').open=false;if(!el.hidden)el.scrollIntoView({block:'start'})};
-$('publish-submit').onclick=async()=>{const j=data?.gameDraft?.job,el=$('publish-token');if(!j||j.stream!==stream||$('publish-submit').disabled||!el.value.trim())return;const token=el.value.trim();el.value='';$('publish-submit').disabled=true;busy=true;try{await api('/api/game-draft',{op:'publish-trial',stream,id:j.id,hash:j.resultHash,token});await refresh()}catch(e){note(e.message)}finally{busy=false;render()}};
 window.GameDraft.connect(api,refresh);
 window.ImplementationTrial.connect(api,refresh);
 window.WorkspaceUpdate.connect(api,()=>!busy&&!pending&&!registryBusy&&put(draftKey(stream),$('message').value)&&put('horror-ai-stream',stream));
