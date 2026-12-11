@@ -65,6 +65,8 @@ const scenarios={
  async 'healthy update commits after probation and keeps the backup generation'(){const f=fixture(NEW.healthy);try{
   f.start();await f.until(()=>f.log.includes('UPDATE SUCCESS '+f.candidate));
   assert.equal(f.current(),f.candidate);assert(!f.tx());assert.equal(f.state(),ORIGINAL);
+  // Retention marking runs right after the success log line.
+  await f.until(()=>f.backups().some(n=>fs.existsSync(path.join(f.root,n,'success.json'))),5000);
   const b=f.backups();assert.equal(b.length,1);assert(fs.existsSync(path.join(f.root,b[0],'success.json')));assert(fs.existsSync(path.join(f.root,b[0],'data','attachments','fixture.bin')));
   assert(!fs.readdirSync(f.data).some(n=>n.startsWith('.restore-')));
   // Supervisor stop after commit does not roll back on the next start.
