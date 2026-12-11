@@ -3,6 +3,7 @@
 運用版 1.0 / 2026-12-10 JST。詳細仕様は対応する仕様書に残す。決定を変更する場合は理由と旧決定を区別する。
 
 ## 2026-12-11 追加承認
+- 2026-12-12 JST：模擬GitHub公開・復元準備試験（run 48821432485）合格。追加コミット 0c79565f7a9f40735ead16b603197479c84489a2 に隔離HTTP実サーバー・模擬Codex・認証・FIFO・重複・取消・回答・診断の連携試験を追加。旧Codespaces相当の1枠で検証し、実VPS・本物Codex・2枠・正式公開は対象外。追加CI結果は未確定。本体コード変更なし、v0.4.28維持。
 - 2026-12-12 JST：v0.4.28の追加検証コミット abccca77fa300867f346e68746361116ea47e92b。release-test.cjsを追加し、模擬GitHubの正式反映、通信途絶後の再確認、二重PATCH防止、基準版・内容競合、復元準備、Pages一致判定をCI対象に追加。実GitHub書込・認証・VPSに影響なし。構文検査済み、追加CI結果は未確定。
 - 2026-12-12 JST：v0.4.28（e19cea44705390f911f216d96c0c6a9222bbd958）のGitHub Actions run 48814874910 / job 150087756194 が全ステップ成功。Node22構文検査、test.cjs（18 PASS群）、request-guard-test.cjs、runtime-test.cjs の実行成功を確認。状態・履歴・複数ファイル変更・承認・隔離保存・公開後整理・待機復旧・添付範囲・診断・旧job移行をfixtureで検証。実Codex・VPS・HTTP一連動作・実GitHub書込・Androidは対象外。
 - 2026-12-12 JST：制作AI v0.4.28。処理中・待機中・公開中の制作区分変更排他、待機中の既読処理拒否、HTTP 409送信拒否時の端末pending解除、送信確認時の添付選択解除、旧単一job移行と待機中再起動の回帰試験追加。vps-studio-preview専用GitHub ActionsでNode22構文・既存fixture試験を実行する設定を追加（read-only、実AI・VPS・公開操作なし）。登録済み、構文検査成功。CI実行結果・VPS・実機未確認。
