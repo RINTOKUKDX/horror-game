@@ -1,5 +1,5 @@
 'use strict';
-// Stable owner-only supervisor v1.1 (2026-12-11 JST). VPS and Codespaces, fixed child commands.
+// Stable owner-only supervisor v1.2 (2026-12-11 JST). VPS and Codespaces, fixed child commands.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn,execFile}=require('node:child_process'),{promisify}=require('node:util');
 const exec=promisify(execFile);
@@ -47,7 +47,8 @@ async function stage(commit){
 }
 let current=initial,release=null,child=null,checking=false,applying=false,ending=false;
 let info={phase:'idle',current:initial,target:null,message:'更新確認中'};
-let candidate=null, lastCheck=0, interval;
+let candidate=null, lastCheck=0, interval, failedTarget=null;
+function diagnostic(stage,e){const name=typeof e?.name==='string'?e.name:'Error';const code=typeof e?.code==='number'?String(e.code):typeof e?.code==='string'&&/^[A-Z0-9_]+$/.test(e.code)?e.code:'unknown';console.error('UPDATE FAILURE '+stage+' '+name+' '+code)}
 function publish(patch){info={...info,...patch,current};if(child?.connected)try{child.send({type:'update-info',info})}catch(_){}}
 async function check(force=false){
  if(checking||applying||ending||(!force&&Date.now()-lastCheck<55000))return;
@@ -58,8 +59,9 @@ async function check(force=false){
   if(!sha(next))throw Error('Invalid remote revision');
   if(next!==current){await git(['merge-base','--is-ancestor',current,next]);const changed=await git(['diff','--name-only',current,next,'--','dev/ai-workspace/']);candidate=changed.split('\n').some(n=>/^dev\/ai-workspace\/[a-zA-Z0-9_.-]+\.(?:cjs|js|html|css|json)$/.test(n)&&!n.endsWith('/supervisor.cjs'))?next:null}
   else candidate=null;
-  publish({phase:candidate?'available':'idle',target:candidate,message:candidate?'新しい制作AIが利用できます':'最新版です'});
- }catch(_){candidate=null;publish({phase:'error',target:null,message:'更新確認に失敗。現在の版はそのまま使えます'})}
+  if(!force&&candidate&&candidate===failedTarget){publish({phase:'error',target:null,message:'前回の更新に失敗しました。現在の版を維持しています。更新確認で再確認できます'})}
+  else{if(force||candidate!==failedTarget)failedTarget=null;publish({phase:candidate?'available':'idle',target:candidate,message:candidate?'新しい制作AIが利用できます':'最新版です'})}
+ }catch(e){diagnostic('fetch',e);candidate=null;publish({phase:'error',target:null,message:'更新確認に失敗。現在の版はそのまま使えます'})}
  finally{checking=false}
 }
 function start(folder,commit){
@@ -76,7 +78,8 @@ function start(folder,commit){
    if(!ready)return;
    if(m.type==='check')check(true);
    if(m.type==='apply'){
-    if(checking||applying||ending||!candidate||m.target!==candidate){publish({phase:candidate?'available':'idle',target:candidate,message:'更新状況が変わりました。もう一度お試しください'});return}
+    if(applying||ending)return;
+    if(checking||!candidate||m.target!==candidate){publish({phase:'error',target:null,message:'更新確認と重なったか対象版が変わりました。更新確認からやり直せます'});return}
     apply(candidate);
    }
   });
@@ -87,24 +90,25 @@ async function stop(p){
  await new Promise(resolve=>{let timer;const end=()=>{clearTimeout(timer);resolve()};p.once('exit',end);timer=setTimeout(()=>{try{p.kill('SIGKILL')}catch(_){}},5000);try{p.kill('SIGTERM')}catch(_){end()}});
 }
 async function apply(target){
- applying=true;const oldRelease=release,oldCommit=current;let next=null,backup=null,switched=false;
+ applying=true;const oldRelease=release,oldCommit=current;let next=null,backup=null,switched=false,step='stage';
  publish({phase:'applying',target,message:'新版の検査中'});
  try{
-  next=await stage(target);
+  console.log('UPDATE STAGE START '+target);next=await stage(target);console.log('UPDATE STAGE PASS '+target);step='backup';
   // Child has already blocked new model requests and saved history.
   if(vps)backup=snapshot();
-  await stop(child);switched=true;publish({phase:'applying',target,message:'新版へ切り替え中'});
-  current=target;await start(next,target);recordCurrent(target);release=next;candidate=null;
+  step='switch';await stop(child);switched=true;publish({phase:'applying',target,message:'新版へ切り替え中'});
+  current=target;await start(next,target);step='record';recordCurrent(target);release=next;candidate=null;failedTarget=null;console.log('UPDATE SUCCESS '+target);
   publish({phase:'idle',target:null,message:'更新完了'});
   if(oldRelease&&oldRelease!==release)try{fs.rmSync(oldRelease,{recursive:true,force:true})}catch(_){};
- }catch(_){
+ }catch(e){
+  diagnostic(step,e);failedTarget=target;
   try{
    if(child&&current!==oldCommit)await stop(child);
    current=oldCommit;release=oldRelease;
    if(switched&&backup)restore(backup);
    if(!child)await start(oldRelease,oldCommit);
    recordCurrent(oldCommit);
-   candidate=null;publish({phase:'error',target:null,message:'更新失敗。旧版に復帰しました'});
+   candidate=null;publish({phase:'error',target:null,message:'更新失敗（'+(step==='stage'?'新版の検査':step==='backup'?'履歴の保護':'新版の起動・記録')+'）。旧版を維持または復元しました'});
   }catch(e){console.error('Rollback failed; saved history remains. Restart via start.sh.');process.exit(1)}
   if(next&&next!==release)fs.rmSync(next,{recursive:true,force:true});
  }finally{applying=false}
