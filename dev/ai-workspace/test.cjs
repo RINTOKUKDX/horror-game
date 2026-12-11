@@ -43,3 +43,7 @@ assert.equal(I.confirm(proposed,{id:p.id,hash:proposed.resultHash}).status,'acce
 console.log('PASS: implementation trial scope, output validation and approval binding');
 
 assert.equal(I.safeError({code:'EACCES'}),'試験領域の保存に失敗しました（EACCES）');assert(!I.safeError(Error('private path')).includes('private path'));console.log('PASS: safe implementation diagnostics');
+
+const fsTrial=require('node:fs'),osTrial=require('node:os'),pathTrial=require('node:path');
+const tempTrial=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'studio-test-'));
+try{const st=I.store(tempTrial);st.set(proposed);assert.throws(()=>st.apply({id:p.id,hash:'wrong'}));assert.equal(fsTrial.existsSync(pathTrial.join(tempTrial,p.id)),false);const accepted=st.apply({id:p.id,hash:proposed.resultHash});assert.equal(accepted.status,'accepted');assert.equal(fsTrial.readFileSync(pathTrial.join(tempTrial,p.id,I.FILE),'utf8'),proposed.after);assert.equal(I.store(tempTrial).get().status,'accepted');assert.throws(()=>I.confirm({...proposed,file:'../state.json'},{id:p.id,hash:proposed.resultHash}));console.log('PASS: real isolated file write, readback, reload and scope guard')}finally{fsTrial.rmSync(tempTrial,{recursive:true,force:true})}
