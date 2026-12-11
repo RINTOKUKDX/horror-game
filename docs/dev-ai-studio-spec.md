@@ -241,3 +241,5 @@ AIボタンで全画面チャットを重ねる。チャット中は常設タブ
 ### 2026-12-11 JST：所有者から、PC操作を繰り返せない・スマホのみで進めたいとの再確認。PCを前提とした非公開Codespace署名手順を保留。代替案はF-Droid配布のオープンソースApp Managerの非rootモード、APK Signingの専用鍵生成、AdvancedのBKS KeyStoreエクスポートによる非公開バックアップ、Installerの署名付きインストール。root/ADB・不要な権限は付与せず、GitHubトークンを署名アプリに入力しない。既存v0.2.2未署名APK（run 48671810810、artifact 16466214806）を取得し、ZIP展開後15,544 bytes、SHA256 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda 一致を確認。Android端末での代替署名・鍵保護/復元・インストールは未検証、所有者の選択待ち。既存環境と予算は変更しない。参考：https://muntashir.dev/AppManager/en/ （2.6.4、2.6.5、2.6.6.5、2.6.9.3）、https://f-droid.org/packages/io.github.muntashirakon.AppManager/ 。
 
 ### 2026-12-11 JST：所有者のスマホでApp ManagerのAPK署名を有効化し、未署名v0.2.2 APKをApp Managerインストーラで開いた後、正式版起動器v0.2.2の初回設定前ホーム画面が表示されたことをスクリーンショットで確認。PC・ターミナル不要で端末内署名経由のインストール・起動成功。インストール済み証明書指紋・署名方式の個別照合、別媒体の鍵保管・復元、認証とAPI接続・停止状態からの起動は未確認。新トークンは発行保留。予算0ドルと停止設定確認済み。
+
+### 2026-12-11 JST：正式版起動器v0.2.2への初回認証設定の保存完了を所有者が報告。発行前の画面で有効期限30日・対象リポジトリ限定・Codespaces read・Codespaces lifecycle admin read/write・Metadata read・アカウント権限0を確認。秘密値は取得・記録しない。保存は本人報告で、API認証・稼働状態確認・実起動・制作画面接続は未検証。予算0ドル・超過停止は確認済み。
