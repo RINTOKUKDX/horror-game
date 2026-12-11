@@ -21,6 +21,9 @@ wait_http(){ for i in {1..90}; do http && return 0; sleep 1; done; journalctl -u
 say 'Prepare runner'
 ln -sf "$(command -v node)" /usr/bin/node
 useradd -m -s /bin/bash studio
+# Stand-in for the Codex CLI: only answers the sign-in status query (no model access exists here).
+printf '#!/bin/sh\ncase " $* " in *" login status "*) echo "Logged in using ChatGPT"; exit 0;; esac\nexit 1\n' >/usr/local/bin/codex
+chmod 755 /usr/local/bin/codex
 git config --system safe.directory '*'
 git clone -q --bare "$ws" "$remote"
 head=$(git -C "$ws" rev-parse HEAD)

@@ -61,7 +61,7 @@ async function check(force=false){
   await git(['fetch','--no-tags',URL,'+refs/heads/'+branch+':'+REF]);
   const next=await git(['rev-parse',REF]);
   if(!sha(next))throw Error('Invalid remote revision');
-  if(next!==current){await git(['merge-base','--is-ancestor',current,next]);const changed=await git(['diff','--name-only',current,next,'--','dev/ai-workspace/']);candidate=changed.split('\n').some(n=>/^dev\/ai-workspace\/[a-zA-Z0-9_.-]+\.(?:cjs|js|html|css|json)$/.test(n)&&!n.endsWith('/supervisor.cjs'))?next:null}
+  if(next!==current){await git(['merge-base','--is-ancestor',current,next]);const changed=await git(['diff','--name-only',current,next,'--','dev/ai-workspace/']);candidate=changed.split('\n').some(n=>/^dev\/ai-workspace\/[a-zA-Z0-9_.-]+\.(?:cjs|js|html|css|json)$/.test(n)&&!/\/(?:supervisor|recovery-backup)\.cjs$/.test(n))?next:null}
   else candidate=null;
   if(!force&&candidate&&candidate===failedTarget){publish({phase:'error',target:null,message:'前回の更新に失敗しました。現在の版を維持しています。更新確認で再確認できます'})}
   else{if(force||candidate!==failedTarget)failedTarget=null;publish({phase:candidate?'available':'idle',target:candidate,message:candidate?'新しい制作AIが利用できます':'最新版です'})}
