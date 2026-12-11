@@ -47,3 +47,17 @@ assert.equal(I.safeError({code:'EACCES'}),'試験領域の保存に失敗しま�
 const fsTrial=require('node:fs'),osTrial=require('node:os'),pathTrial=require('node:path');
 const tempTrial=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'studio-test-'));
 try{const st=I.store(tempTrial);st.set(proposed);assert.throws(()=>st.apply({id:p.id,hash:'wrong'}));assert.equal(fsTrial.existsSync(pathTrial.join(tempTrial,p.id)),false);const accepted=st.apply({id:p.id,hash:proposed.resultHash});assert.equal(accepted.status,'accepted');assert.equal(fsTrial.readFileSync(pathTrial.join(tempTrial,p.id,I.FILE),'utf8'),proposed.after);assert.equal(I.store(tempTrial).get().status,'accepted');assert.throws(()=>I.confirm({...proposed,file:'../state.json'},{id:p.id,hash:proposed.resultHash}));console.log('PASS: real isolated file write, readback, reload and scope guard')}finally{fsTrial.rmSync(tempTrial,{recursive:true,force:true})}
+
+const G=require('./game-draft.cjs');const fixture='var VERSION = "1.0.0"; var click = 14;';
+const gp=G.plan(M.fresh(),{stream:'horror-main',file:'assets/haptic/haptic.js',message:'変更'},bundle,()=>fixture);
+assert.throws(()=>G.plan(M.fresh(),{stream:'battle',file:gp.file,message:'x'},bundle,()=>fixture));
+assert.throws(()=>G.plan(M.fresh(),{stream:'horror-main',file:'../state.json',message:'x'},bundle,()=>fixture));
+const gr={...gp,status:'running'};
+assert.throws(()=>G.propose(gr,'{"edits":[{"old":"missing","new":"x"}]}'));
+assert.throws(()=>G.propose(gr,'{"edits":[{"old":"14","new":"("}]}'));
+const gd=G.propose(gr,'{"edits":[{"old":"14","new":"16"}]}');
+assert.throws(()=>G.confirm(gd,{id:gd.id,hash:gd.resultHash},fixture+' '));
+assert.throws(()=>G.confirm(gd,{id:gd.id,hash:'wrong'},fixture));
+const gtemp=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'game-draft-test-'));
+try{const gs=G.store(gtemp);gs.set(gd);assert.equal(gs.apply({id:gd.id,hash:gd.resultHash},fixture).status,'accepted');assert.equal(fsTrial.readFileSync(pathTrial.join(gtemp,gd.id,'haptic.js'),'utf8'),gd.after);assert.equal(G.store(gtemp).get().status,'accepted')}finally{fsTrial.rmSync(gtemp,{recursive:true,force:true})}
+console.log('PASS: real source draft scope, syntax, conflict, approval and disk persistence');

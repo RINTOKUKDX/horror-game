@@ -1,0 +1,16 @@
+'use strict';
+window.GameDraft=(()=>{
+ const $=id=>document.getElementById(id);let api,refresh,stream,j,blocked,working=false,error='',scope='';
+ function text(id,v){if($(id).textContent!==v)$(id).textContent=v}
+ function show(data,k,stop){stream=k;blocked=stop;const list=data.gameDraft?.files?.[k]||[];j=data.gameDraft?.job;const visible=list.length>0;$('game-draft').hidden=!visible;if(!visible)return;
+ const key=JSON.stringify(list);if(key!==scope){scope=key;$('game-file').replaceChildren(...list.map(f=>{const o=document.createElement('option');o.value=f;o.textContent=f;return o}))}
+ const mine=j?.stream===k?j:null,status=mine?.status||'none',active=j&&['planned','running','review'].includes(j.status);
+ text('game-status',error||({none:'対象を選び、変更指示を入力',planned:'対象と基準版を確認',running:'変更案を作成中',review:'差分と検査結果を確認',accepted:'非公開の変更済みソース保存成功（未公開）',failed:'変更案作成失敗',cancelled:'取消済み',interrupted:'中断'})[status]||status);
+ text('game-detail',mine?[mine.file,'基準版：'+mine.revision,'依頼：'+mine.request,mine.error||'',...(mine.diff||[]).map(e=>'変更前：\n'+e.old+'\n変更後：\n'+e.new),...(mine.tests||[])].filter(Boolean).join('\n'):'');
+ $('game-plan').disabled=blocked||working||!!active;
+ for(const [id,on] of [['game-run',status==='planned'],['game-accept',status==='review'],['game-cancel',['planned','review'].includes(status)]]){$(id).hidden=!on;$(id).disabled=blocked||working}
+ }
+ async function act(op,extra){if(blocked||working)return;working=true;error='';try{await api('/api/game-draft',{op,stream,...extra});await refresh()}catch(e){error=e.message;text('game-status',error)}finally{working=false}}
+ function connect(a,r){api=a;refresh=r;$('game-example').onclick=()=>{$('game-request').value='振動部品の click の長さを14msから16msへ変更し、部品のバージョンも更新してください。';};$('game-plan').onclick=()=>{const message=$('game-request').value.trim();if(!message){error='変更指示を入力してください';text('game-status',error);return}act('plan',{file:$('game-file').value,message})};$('game-run').onclick=()=>act('run',{id:j?.id});$('game-accept').onclick=()=>act('accept',{id:j?.id,hash:j?.resultHash});$('game-cancel').onclick=()=>act('cancel',{id:j?.id})}
+ return {show,connect,reportError:()=>error};
+})();
