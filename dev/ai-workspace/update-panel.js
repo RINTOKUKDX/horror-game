@@ -17,7 +17,7 @@ window.WorkspaceUpdate=(()=>{
   b.textContent=info.phase==='available'?'更新あり ↑':info.phase==='applying'||waiting?'更新中…':'更新確認';
   b.classList.toggle('available',info.phase==='available');
   b.disabled=inFlight||!!waiting||info.phase==='applying'||(blocked&&info.phase==='available');
-  msg.textContent=info.phase==='error'?info.message:info.phase==='applying'||waiting?'更新中。履歴は保存済みです。':info.message||'';
+  msg.textContent=info.phase==='error'?info.message:info.phase==='applying'||waiting?'更新中…':'';
  }
  function connect(api,before){
   b.onclick=async()=>{
@@ -27,7 +27,7 @@ window.WorkspaceUpdate=(()=>{
     if(!before()||!save({target:current.target,at:Date.now()}))throw Error('下書きを保存できないため更新を中止しました');
     waiting={target:current.target,at:Date.now()};
     try{await api('/api/update/apply',{target:waiting.target})}catch(e){if(e.status>=400&&e.status<500){waiting=null;save(null);throw e}}
-    if(waiting)msg.textContent='更新中。接続が一時切れても自動で再接続します。';
+    if(waiting)msg.textContent='更新中…';
    }catch(e){msg.textContent=e.message}
    finally{inFlight=false;b.disabled=!!waiting}
   };
