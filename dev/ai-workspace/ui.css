@@ -40,3 +40,6 @@ body:not(.playing)[data-preview-kind="portrait"] #preview-frame{width:min(100%,c
 
 /* v0.4.13: keep the working area free of action rows; integrated panel shares the preview document. */
 header #studio-actions{display:contents}header .head-actions{gap:4px}header .head-actions button{min-height:36px;padding:5px 7px;font-size:12px}header #ack{border-color:#c6a65f}body.integrated-adjustment:not(.playing) #preview-frame{flex:1 0 auto;min-height:calc(56.25vw + 190px);display:flex;flex-direction:column}body.integrated-adjustment:not(.playing) #preview-slot{flex:1;aspect-ratio:auto;min-height:0}body.integrated-adjustment #preview-caption{display:none}body.integrated-adjustment:not(.playing) #overview{overflow:auto}body.integrated-adjustment:not(.playing) #preview-frame[hidden]{display:none!important}
+
+/* v0.4.14: compact single-row tabs, no duplicated headings or status rows. */
+#tabbar{padding:2px 4px;gap:3px;border-top:0}#streams{padding:0;gap:4px}.tab-group{padding:2px;gap:0}.tab-row button{min-height:36px;padding:5px 8px}#overview{padding-block:0;gap:6px}body.playing #overview{gap:0}

@@ -15,10 +15,10 @@ window.RegistryUI=(()=>{
  }
  function render(data,active,cb){model=data;selected=active;callbacks=cb;const n=document.getElementById('streams');const changedActive=previousActive!==active;previousActive=active;
  const sig=JSON.stringify([data.registry,active,data.registry.projects.flatMap(p=>p.tabs.map(t=>[t.id,status(t)]))]);if(sig!==last){last=sig;const old=n.scrollLeft;n.replaceChildren();
- for(const p of data.registry.projects){const g=el('div','','tab-group');g.append(el('small',p.name));const row=el('div','','tab-row');g.append(row);
+ for(const p of data.registry.projects){const g=el('div','','tab-group');g.setAttribute('aria-label',p.name);const row=el('div','','tab-row');g.append(row);
  const hidden=p.tabs.filter(t=>!t.pinned&&status(t)==='attention').length;
  const m=button('⚙'+(hidden?' '+hidden:''),()=>cb.manage(p.id),'group-manage'+(hidden?' attention':''));m.setAttribute('aria-label',p.name+' 管理');if(!p.tabs.some(t=>t.main))row.append(m);
- for(const t of p.tabs.filter(t=>t.pinned)){const b=button(t.name+(status(t)==='attention'?' · 要確認':status(t)==='running'?' · 処理中':''),()=>cb.select(t.id),[active===t.id?'active':'',status(t)].join(' '));if(t.main){long(b,()=>cb.manage(p.id));b.title='長押しで管理'}b.dataset.tabId=t.id;row.append(b)}if(p.tabs.some(t=>t.main))row.append(m);n.append(g)}
+ for(const t of p.tabs.filter(t=>t.pinned)){const b=button(t.name,()=>cb.select(t.id),[active===t.id?'active':'',status(t)].join(' '));if(t.main){long(b,()=>cb.manage(p.id));b.title='長押しで管理'}b.setAttribute('aria-label',t.name+(status(t)==='attention'?' 要確認':status(t)==='running'?' 処理中':''));b.dataset.tabId=t.id;row.append(b)}if(p.tabs.some(t=>t.main))row.append(m);n.append(g)}
  n.scrollLeft=old;requestAnimationFrame(()=>{if(changedActive){const b=[...n.querySelectorAll('[data-tab-id]')].find(b=>b.dataset.tabId===active);if(b){const a=n.getBoundingClientRect(),q=b.getBoundingClientRect();if(q.left<a.left||q.right>a.right)n.scrollLeft+=q.left-a.left}}edges()})}
  if(manageId!==null&&!editing){const ms=JSON.stringify([manageId,data.registry,data.registry.projects.flatMap(p=>p.tabs.map(t=>[t.id,status(t)]))]);if(ms!==manageSig){manageSig=ms;drawManagement()}}
  }
