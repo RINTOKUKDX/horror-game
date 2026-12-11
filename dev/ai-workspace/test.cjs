@@ -28,3 +28,16 @@ assert.throws(()=>L.context(legacy,'evidence',()=>({...bundle,revision:'bad'})))
 assert(M.prompt(legacy,'evidence',{},bundle).includes(bundle.revision));
 assert(!M.prompt(legacy,'item-plan',turn).includes('fixture source'));
 console.log('PASS: project source scope, revision and missing-source guard');
+
+const I=require('./implementation-trial.cjs');
+const p=I.plan(M.fresh(),{stream:'horror-main',file:I.FILE,message:'文を変える'},'a'.repeat(40));
+assert.throws(()=>I.plan(M.fresh(),{stream:'baku-main',file:I.FILE,message:'x'},'a'.repeat(40)));
+assert.throws(()=>I.plan(M.fresh(),{stream:'horror-main',file:'../state.json',message:'x'},'a'.repeat(40)));
+const runningTrial={...p,status:'running'};
+assert.throws(()=>I.result(runningTrial,'{"message":"x","command":"bad"}'));
+assert.throws(()=>I.result(runningTrial,'{"message":"制作テスト"}'));
+const proposed=I.result(runningTrial,'{"message":"変更完了"}');
+assert.equal(proposed.status,'review');
+assert.throws(()=>I.confirm(proposed,{id:p.id,hash:'bad'}));
+assert.equal(I.confirm(proposed,{id:p.id,hash:proposed.resultHash}).status,'accepted');
+console.log('PASS: implementation trial scope, output validation and approval binding');

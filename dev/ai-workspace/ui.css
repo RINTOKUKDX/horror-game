@@ -10,3 +10,5 @@ html{height:100%;overflow:hidden}body{position:fixed;top:var(--visible-top,0px);
 
 /* 0.2.1: preserve space for mobile editing and safe-area padding. */
 #streams button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.manage-card>button{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}body.keyboard-tight #tabbar{display:none}body.keyboard-tight #management{padding:6px 10px}
+
+#implementation-panel{border-top:1px solid #555;margin-top:16px;padding-top:12px}#implementation-detail{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}#overview{overflow:auto;min-height:0}
