@@ -1,5 +1,38 @@
 # 共通AI制作環境 総合設計書
 
+## 制作AIの現在地・保存先（2026-12-11 JST、最優先の現行情報）
+
+**次のチャットはここから読む。以下は旧Codespaces案や初期設計ではなく、専用VPSで実際に導入した制作AIの所在と運用である。** 過去の記録は経緯として残す。
+
+| 項目 | 現行の所在・状態 |
+|---|---|
+| GitHubリポジトリ | RINTOKUKDX/horror-game |
+| 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
+| 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
+| ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
+| 登録最新版 | v0.4.5 / a9083929f4906db92ae6d751157bd00b457a4c17（実機の稼働版は未確認、v0.4.4実機合格済み） |
+| 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
+| 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
+| VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
+| 実際の更新版の展開先 | studioユーザーのホーム配下 .horror-ai-workspace-v1/supervisor/release-*（起動ごと・更新ごとに異なる。固定の初期版を編集しない） |
+| 稼働版記録 | 同じ supervisor ディレクトリの current（コミットSHA） |
+| 更新取得用Git | studioホーム配下 .horror-ai-workspace-v1/update-repo.git（bare repository） |
+| 会話・設定・制作データ | studioホーム配下 .horror-ai-workspace-v1/（state.json、game-drafts/、release-handoffs/、implementation-trial/、履歴） |
+| AI接続 | 既存ChatGPT契約によるCodex CLI認証済み。認証の値や内容は参照・転載しない |
+| スマホからの接続 | Tailscale Serveの本人専用HTTPS。公開Pagesとは別。個別のURLは公開GitHubには書かず、既存の本人用リンクまたは本人のTailscale端末一覧から取得 |
+| サーバー内部待受 | 127.0.0.1:8765（外部への直接公開・Funnelは禁止） |
+| ゲーム本体・正式資料 | mainブランチ。制作AIはmainから正式資料6件を同一コミットで取得するが、自身の更新はvps-studio-previewから取得 |
+
+標準配置は現行ブランチの vps-install.sh、vps-enable-updates.sh、supervisor.cjs、server.cjs、project-library.cjs を読んで確認したもの。実際のVPSファイル一覧をこのチャットから直接検査したものではない。個別接続先・認証値・実際のバックアップパスは公開資料に含めない。
+
+### 運用と次の一手
+- このChatGPTが制作AIのソースを更新し、vps-studio-previewへコミットする。版番号・更新日時・関連資料を更新。VPSの画面内更新で独立supervisorが検査・切替・失敗時復帰を行う。通常更新にSSHや再インストールは不要。
+- スマホで既存の制作AIを開く。本人用接続URLはチャットのリンクまたはTailscaleで確認し、勝手に公開しない。更新状況は画面の版・動作報告で確認。
+- 障害時に限りTermiusから既存のVPSへ接続する。読み取り確認の例は systemctl status horror-studio.service --no-pager、systemctl show horror-studio.service -p MainPID -p FragmentPath、sudo -iu studio cat /home/studio/.horror-ai-workspace-v1/supervisor/current。認証ファイル、会話ファイル、サービス環境変数の内容をチャットに貼らない。再導入スクリプトを無条件に実行しない。
+- v0.4.4までに、AIによる実ソース変更案、非公開保存、追加検査、GitHub試験ブランチ登録・復元を実機確認。mainへの変更なし。v0.4.5では作業履歴保存・新規編集入口を実装登録したが、本人の成功報告未取得。
+- 自己改修は保留し、ここで独立保守。通常制作の正式公開・汎用複数ファイル編集・継続認証・並行作業・添付素材・試遊連携は未完成。初期認証や成功済み試験を繰り返さず、実用化を続ける。本人操作不要なら説明だけで停止しない。画面は次の操作を一つに絞る。
+
+
 設計版 0.1.0 / 2026-12-10 16:33 JST
 状態：構想の取りまとめ・段階的制作開始。ここに記す機能は特記しない限り未実装。ユーザーの希望と、実装方式の提案・検証条件を区別する。正式名称は未定。
 対象：スマートフォンだけで複数のゲーム・アプリを制作する所有者専用の非公開環境。作品の一般利用者向け機能とは独立させる。
