@@ -14,3 +14,5 @@ html{height:100%;overflow:hidden}body{position:fixed;top:var(--visible-top,0px);
 #implementation-panel{border-top:1px solid #555;margin-top:16px;padding-top:12px}#implementation-detail{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}#overview{overflow:auto;min-height:0}
 
 #report-copy{font-size:12px;white-space:nowrap}header{flex-wrap:wrap;gap:4px}.head-actions{flex-wrap:wrap}#notice textarea{background:#252525;color:#eee;min-height:110px}
+
+#report-box{position:absolute;inset:0;z-index:20;background:#202020;padding:20px;overflow:auto}#report-text{height:50vh;max-height:50vh;border:1px solid #666;background:#292929;user-select:text;-webkit-user-select:text}#report-box button{margin:8px 6px 8px 0}#implementation-detail,.message{user-select:text;-webkit-user-select:text}

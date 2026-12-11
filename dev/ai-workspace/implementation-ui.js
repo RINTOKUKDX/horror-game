@@ -3,8 +3,8 @@ window.ImplementationTrial=(()=>{
  const $=id=>document.getElementById(id);let api,refresh,current,stream,blocked=false,working=false,visible=false,error='';
  function show(data,k,stop){stream=k;blocked=stop;visible=!!data?.implementation&&k==='horror-main';$('implementation-panel').hidden=!visible;if(!visible)return;
  current=data.implementation.job;const j=current;const status=j?.status||'none';
- $('implementation-status').textContent=error||({none:'試験用ファイルだけを変更します',planned:'対象と基準版を確認して実行してください',running:'AIが変更案を作成中',review:'差分を確認してください',accepted:'隔離された試験ファイルへの反映完了',failed:'変更案の作成に失敗',interrupted:'処理中断',cancelled:'取消済み'})[status]||status;
- $('implementation-detail').textContent=j?['対象：'+j.file,'基準版：'+j.revision,'依頼：'+j.request,j.error||'',j.after?'変更前：\n'+j.before+'\n変更後：\n'+j.after:'',...(j.tests||[])].filter(Boolean).join('\n'):'';
+ const label=error||({none:'試験用ファイルだけを変更します',planned:'対象と基準版を確認して実行してください',running:'AIが変更案を作成中',review:'差分を確認してください',accepted:'隔離された試験ファイルへの反映完了',failed:'変更案の作成に失敗',interrupted:'処理中断',cancelled:'取消済み'})[status]||status;if($('implementation-status').textContent!==label)$('implementation-status').textContent=label;
+ const detail=j?['対象：'+j.file,'基準版：'+j.revision,'依頼：'+j.request,j.error||'',j.after?'変更前：\n'+j.before+'\n変更後：\n'+j.after:'',...(j.tests||[])].filter(Boolean).join('\n'):'';if($('implementation-detail').textContent!==detail)$('implementation-detail').textContent=detail;
  $('implementation-plan').disabled=blocked||working||['running','planned','review'].includes(status);
  $('implementation-run').hidden=status!=='planned';$('implementation-accept').hidden=status!=='review';$('implementation-cancel').hidden=!['planned','review'].includes(status);
  for(const id of ['implementation-run','implementation-accept','implementation-cancel'])$(id).disabled=blocked||working;
