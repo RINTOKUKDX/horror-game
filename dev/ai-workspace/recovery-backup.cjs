@@ -1,5 +1,5 @@
 'use strict';
-// Recovery prototype v1.4-trial, 2026-12-12 JST. Offline component; caller must stop writers.
+// Recovery prototype v1.6-trial, 2026-12-12 JST. Offline component; caller must stop writers.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const names=Object.freeze(['state.json','state-before-v0.2.0.json','vps-session.json','game-drafts','attachments','implementation-trial','multi-releases','bakusoku-releases','release-handoffs']);
 function exists(p){try{fs.lstatSync(p);return true}catch(e){if(e.code==='ENOENT')return false;throw e}}
@@ -34,4 +34,18 @@ function restore(data,folder){
  verify(data,m);fs.rmdirSync(staging);fs.unlinkSync(marker);return quarantine;
 }
 function pending(data){const p=path.join(data,'.recovery-pending.json');return exists(p)?JSON.parse(fs.readFileSync(p,'utf8')).backup:null}
-module.exports={snapshot,restore,pending,names};
+// Only successful-update snapshots explicitly marked by this component are eligible for cleanup.
+// Failed updates, unmarked snapshots and quarantines remain untouched.
+function retainSuccessful(root,folder,keep=2){
+ if(!Number.isInteger(keep)||keep<2)throw Error('Invalid retention');
+ if(path.dirname(folder)!==root||!path.basename(folder).startsWith('data-backup-')||!fs.lstatSync(folder).isDirectory())throw Error('Invalid snapshot');
+ verify(folder,JSON.parse(fs.readFileSync(path.join(folder,'manifest.json'),'utf8')));
+ fs.writeFileSync(path.join(folder,'success.json'),JSON.stringify({at:Date.now()}),{mode:0o600,flag:'wx'});
+ const candidates=[];
+ for(const n of fs.readdirSync(root)){if(!/^data-backup-[A-Za-z0-9]+$/.test(n))continue;const p=path.join(root,n);if(!fs.lstatSync(p).isDirectory())continue;
+ try{const m=JSON.parse(fs.readFileSync(path.join(p,'success.json'),'utf8'));if(Number.isFinite(m.at))candidates.push({p,at:m.at})}catch(_){}}
+ candidates.sort((a,b)=>b.at-a.at||a.p.localeCompare(b.p));
+ const protectedSet=new Set([folder,...candidates.filter(c=>c.p!==folder).slice(0,keep-1).map(c=>c.p)]);
+ for(const c of candidates)if(!protectedSet.has(c.p))fs.rmSync(c.p,{recursive:true,force:false});
+}
+module.exports={snapshot,restore,pending,names,retainSuccessful};

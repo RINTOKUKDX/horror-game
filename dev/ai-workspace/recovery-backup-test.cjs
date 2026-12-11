@@ -16,6 +16,10 @@ try{
  assert(injected);assert.equal(R.pending(data),b);assert(!fs.existsSync(path.join(data,'state.json')));
  R.restore(data,R.pending(data));assert.equal(R.pending(data),null);assert.equal(fs.readFileSync(path.join(data,'state.json'),'utf8'),'original');
  console.log('PASS: interrupted restore marker and retry');
+ const generations=[];
+ for(let i=0;i<3;i++){const g=R.snapshot(data,back);generations.push(g);R.retainSuccessful(back,g)}
+ assert.equal(generations.filter(g=>fs.existsSync(g)).length,2);assert(fs.existsSync(generations[2]));assert(fs.existsSync(b));assert(fs.existsSync(q));
+ console.log('PASS: retain two successful generations, preserve unmarked backups and quarantine');
  fs.writeFileSync(path.join(b,'state.json'),'bad backup');assert.throws(()=>R.restore(data,b));assert.equal(fs.readFileSync(path.join(data,'state.json'),'utf8'),'original');
  fs.symlinkSync(path.join(data,'state.json'),path.join(data,'attachments','link'));assert.throws(()=>R.snapshot(data,back));
  console.log('PASS: restore binary and text data, absent entries, quarantine, corrupt backup rejection, symlink rejection');

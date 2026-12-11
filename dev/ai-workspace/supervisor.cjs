@@ -1,5 +1,5 @@
 'use strict';
-// Stable owner-only supervisor v1.5-trial (2026-12-12 JST). VPS and Codespaces, fixed child commands.
+// Stable owner-only supervisor v1.6-trial (2026-12-12 JST). VPS and Codespaces, fixed child commands.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn,execFile}=require('node:child_process'),{promisify}=require('node:util');
 const exec=promisify(execFile);
@@ -100,6 +100,7 @@ async function apply(target){
   if(vps){backup=Recovery.snapshot(data,root);mark(oldCommit,target,backup)}
   step='switch';switched=true;publish({phase:'applying',target,message:'新版へ切り替え中'});
   current=target;await start(next,target);step='record';recordCurrent(target);if(vps)clearTransaction();release=next;candidate=null;failedTarget=null;console.log('UPDATE SUCCESS '+target);
+  if(vps&&backup)try{Recovery.retainSuccessful(root,backup)}catch(e){diagnostic('retention',e)}
   publish({phase:'idle',target:null,message:'更新完了'});
   if(oldRelease&&oldRelease!==release)try{fs.rmSync(oldRelease,{recursive:true,force:true})}catch(_){};
  }catch(e){
