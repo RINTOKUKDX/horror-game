@@ -44,3 +44,6 @@
 
 ### PC不要の署名代替案
 - 2026-12-11 JST：所有者から、PC操作を繰り返せない・スマホのみで進めたいとの再確認。PCを前提とした非公開Codespace署名手順を保留。代替案はF-Droid配布のオープンソースApp Managerの非rootモード、APK Signingの専用鍵生成、AdvancedのBKS KeyStoreエクスポートによる非公開バックアップ、Installerの署名付きインストール。root/ADB・不要な権限は付与せず、GitHubトークンを署名アプリに入力しない。既存v0.2.2未署名APK（run 48671810810、artifact 16466214806）を取得し、ZIP展開後15,544 bytes、SHA256 54cabcf9e66b3bfb8a3f3f8b3dfde5b16d7a7ed3dc12a74649606ca8e8d36cda 一致を確認。Android端末での代替署名・鍵保護/復元・インストールは未検証、所有者の選択待ち。既存環境と予算は変更しない。参考：https://muntashir.dev/AppManager/en/ （2.6.4、2.6.5、2.6.6.5、2.6.9.3）、https://f-droid.org/packages/io.github.muntashirakon.AppManager/ 。
+
+### 端末内署名準備の実機結果
+- 2026-12-11 JST：App Manager 4.1.1の実機起動、RSA署名証明書の生成を画面で確認。所有者はキーストアのパスワード保管と端末内BKSエクスポート完了を報告。別媒体への保管・復元検証、正式APK署名・インストールは未完了。秘密情報や保存先実パスは記録しない。次は署名方式v1/v2の確認とInstallerのSign APK設定。トークンは正式版導入後に発行する。
