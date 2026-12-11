@@ -10,7 +10,7 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | v0.4.5 / a9083929f4906db92ae6d751157bd00b457a4c17（実機の稼働版は未確認、v0.4.4実機合格済み） |
+| 登録最新版 | v0.4.6 / 29d7e77cc08436021e402e182e443231a64e7f5a（実機の稼働版は未確認、v0.4.4実機合格済み） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
 | VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
@@ -24,6 +24,9 @@
 | ゲーム本体・正式資料 | mainブランチ。制作AIはmainから正式資料6件を同一コミットで取得するが、自身の更新はvps-studio-previewから取得 |
 
 標準配置は現行ブランチの vps-install.sh、vps-enable-updates.sh、supervisor.cjs、server.cjs、project-library.cjs を読んで確認したもの。実際のVPSファイル一覧をこのチャットから直接検査したものではない。個別接続先・認証値・実際のバックアップパスは公開資料に含めない。
+
+### 2026-12-11 JST：v0.4.6 通常画面整理
+- 試験指示自動入力とGitHub試験登録・復元の通常画面UIを削除。旧実装試験は未完了の場合のみその他に表示。動作報告をその他に移動。非公開保存済み作業は試験登録を要求せず履歴へ進める。試験API、保存データ、認証、更新管理は保持。JS構文とDOM参照検査合格。VPS更新・実機未確認。
 
 ### 運用と次の一手
 - このChatGPTが制作AIのソースを更新し、vps-studio-previewへコミットする。版番号・更新日時・関連資料を更新。VPSの画面内更新で独立supervisorが検査・切替・失敗時復帰を行う。通常更新にSSHや再インストールは不要。
