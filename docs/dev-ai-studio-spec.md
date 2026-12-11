@@ -10,7 +10,7 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | v0.4.9 / b5c495edfa6d9c8661cdc6aeb8531120be6fae31（実機未確認、v0.4.6画面更新確認済み） |
+| 登録最新版 | v0.4.10 / b00b77d5b46997fdb901099a5730b5a334e07a40（実機未確認、v0.4.6画面更新確認済み） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
 | VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
@@ -37,6 +37,9 @@
 
 ### v0.4.9 チャット入力欄補正
 - 2026-12-11 16:38 JST：所有者画像でAIチャット初回キーボード表示時に入力欄が画面途中に浮き、閉じると復帰する現象を確認。高さ計算とflex配置の不整合を仮説として、ブラウザ標準のキーボード縮小を利用し、表示直後の複数回再計算、チャットの残り高さ確保と入力欄下端配置を追加。JS構文と高さ計算4ケース合格。実機の原因確定・修正効果は未確認。会話・認証・試遊は変更なし。
+
+### v0.4.10 共通プレビュー
+- 2026-12-11 JST：所有者承認により、共通プレビューをタブ別のなし・縦・横・縦横設定へ拡張。既存horror公開ページとbakusoku本体を既定接続、管理画面で相対HTMLパスを登録・変更・非表示にできる。縦は全画面表示ボタン、横対応は回転試遊、試遊中の常設戻るボタンは非表示。history/popstateとfullscreenchangeによるAndroid戻る対応を実装。埋め込み画面を試遊開始・終了時に再読み込みしない。パス制限・構文・登録保存と不正パス4件の拒否を検査済み。公開ページ実在・表示、Android戻る・回転・試遊状態保持の実機確認は未実施。AIによる新規画面・調整項目生成と自動登録、未公開試遊、別リポジトリ編集は未完成。
 
 ### 運用と次の一手
 - このChatGPTが制作AIのソースを更新し、vps-studio-previewへコミットする。版番号・更新日時・関連資料を更新。VPSの画面内更新で独立supervisorが検査・切替・失敗時復帰を行う。通常更新にSSHや再インストールは不要。
