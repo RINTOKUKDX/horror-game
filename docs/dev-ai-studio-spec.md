@@ -10,7 +10,7 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | v0.4.14 / 76d911f815e410fcefe7d8caf3fe567f2b12c7c6（実機未確認） |
+| 登録最新版 | v0.4.15 / d2fb077704b8ebeffc5e4df4648640c0550a231b（実機未確認） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
 | VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
@@ -52,6 +52,9 @@
 
 ### v0.4.14 作業面積優先
 - 2026-12-11 17:44 JST：所有者指示により制作AI v0.4.14 で通常画面の重複タイトル・返信結果確認待ち表示・下部タブのアプリ名見出し・要確認/処理中の接尾辞を削除。タブの色による通知、アクセシビリティ名、上部確認完了操作、管理機能は保持。タブ周辺の余白と境界線を削減し作業面積を優先。構文・DOM参照検査済み、VPS適用と実機表示は未確認。
+
+### v0.4.15 全画面PWA
+- 2026-12-11 JST：所有者承認により制作AI v0.4.15 に全画面PWA起動を追加。manifest display fullscreen・orientation any・同一オリジンの固定start_url、アイコン、対応ブラウザでのインストール操作をその他に追加。既存更新管理が配布できるjson/js/cjs/htmlのみ使用し、Service Workerやキャッシュ・更新機構の追加なし。インストール済み表示ではタップ全画面要求と試遊時の追加Fullscreen API要求を抑制し、回転・戻るの試遊状態は維持。既存認証・データ・Tailscale接続・更新機能を変更しない。構文とmanifest静的検査済み。VPS適用、Chromeのインストール可否、システムバー非表示、既存認証の共有、回転・戻るは実機未確認。端末による制約あり。公開Pages側はアプリコード変更なし。
 
 ### 運用と次の一手
 - このChatGPTが制作AIのソースを更新し、vps-studio-previewへコミットする。版番号・更新日時・関連資料を更新。VPSの画面内更新で独立supervisorが検査・切替・失敗時復帰を行う。通常更新にSSHや再インストールは不要。
