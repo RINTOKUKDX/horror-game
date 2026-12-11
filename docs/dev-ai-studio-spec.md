@@ -4,6 +4,7 @@
 
 **次のチャットはここから読む。以下は旧Codespaces案や初期設計ではなく、専用VPSで実際に導入した制作AIの所在と運用である。** 過去の記録は経緯として残す。
 
+- 2026-12-11 JST：制作AI v0.4.18。未公開試遊をsrcdocから期限付き・本人認証付きHTTP文書に変更し、独立CSP sandbox allow-scripts（同一オリジン権限なし）と親frame-srcを設定。試遊UIの静的配信漏れを修正。試遊設定なしのタブで新規HTMLが1件なら非公開マッピングを自動登録、選択登録と上部起動を追加。公開版マッピングを上書きしない。調整UIはAIにHTML内の実動作・初期値・範囲・復元を作るよう指示追加（生成実績なし）。構文・DOM参照検査済み、VPS実機・HTTP認証・試遊・調整動作未確認。外部モジュール等の制約残存。正式公開・他アプリ・並行・添付・自己改修未完成。
 - 2026-12-11 JST：所有者は途中のスマホ確認を省きまとめて実装・確認する方式を承認。制作AI v0.4.17 にタブ別の承認済み複数ファイル変更を時系列で重ねる継続編集、元正式ファイルのハッシュ競合検出、HTML選択式の未公開試遊を追加。試遊はallow-scriptsのみのsrcdoc iframe、既存JS/CSSのインライン化と公開素材参照、認証・正式ソースへの書込みなし。外部モジュール、fetchによる未公開データ取得、ゲーム保存、親CSPとの適合は未確認・制約あり。構文検査済み、Nodeテスト・VPS・実機未確認。正式反映、試遊自動登録、調整パネル自動生成、他アプリ、並行作業、添付、自己改修は未完成。
 
 | 項目 | 現行の所在・状態 |
@@ -12,7 +13,7 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | v0.4.17 / 75e6ad7a1582c69e9dd4e4fbc04920ccc69693c2（実機未確認） |
+| 登録最新版 | v0.4.18 / 37010b8b65d08cfce141fdddc5dcf5ff0fe2e543（実機未確認） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
 | VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と導入済み更新管理プログラム vps-supervisor.cjs） |
