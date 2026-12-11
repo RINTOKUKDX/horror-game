@@ -1,0 +1,15 @@
+'use strict';
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),assert=require('node:assert/strict'),R=require('./recovery-backup.cjs');
+const root=fs.mkdtempSync(path.join(os.tmpdir(),'recovery-trial-')),data=path.join(root,'data'),back=path.join(root,'back');fs.mkdirSync(data);fs.mkdirSync(back);
+try{
+ fs.writeFileSync(path.join(data,'state.json'),'original');fs.writeFileSync(path.join(data,'vps-session.json'),'fixture session');
+ for(const n of ['game-drafts','attachments','multi-releases','release-handoffs','implementation-trial']){fs.mkdirSync(path.join(data,n));fs.writeFileSync(path.join(data,n,'fixture'),Buffer.from([0,1,255]))}
+ const b=R.snapshot(data,back);
+ fs.writeFileSync(path.join(data,'state.json'),'damaged');fs.rmSync(path.join(data,'attachments'),{recursive:true});fs.mkdirSync(path.join(data,'bakusoku-releases'));fs.writeFileSync(path.join(data,'game-drafts','fixture'),'damaged');
+ const q=R.restore(data,b);assert.equal(fs.readFileSync(path.join(data,'state.json'),'utf8'),'original');assert.equal(fs.readFileSync(path.join(data,'vps-session.json'),'utf8'),'fixture session');
+ for(const n of ['game-drafts','attachments','multi-releases','release-handoffs','implementation-trial'])assert.deepEqual(fs.readFileSync(path.join(data,n,'fixture')),Buffer.from([0,1,255]));
+ assert(!fs.existsSync(path.join(data,'bakusoku-releases')));assert.equal(fs.readFileSync(path.join(q,'state.json'),'utf8'),'damaged');
+ fs.writeFileSync(path.join(b,'state.json'),'bad backup');assert.throws(()=>R.restore(data,b));assert.equal(fs.readFileSync(path.join(data,'state.json'),'utf8'),'original');
+ fs.symlinkSync(path.join(data,'state.json'),path.join(data,'attachments','link'));assert.throws(()=>R.snapshot(data,back));
+ console.log('PASS: restore binary and text data, absent entries, quarantine, corrupt backup rejection, symlink rejection');
+}finally{fs.rmSync(root,{recursive:true,force:true})}
