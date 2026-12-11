@@ -2,7 +2,8 @@ name: Studio recovery isolated trial
 on:
   push:
     branches: [studio-recovery-trial]
-    paths: ['dev/ai-workspace/**', '.github/workflows/studio-recovery-trial.yml']
+    paths: ['dev/ai-workspace/**', '.github/workflows/studio-recovery-trial.yml', '.github/scripts/studio-installer-fixture.sh']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -21,5 +22,19 @@ jobs:
           node-version: '22'
       - run: node --check recovery-backup.cjs && node --check recovery-backup-test.cjs
       - run: node recovery-backup-test.cjs
-
       - run: node --check supervisor.cjs && node supervisor-fixture-test.cjs
+  installer:
+    # Disposable runner with real systemd: production-like layout, unmodified installer script.
+    needs: recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bash -n dev/ai-workspace/vps-repair-updater.sh
+      - run: sudo --preserve-env=GITHUB_WORKSPACE,PATH bash .github/scripts/studio-installer-fixture.sh
