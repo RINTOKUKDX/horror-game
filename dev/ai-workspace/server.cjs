@@ -1,5 +1,5 @@
 'use strict';
-// v0.4.23 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.4.24 2026-12-11 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
@@ -8,7 +8,7 @@ const Multi=require('./multi-draft.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
-const VERSION='0.4.23',PORT=8765;
+const VERSION='0.4.24',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -118,11 +118,14 @@ const srv=http.createServer(async(req,res)=>{
   const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const releases=Release.store(path.join(dir,target.id==='horror'?'multi-releases':'bakusoku-releases'));
   try{
    if(b.op==='list')return send(res,200,{items:releases.list(b.stream).map(Release.summary)});
-   if(b.op==='prepare'){const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);return send(res,200,Release.summary(releases.set(Release.prepare(b.stream,source.revision,changes,target.name))))}
+   if(b.op==='prepare'){const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);return send(res,200,Release.summary(releases.set(Release.prepare(b.stream,source.revision,changes,target.name,Multi.activeSnapshots(draftDir(),b.stream).map(j=>j.id)))))}
    const j=releases.get(b.id);if(j.stream!==b.stream||j.digest!==b.digest||(j.repository||'RINTOKUKDX/horror-game')!==target.name)return send(res,409,{error:'承認対象不一致'});
+   if(b.op==='restore-prepare'){const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision);if(Multi.overlay(draftDir(),b.stream).length)throw Error('未公開変更を先に整理してください');return send(res,200,Release.summary(releases.set(Release.recovery(j,source.revision,p=>Multi.read(sourceRepo,source.revision,p,paths)))))}
+   const finalize=result=>{if(result.status!=='registered'||result.finalized)return result;if(!Array.isArray(result.snapshotIds))return result;Multi.retire(draftDir(),b.stream,result.snapshotIds);return releases.set({...result,finalized:true})};
+   if(b.op==='finalize'){return send(res,200,Release.summary(finalize(j)))}
    const api=P.client(b.token,target.name);delete b.token;publishing=true;
    try{
-    if(b.op==='publish'){const result=await Release.publish(j,api,x=>releases.set(x));return send(res,200,Release.summary(result))}
+    if(b.op==='publish'){if(j.status==='registered')return send(res,200,Release.summary(finalize(j)));if(!j.restores){const current=Multi.activeSnapshots(draftDir(),b.stream).map(x=>x.id);if(JSON.stringify(current)!==JSON.stringify(j.snapshotIds))throw Error('公開準備後に変更が追加されています。再準備してください')}else if(Multi.overlay(draftDir(),b.stream).length)throw Error('未公開変更があります');const result=await Release.publish(j,api,x=>releases.set(x));return send(res,200,Release.summary(finalize(result)))}
     if(b.op==='pages'){const result=releases.set({...j,pages:await Release.pages(j,api)});return send(res,200,Release.summary(result))}
     return send(res,400,{error:'対象外'});
    }finally{publishing=false}
@@ -151,7 +154,7 @@ const srv=http.createServer(async(req,res)=>{
  if(j.kind==='multi'&&['publish-trial','handoff','check'].includes(b.op))return send(res,400,{error:'複数ファイルの正式公開は未接続です'});
  if(b.op==='publish-trial'&&j.status==='accepted'){
  if(b.hash!==j.resultHash||j.publishTrial?.status==='passed')return send(res,409,{error:'確認対象が変わりました'});
- P.validate(j);const api=P.client(b.token);delete b.token;publishing=true;
+ if(children.size)return send(res,409,{error:'AI処理中は公開できません'});P.validate(j);const api=P.client(b.token);delete b.token;publishing=true;
  try{await P.run(j,api,publishTrial=>game.set({...j,publishTrial}));return send(res,200,{ok:true})}finally{publishing=false}
  }
  if(b.op==='handoff'&&j.status==='accepted'){if(b.hash!==j.resultHash)return send(res,409,{error:'確認対象が変わりました'});const source=latest();const handoff=H.save(path.join(dir,'release-handoffs'),j,read(source.revision,j.file),source.revision);game.set({...j,handoff});return send(res,200,{ok:true})}

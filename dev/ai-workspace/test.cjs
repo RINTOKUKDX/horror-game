@@ -73,7 +73,7 @@ const archiveTemp=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'draft-his
 
 const Multi=require('./multi-draft.cjs');
 const mp=Multi.plan(M.fresh(),{stream:'evidence',message:'複数変更'},bundle);
-assert.throws(()=>Multi.plan(M.fresh(),{stream:'baku-main',message:'x'},bundle));
+assert.equal(Multi.plan(M.fresh(),{stream:'baku-main',message:'x'},bundle).stream,'baku-main');
 for(const bad of ['../state.json','dev/ai-workspace/server.cjs','assets/../x.js','assets/.hidden/x.js','.github/x.js','assets/x.exe'])assert(!Multi.allowed(bad));
 const mr={...mp,status:'running'},mf={'assets/a.js':'var n=1;','tools/a.html':'<p>old</p>'},mread=p=>mf[p]??null;
 const proposal=JSON.stringify({files:[{path:'assets/a.js',edits:[{old:'n=1',new:'n=2'}]},{path:'tools/a.html',edits:[{old:'old',new:'new'}]},{path:'assets/new.js',create:'var x=3;'}]});
@@ -83,3 +83,5 @@ assert.throws(()=>Multi.propose(mr,JSON.stringify({files:[{path:'assets/a.js',cr
 assert.throws(()=>Multi.propose(mr,JSON.stringify({files:[{path:'assets/new.js',create:'var ='}]}),mread));
 const mt=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'multi-test-'));try{const accepted=Multi.confirm(md,{id:md.id,hash:md.resultHash},mread);Multi.save(mt,accepted);assert.equal(JSON.parse(fsTrial.readFileSync(pathTrial.join(mt,'multi-snapshots',md.id+'.json'),'utf8')).changes.length,3);assert.deepEqual(Multi.save(mt,accepted),accepted)}finally{fsTrial.rmSync(mt,{recursive:true,force:true})}
 console.log('PASS: multi-file create/edit, scope, conflict, approval, snapshot');
+
+const releaseTest=require('./multi-release.cjs');const rt=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'release-retire-'));try{const accepted=Multi.confirm(md,{id:md.id,hash:md.resultHash},mread);Multi.save(rt,accepted);const ids=Multi.activeSnapshots(rt,'evidence').map(j=>j.id);assert.deepEqual(ids,[accepted.id]);const prepared=releaseTest.prepare('evidence',bundle.revision,Multi.overlay(rt,'evidence'),'RINTOKUKDX/horror-game',ids);assert.deepEqual(prepared.snapshotIds,ids);Multi.retire(rt,'evidence',ids);assert.equal(Multi.overlay(rt,'evidence').length,0);assert(fsTrial.existsSync(pathTrial.join(rt,'multi-snapshots',accepted.id+'.json')));Multi.retire(rt,'evidence',ids);assert.throws(()=>Multi.retire(rt,'battle',ids));assert.throws(()=>releaseTest.recovery({...prepared,status:'registered',commit:bundle.revision},bundle.revision,()=>''));}finally{fsTrial.rmSync(rt,{recursive:true,force:true})}console.log('PASS: registered snapshot retirement preserves originals and rejects wrong streams');
