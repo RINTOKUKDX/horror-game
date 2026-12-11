@@ -1,0 +1,23 @@
+name: Studio recovery isolated trial
+on:
+  push:
+    branches: [studio-recovery-trial]
+    paths: ['dev/ai-workspace/recovery-backup*', '.github/workflows/studio-recovery-trial.yml']
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: dev/ai-workspace
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check recovery-backup.cjs && node --check recovery-backup-test.cjs
+      - run: node recovery-backup-test.cjs
