@@ -4,6 +4,7 @@
 
 **次のチャットはここから読む。以下は旧Codespaces案や初期設計ではなく、専用VPSで実際に導入した制作AIの所在と運用である。** 過去の記録は経緯として残す。
 
+- 2026-12-12 09:46 JST：画面内更新で v0.4.30 へ更新成功（所有者の診断結果）。新しい独立更新管理 v1.7 経由の初の実更新で、更新管理 接続/idle、認証 verified、保存 readable、更新バックアップ 成功1・その他0・退避0（約0 MiB）、ディスク空き 42,028 MiB、メモリ空き概算 3,342/3,910 MiB。実VPSで、バックアップ作成→60秒の動作確認→確定→世代記録までの正常系を確認。異常時の自動復帰は実VPSでは未発生（CIのみ確認）。PDF抽出ツール pdftotext はVPSに無い（文字PDF添付は読めない）。導入は本人の apt 操作1回（poppler-utils、Ubuntu標準パッケージ・無料）で可能、未実施。
 - 2026-12-12 09:27 JST：本人のVPS実行で導入スクリプト v0.3.1 が `SUPERVISOR INSTALL OK 0c3c6ce2e259ed102c4676ccde450aec3653c679` を表示（所有者報告）。直前の curl 接続失敗の行は起動待ち中の確認表示で、その後HTTP応答・同一プロセス継続を確認して成功判定。独立更新管理 v1.7 がVPSで稼働開始（コミット別フォルダから起動）。次はスマホで画面内更新（v0.4.30）と診断画面の確認。
 - 2026-12-12 04:03 JST：本人がVPSで導入1行を実行。取得後、導入スクリプト v0.3.0 がログファイルの chmod で失敗し停止（ログ作成前に権限変更していた順序の誤り。導入前の段階のため変更なし）。v0.3.1（0c3c6ce2e259ed102c4676ccde450aec3653c679）で修正、総合CI run 48854090214 全工程合格（初回ログ作成も試験に追加）。同じ1行の再実行待ち。
 - 2026-12-12 JST：制作AI v0.4.30（3e0d1add0b0c03cbfc7e189d8558ff936bf5b9d8）。診断画面に、ディスク空き、更新バックアップの成功世代・その他（失敗等）・退避の件数と合計容量、PDF抽出ツール（pdftotext）の有無を追加。空き1GB未満で警告文。個別パスは出さない。総合CI run 48851395094 全工程合格（回帰・PDF・Chromium・復元部品・実supervisor・実systemd導入試験）。これによりVPSのpdftotext有無と容量監視は、更新後にスマホの診断画面で確認できる（端末操作不要）。VPS適用・実機未確認。
@@ -37,7 +38,7 @@
 | 制作AIの開発・更新元ブランチ | vps-studio-preview（mainではない） |
 | 制作AIソース | dev/ai-workspace/（上記ブランチ内。server.cjs、index.html、ui.js、各独立部品） |
 | ソースへのリンク | https://github.com/RINTOKUKDX/horror-game/tree/vps-studio-preview/dev/ai-workspace |
-| 登録最新版 | 制作AI v0.4.30＋独立更新管理 v1.7 / 3e0d1add0b0c03cbfc7e189d8558ff936bf5b9d8（総合CI合格、実機未確認） |
+| 登録最新版 | 制作AI v0.4.30＋独立更新管理 v1.7 / 0c3c6ce2e259ed102c4676ccde450aec3653c679（総合CI合格、2026-12-12 09:46 JST VPS適用・画面内更新・診断を確認） |
 | 稼働ホスト | XServer VPSクラウド、4GB、Ubuntu 24.04.5 LTS、非特権ユーザー studio、Node.js / Codex CLI 導入済み |
 | 起動管理 | systemd の horror-studio.service、独立更新管理プロセス supervisor |
 | VPSインストール標準位置 | /opt/horror-studio-preview/（初期版と旧更新管理 vps-supervisor.cjs。v0.3.0導入スクリプト適用後はコミット別の supervisor-<コミット>/ に supervisor.cjs・runtime.cjs・recovery-backup.cjs を置き、systemd drop-in 20-update-supervisor.conf がそれを指す。2026-12-12 09:27 JST 適用済み） |

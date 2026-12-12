@@ -2,7 +2,7 @@
 
 
 ## 制作AIの現行情報（2026-12-11 JST）
-- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.30＋独立更新管理v1.7（3e0d1ad、総合CI全ステップ合格、v1.7はVPS導入済み・v0.4.30は画面内更新待ち）、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
+- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.30＋独立更新管理v1.7（0c3c6ce、総合CI全ステップ合格、2026-12-12 VPS適用・画面内更新確認済み）、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
 
 
 ## 制作AIのUI方針
