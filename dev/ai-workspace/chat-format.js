@@ -3,6 +3,9 @@
 // Builds DOM nodes with textContent only (no innerHTML), so reply text can never inject markup.
 // Supports: # headings, 【見出し】 lines, **bold**, `code`, ``` code blocks, - * ・ bullets, 1. numbered lists, paragraphs.
 (()=>{
+ // One-tap copy (v0.5.2). Falls back to selecting the text when the clipboard is unavailable.
+ async function copy(text,btn){try{await navigator.clipboard.writeText(text);btn.textContent='コピーしました'}catch(_){const r=document.createRange();r.selectNodeContents(btn.previousSibling||btn.parentNode);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);btn.textContent='選択しました'}setTimeout(()=>{btn.textContent='コピー'},1500)}
+ function copyButton(get){const b=document.createElement('button');b.type='button';b.className='md-copy';b.textContent='コピー';b.onclick=e=>{e.stopPropagation();copy(get(),b)};return b}
  function inline(parent,text){
   // **bold** and `code`; everything else stays plain text.
   const re=/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;let last=0,m;
@@ -15,7 +18,7 @@
   const close=()=>{list=null;para=null};
   for(const raw of lines){
    if(code){if(/^\s*```/.test(raw)){code=null;continue}code.textContent+=(code.textContent?'\n':'')+raw;continue}
-   if(/^\s*```/.test(raw)){close();const pre=document.createElement('pre');code=document.createElement('code');pre.append(code);root.append(pre);continue}
+   if(/^\s*```/.test(raw)){close();const box=document.createElement('div');box.className='md-code';const pre=document.createElement('pre');code=document.createElement('code');pre.append(code);const c=code;box.append(pre,copyButton(()=>c.textContent));root.append(box);continue}
    const line=raw.replace(/\s+$/,'');
    if(!line.trim()){close();continue}
    let m;
@@ -28,5 +31,5 @@
   }
   target.classList.add('formatted');target.append(root);
  }
- window.ChatFormat={fill};
+ window.ChatFormat={fill,copyButton};
 })();
