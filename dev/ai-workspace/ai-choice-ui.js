@@ -21,6 +21,23 @@
  function sync(data){const next=!!data?.providers?.claude;if(next!==claudeReady){claudeReady=next;paint()}}
  function implementer(){const v=$('game-ai')?.value;return claudeReady&&v==='claude'?'claude':'chatgpt'}
  function block(title,text){const d=document.createElement('details');d.className='ai-answer';d.dataset.ai=title.startsWith('Claude')?'claude':'chatgpt';const s=document.createElement('summary');s.textContent=title;const p=document.createElement('div');if(window.ChatFormat&&!/回答中…$/.test(text))window.ChatFormat.fill(p,text);else p.textContent=text;d.append(s,p);return d}
+ // v0.5.8: "両方" answers side by side; swipe the answer left/right (left = Claude, right = ChatGPT).
+ // The chosen side is kept per turn so the 2.5 s refresh does not jump back.
+ const side={};
+ function carousel(t){
+  const order=['claude','chatgpt'],wrap=document.createElement('div');wrap.className='ai-swipe';
+  const nav=document.createElement('div');nav.className='ai-swipe-nav';const track=document.createElement('div');track.className='ai-swipe-track';
+  const tabs={},panes={};
+  for(const k of order){const a=t.answers[k]||{status:'running',reply:''};
+   const b=document.createElement('button');b.type='button';b.dataset.ai=k;b.textContent=LABEL[k]+(a.status==='running'?' …':a.status==='failed'?'（失敗）':'');b.onclick=()=>go(k,true);tabs[k]=b;nav.append(b);
+   const p=document.createElement('div');p.className='ai-swipe-pane';p.dataset.ai=k;if(a.status==='done'&&window.ChatFormat)window.ChatFormat.fill(p,a.reply);else p.textContent=a.status==='running'?'回答中…':a.reply||'回答できませんでした';panes[k]=p;track.append(p)}
+  const first=order.filter(k=>t.answers[k]?.status==='done').sort((a,b)=>(t.answers[a].at||0)-(t.answers[b].at||0))[0]||'chatgpt';
+  function mark(k){side[t.id]=k;for(const x of order){tabs[x].classList.toggle('on',x===k)}track.style.height=panes[k].scrollHeight+'px'}
+  function go(k,smooth){const i=order.indexOf(k);track.scrollTo({left:i*track.clientWidth,behavior:smooth?'smooth':'auto'});mark(k)}
+  let tm=0;track.addEventListener('scroll',()=>{clearTimeout(tm);tm=setTimeout(()=>{const i=Math.round(track.scrollLeft/Math.max(1,track.clientWidth));mark(order[Math.min(1,Math.max(0,i))])},80)},{passive:true});
+  wrap.append(nav,track);requestAnimationFrame(()=>go(side[t.id]||first,false));
+  return wrap;
+ }
  // el: the reply element already holding t.reply as text.
  function decorate(el,t,stream,last){
   const ai=t.ai||'chatgpt';if(t.status==='queued')return;
@@ -28,9 +45,10 @@
   tag.textContent=ai==='both'||ai==='debate'?(LABEL[ai]+(t.summarizer?'（まとめ：'+LABEL[t.summarizer]+'）':'')):LABEL[ai];
   const plain=ai==='both'&&!t.summarizer&&t.answers;if(plain)el.replaceChildren();
   el.prepend(tag);el.dataset.ai=ai;
-  if((ai==='both'||ai==='debate')&&t.answers){
+  if(plain){el.append(carousel(t));}
+  else if((ai==='both'||ai==='debate')&&t.answers){
    const head=ai==='debate'?'の改めた案':'の回答';
-   for(const k of ['chatgpt','claude']){const a=t.answers[k];if(!a)continue;const d=block(LABEL[k]+head+(a.status==='running'?'（回答中…）':a.status==='failed'?'（失敗）':''),a.reply||'回答中…');if(plain&&a.status==='done')d.open=true;el.append(d)}
+   for(const k of ['chatgpt','claude']){const a=t.answers[k];if(!a)continue;el.append(block(LABEL[k]+head+(a.status==='running'?'（回答中…）':a.status==='failed'?'（失敗）':''),a.reply||'回答中…'))}
   }
   if(t.status==='done'&&t.reply&&window.ChatFormat){const c=window.ChatFormat.copyButton(()=>t.reply);c.classList.add('ai-copy');c.textContent='回答をコピー';const reset=c.onclick;c.onclick=e=>{reset(e);setTimeout(()=>{c.textContent='回答をコピー'},1600)};el.append(c)}
   if(ai==='both'&&last&&t.status==='done'&&t.answers?.chatgpt?.status==='done'&&t.answers?.claude?.status==='done'){
@@ -39,10 +57,6 @@
    el.append(b);
   }
  }
- // v0.5.6: swipe across the middle of the chat to switch AI: toward the left = Claude, toward the right = ChatGPT.
- // The screen edges are left to the back gesture (ui.js closes the chat there).
- function pick(k){if(k!=='chatgpt'&&!claudeReady)return;choice=k;save();paint();const b=picks[k];if(b){b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')}}
- (()=>{let sx=0,sy=0,ok=false;document.addEventListener('touchstart',e=>{const c=$('chat');ok=e.touches.length===1&&!!c&&!c.hidden&&c.contains(e.target)&&!e.target.closest('pre,.md-code,textarea,input,button,summary');if(!ok)return;sx=e.touches[0].clientX;sy=e.touches[0].clientY;if(sx<40||sx>innerWidth-40)ok=false},{passive:true});document.addEventListener('touchend',e=>{if(!ok)return;ok=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)<80||Math.abs(dx)<Math.abs(dy)*2)return;if(window.getSelection?.()?.toString())return;pick(dx<0?'claude':'chatgpt')},{passive:true})})();
- window.AIChoice={value,implementer,sync,decorate,pick};
+ window.AIChoice={value,implementer,sync,decorate};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();

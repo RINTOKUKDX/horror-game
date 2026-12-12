@@ -9,7 +9,7 @@ const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs');
-const VERSION='0.5.7',PORT=8765;
+const VERSION='0.5.8',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -95,7 +95,7 @@ function run(k,t,source){
   ask({key:k,provider:j,text:mk(j),folder,replace:true},r=>{fin('done',r.ok?r.reply:label+'できませんでした（'+r.reply+'）。下の個別の回答を見てください。')});
  };
  const store=(field,res)=>{t[field]={chatgpt:{status:res.chatgpt.ok?'done':'failed',reply:res.chatgpt.reply},claude:{status:res.claude.ok?'done':'failed',reply:res.claude.reply}};keep();return t[field]};
- if(ai==='both'){const text=M.prompt(s,k,t,source)+input.context;t.answers={chatgpt:{status:'running',reply:''},claude:{status:'running',reply:''}};keep();both(k,{chatgpt:text,claude:text},images,folder,res=>{const a=store('answers',res);release();if(stoppedTurns.has(t.id))return fin('failed','停止しました。自動再送はしません。');const ok=['chatgpt','claude'].filter(x=>a[x].status==='done');if(!ok.length)return fin('failed','両方のAIで回答を確認できませんでした。\nChatGPT：'+a.chatgpt.reply+'\nClaude：'+a.claude.reply);fin('done',ok.map(x=>'【'+AI.LABEL[x]+'】\n'+a[x].reply).join('\n\n'))},(pv,r)=>{t.answers[pv]={status:r.ok?'done':'failed',reply:r.reply};keep()});return} // v0.5.6: no comparison step; each answer is saved (and shown) as soon as it arrives; both answers are shown side by side (話し合わせる stays)
+ if(ai==='both'){const text=M.prompt(s,k,t,source)+input.context;t.answers={chatgpt:{status:'running',reply:''},claude:{status:'running',reply:''}};keep();both(k,{chatgpt:text,claude:text},images,folder,res=>{const at={chatgpt:t.answers.chatgpt?.at,claude:t.answers.claude?.at};const a=store('answers',res);for(const x in at)if(at[x])a[x].at=at[x];release();if(stoppedTurns.has(t.id))return fin('failed','停止しました。自動再送はしません。');const ok=['chatgpt','claude'].filter(x=>a[x].status==='done');if(!ok.length)return fin('failed','両方のAIで回答を確認できませんでした。\nChatGPT：'+a.chatgpt.reply+'\nClaude：'+a.claude.reply);fin('done',ok.map(x=>'【'+AI.LABEL[x]+'】\n'+a[x].reply).join('\n\n'))},(pv,r)=>{t.answers[pv]={status:r.ok?'done':'failed',reply:r.reply,at:Date.now()};keep()});return} // v0.5.6: no comparison step; each answer is saved (and shown) as soon as it arrives; both answers are shown side by side (話し合わせる stays)
  if(ai==='debate'){const base=s.streams[k].turns.find(x=>x.id===t.base);if(!Cmp.canDebate(base)){release();return fin('failed','話し合いの元になる回答が見つかりません')}t.answers={chatgpt:{status:'running',reply:''},claude:{status:'running',reply:''}};keep();both(k,{chatgpt:Cmp.revisePrompt(base.user,'chatgpt',base.answers),claude:Cmp.revisePrompt(base.user,'claude',base.answers)},[],folder,res=>judge(store('answers',res),j=>Cmp.decidePrompt(base.user,t.answers,j),'結論をまとめることが'));return}
  fin('failed','AIの種類が不明です');
  }catch(e){release();fin('failed','開始できませんでした：'+String(e.message).slice(0,80))}
