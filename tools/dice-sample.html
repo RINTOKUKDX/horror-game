@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="page-ver" content="1.34.2"><meta name="updated-at" content="2026-12-11 JST"><title>ダイス 見本 v1.34.2</title>
+<meta name="page-ver" content="1.34.3"><meta name="updated-at" content="2026-12-12 JST"><title>ダイス 見本 v1.34.3</title>
 <script src="../assets/store/asset-store.js?v=1.108.0"></script>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;600;700&display=swap">
 <style>
@@ -52,6 +52,11 @@ html.studio-embedded:not(.studio-playing) #panel,html.studio-embedded:not(.studi
 html.studio-embedded.studio-playing #panel,html.studio-embedded.studio-playing #tool,html.studio-embedded.studio-playing .spWrap,html.studio-embedded .spBtn{display:none!important}
 html.studio-embedded #show,html.studio-embedded #playTools,html.studio-embedded #rot{display:none!important}
 html.studio-embedded #start{inset:0 0 auto;height:var(--studio-preview)}
+/* Size the start screen from the preview, not the full iframe including the adjustment panel. */
+html.studio-embedded:not(.studio-playing) #start{box-sizing:border-box;overflow:hidden;gap:calc(var(--studio-preview) * .06);padding:0 3vw;text-align:center}
+html.studio-embedded:not(.studio-playing) #start b{font-size:min(5.2vw,calc(var(--studio-preview) * .1));line-height:1.3;letter-spacing:.12em;white-space:nowrap}
+html.studio-embedded:not(.studio-playing) #start span:not(.start-orientation){font-size:min(3.2vw,calc(var(--studio-preview) * .065));line-height:1.4;max-width:100%}
+html.studio-embedded:not(.studio-playing) #start span:last-child{font-size:min(2.6vw,calc(var(--studio-preview) * .05))!important}
 html.studio-embedded.studio-playing #start{height:100%}
 html.studio-embedded:not(.studio-playing) #bg{inset:0 0 auto;height:var(--studio-preview)}
 html.studio-embedded:not(.studio-playing) #tool{position:absolute;inset:var(--studio-preview) 0 0;display:flex;align-items:stretch;gap:0;overflow:hidden;touch-action:pan-y}
@@ -101,8 +106,8 @@ html.studio-embedded #panel button{min-height:32px}
   </div>
   <button type="button" id="toggle">☰ 設定</button>
 </div>
-<div class="ver">ダイス 見本 v1.34.2</div>
-<div id="start"><b>タップして始める</b><span class="start-orientation">全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.34.2</span></div>
+<div class="ver">ダイス 見本 v1.34.3</div>
+<div id="start"><b>タップして始める</b><span class="start-orientation">全画面・横向きになります（音が出ます）</span><span>ダイスを指でつかんで、はじくように投げる</span><span style="font-size:2.4dvh;color:#6c6455">ダイス 見本 v1.34.3</span></div>
 
 <script src="../assets/manifest.js"></script>
 <!-- 部品を直したら ?v= を上げる（スマホに古い部品が残るのを防ぐ） -->
