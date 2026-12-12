@@ -1,0 +1,55 @@
+'use strict';
+// AI runner (v0.5.0): builds the read-only command for one AI and judges sign-in / usage-limit output.
+// ChatGPT = Codex CLI (existing ChatGPT plan sign-in). Claude = Claude Code CLI (Claude plan sign-in only).
+// API keys are never used: the caller passes a whitelisted environment without ANTHROPIC_* / OPENAI_*,
+// Claude runs with --restricted (ignores user/project settings such as apiKeyHelper) and the sign-in
+// method must be a plan login, not an API key. When a plan limit is reached the request stops; nothing
+// switches to paid usage.
+const {spawnSync}=require('node:child_process');
+const path=require('node:path');
+const PROVIDERS=['chatgpt','claude'];
+const LABEL={chatgpt:'ChatGPT',claude:'Claude'};
+const CODEX_PREFIX=['-c','forced_login_method="chatgpt"','-c','approval_policy="never"'];
+const BLOCKED_ENV=/^(ANTHROPIC_|CLAUDE_CODE_USE_|OPENAI_API|AWS_|GOOGLE_|VERTEX|BEDROCK)/i;
+
+function cleanEnv(env){
+ const out={};for(const [k,v] of Object.entries(env||{}))if(!BLOCKED_ENV.test(k)&&v!==undefined)out[k]=String(v);
+ return out;
+}
+// Returns {cmd,args,stdinSuffix}. images: absolute paths inside the request folder.
+function command(provider,images=[]){
+ if(provider==='chatgpt')return {cmd:'codex',args:[...CODEX_PREFIX,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral',...images.flatMap(p=>['--image',p]),'-'],stdinSuffix:'',env:{}};
+ if(provider==='claude'){
+  // Read only when images are attached; it is confined to the request folder (cwd). No commands, edits, web or MCP.
+  const tools=images.length?'Read':'';
+  const note=images.length?'\n添付画像（このフォルダ内。Readで確認してよい。他のファイルは読まない）：'+JSON.stringify(images.map(p=>path.basename(p))):'';
+  return {cmd:'claude',args:['-p','--output-format','text','--restricted','--strict-mcp-config','--no-session-persistence','--tools',tools,'--permission-mode','default'],stdinSuffix:note,env:{DISABLE_AUTOUPDATER:'1'}};
+ }
+ throw Error('AIの種類が不明です');
+}
+// Plan sign-in only. Claude: `claude auth status --json` must say loggedIn with a non-API-key method.
+function planLogin(provider,status){
+ if(provider==='chatgpt')return status.code===0&&/logged in using ChatGPT/i.test(status.text);
+ if(provider==='claude'){
+  if(status.code!==0)return false;let j;try{j=JSON.parse(status.text)}catch(_){return false}
+  const m=String(j.authMethod||'');
+  return j.loggedIn===true&&!!m&&m!=='none'&&!/api.?key|console|bedrock|vertex|foundry/i.test(m)&&(!j.apiProvider||j.apiProvider==='firstParty');
+ }
+ return false;
+}
+function statusArgs(provider){return provider==='chatgpt'?{cmd:'codex',args:[...CODEX_PREFIX,'login','status']}:{cmd:'claude',args:['auth','status','--json']}}
+function checkLogin(provider,env,cwd,run=spawnSync){
+ const a=statusArgs(provider);const r=run(a.cmd,a.args,{env:cleanEnv(env),cwd,encoding:'utf8',timeout:10000,maxBuffer:65536});
+ if(r.error)return {ok:false,installed:r.error.code!=='ENOENT',method:null};
+ const text=provider==='claude'?(r.stdout||''):(r.stdout||'')+'\n'+(r.stderr||'');
+ let method=null;if(provider==='claude')try{method=JSON.parse(text).authMethod??null}catch(_){}
+ return {ok:planLogin(provider,{code:r.status,text}),installed:true,method};
+}
+// Plan usage limit / rate limit wording from either CLI. Matched on the tail of stdout+stderr.
+function limited(text){return /usage limit|rate.?limit|limit (?:reached|exceeded)|hit your limit|quota|too many requests|429|上限/i.test(String(text||'').slice(-4000))}
+function failureMessage(provider,text,timedOut){
+ if(timedOut)return LABEL[provider]+'の応答が時間内に終わりませんでした。自動再送はしません。';
+ if(limited(text))return LABEL[provider]+'の利用上限に達したため停止しました。追加課金には切り替えていません。';
+ return LABEL[provider]+'の応答を確認できませんでした。自動再送はしません。';
+}
+module.exports={PROVIDERS,LABEL,cleanEnv,command,planLogin,checkLogin,limited,failureMessage};

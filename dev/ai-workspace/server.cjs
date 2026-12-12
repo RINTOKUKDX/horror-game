@@ -1,5 +1,5 @@
 'use strict';
-// v0.4.30 2026-12-12 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.5.0 2026-12-12 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
@@ -8,7 +8,8 @@ const Multi=require('./multi-draft.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
-const VERSION='0.4.30',PORT=8765;
+const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs');
+const VERSION='0.5.0',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -17,6 +18,10 @@ const work=fs.mkdtempSync(path.join(os.tmpdir(),'horror-consult-'));
 const env={PATH:process.env.PATH,HOME:os.homedir(),USER:process.env.USER||'',LANG:'C.UTF-8',CODEX_HOME:path.join(os.homedir(),'.horror-ai-connection-check-v1')};
 const prefix=['-c','forced_login_method="chatgpt"','-c','approval_policy="never"'];
 function loggedIn(){const r=spawnSync('codex',[...prefix,'login','status'],{env,cwd:work,encoding:'utf8',timeout:10000,maxBuffer:65536});return r.status===0&&/logged in using ChatGPT/i.test((r.stdout||'')+'\n'+(r.stderr||''))}
+let claudeCache={at:0,v:{ok:false,installed:false,method:null}};
+function claudeLogin(force){if(force||Date.now()-claudeCache.at>60000){try{claudeCache={at:Date.now(),v:AI.checkLogin('claude',env,work)}}catch(_){claudeCache={at:Date.now(),v:{ok:false,installed:false,method:null}}}}return claudeCache.v}
+function ready(p){return p==='claude'?claudeLogin(true).ok:loggedIn()}
+const readyError=p=>p==='claude'?(claudeLogin().installed?'Claudeの月額プランのログインを確認できません。APIキーには切り替えません':'ClaudeがVPSに未導入です'):'ChatGPT認証を確認できません。APIへの切替は行いません';
 if(!loggedIn()){console.error('ChatGPT sign-in not verified. Run the existing --login test. No request sent.');process.exit(1)}
 if(fs.existsSync(file)){const prior=JSON.parse(fs.readFileSync(file,'utf8'));if(!prior.registry){const backup=path.join(dir,'state-before-v0.2.0.json');if(!fs.existsSync(backup))fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL)}}
 let s=fs.existsSync(file)?M.recover(JSON.parse(fs.readFileSync(file,'utf8'))):M.fresh();
@@ -39,31 +44,59 @@ const full=()=>children.size>=maxWorkers;
 const queue=new Map(),queueLimit=12;
 const occupied=k=>children.has(k)||queue.has(k);
 let draining=false,ending=false;
-function enqueue(k,id,start,fail){if(occupied(k)||queue.size>=queueLimit)throw Error('待機枠が満員です');queue.set(k,{id,start,fail});setImmediate(drain)}
-function drain(){if(draining||ending||broken||updating||publishing)return;draining=true;try{while(!full()&&queue.size){const [k,q]=queue.entries().next().value;queue.delete(k);try{q.start()}catch(e){try{q.fail(String(e.message).slice(0,120))}catch(_){broken=true;break}}}}finally{draining=false}}
+function enqueue(k,id,start,fail,need=1){if(occupied(k)||queue.size>=queueLimit)throw Error('待機枠が満員です');queue.set(k,{id,start,fail,need});setImmediate(drain)}
+function drain(){if(draining||ending||broken||updating||publishing)return;draining=true;try{while(queue.size){const [k,q]=queue.entries().next().value;if(children.size+(q.need||1)>maxWorkers)break;queue.delete(k);try{q.start()}catch(e){try{q.fail(String(e.message).slice(0,120))}catch(_){broken=true;break}}}}finally{draining=false}}
 function track(k,p){if(full()||occupied(k))throw Error('AI処理枠が満員です');children.set(k,p)}
 function untrack(k,p){if(children.get(k)===p){children.delete(k);setImmediate(drain)}}
 let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMMIT||null,message:supervised?'更新確認中':'更新管理なし'};
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
 
-const assets={'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
+const assets={'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function equal(a,b){if(typeof a!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y)}
 function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.trim(),'horror_session='+secret))}
 function body(req,limit=12000){return new Promise((resolve,reject)=>{let b='';req.setEncoding('utf8');req.on('data',x=>{b+=x;if(b.length>limit){reject(Error('入力が長すぎます'));req.destroy()}});req.on('end',()=>{try{resolve(JSON.parse(b))}catch(_){reject(Error('入力を確認してください'))}});req.on('error',reject)})}
+const stoppedTurns=new Set();
+// One AI call. keep: the caller keeps the tab slot after exit (multi-step "both"/"debate"); replace: reuse a held slot.
+function ask({key,provider,text,images=[],folder,keep=false,replace=false},cb){
+ const c=AI.command(provider,images);let out='',tail='',overflow=false,timedOut=false,done=false;
+ const p=spawn(c.cmd,c.args,{env:{...AI.cleanEnv(env),...c.env},cwd:folder,stdio:['pipe','pipe','pipe'],detached:true});if(replace)children.set(key,p);else track(key,p);
+ const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
+ const timer=setTimeout(()=>{timedOut=true;stop()},provider==='claude'?240000:180000);
+ function complete(ok){if(done)return;done=true;clearTimeout(timer);if(!keep)untrack(key,p);const good=ok&&!overflow&&!timedOut&&!!out.trim();cb({ok:good,reply:good?out.trim():AI.failureMessage(provider,out+'\n'+tail,timedOut)})}
+ p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>24000){overflow=true;stop()}});
+ p.stderr.setEncoding('utf8');p.stderr.on('data',x=>{tail=(tail+x).slice(-4000)});
+ p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));
+ p.stdin.on('error',()=>{});p.stdin.end(text+c.stdinSuffix);
+}
+// Two AIs on the same tab: in parallel when two slots exist (VPS), otherwise one after the other. The tab slot stays held.
+function both(k,texts,images,folder,cb){
+ const res={},order=['chatgpt','claude'];
+ if(maxWorkers>=2){let n=0;order.forEach((pv,i)=>ask({key:i?k+'|2':k,provider:pv,text:texts[pv],images,folder,keep:!i,replace:false},r=>{res[pv]=r;if(++n===2)cb(res)}));return}
+ ask({key:k,provider:order[0],text:texts.chatgpt,images,folder,keep:true},r=>{res.chatgpt=r;ask({key:k,provider:order[1],text:texts.claude,images,folder,keep:true,replace:true},r2=>{res.claude=r2;cb(res)})});
+}
 function run(k,t,source){
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'studio-chat-'));let input;try{input=attachments.input(k,t.attachments?.map(a=>a.id),folder)}catch(e){fs.rmSync(folder,{recursive:true,force:true});M.finish(s,k,t.id,'failed','添付を確認できません');save();return}
- let out='',overflow=false,done=false;
- const args=[...prefix,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral',...input.args,'-'];
- const p=spawn('codex',args,{env,cwd:folder,stdio:['pipe','pipe','ignore'],detached:true});track(k,p);
- function stop(){try{process.kill(-p.pid,'SIGKILL')}catch(_){}}
- const timer=setTimeout(()=>{overflow=true;stop()},180000);
- function complete(ok){if(done)return;done=true;clearTimeout(timer);untrack(k,p);try{fs.rmSync(folder,{recursive:true,force:true})}catch(_){};const reply=ok&&!overflow&&out.trim()?out.trim():'応答を確認できませんでした。自動再送はしません。';
- M.finish(s,k,t.id,ok&&!overflow&&out.trim()?'done':'failed',reply);try{save()}catch(_){broken=true}}
- p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>24000){overflow=true;stop()}});
- p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));
- p.stdin.on('error',()=>{});p.stdin.end(M.prompt(s,k,t,source)+input.context);
+ const clean=()=>{try{fs.rmSync(folder,{recursive:true,force:true})}catch(_){}};
+ const fin=(status,reply)=>{clean();stoppedTurns.delete(t.id);M.finish(s,k,t.id,status,reply);try{save()}catch(_){broken=true}};
+ const keep=()=>{try{save()}catch(_){broken=true}};
+ const release=()=>{const p=children.get(k);if(p)untrack(k,p)};
+ const ai=t.ai||'chatgpt',images=input.images||[];
+ try{
+ if(ai==='chatgpt'||ai==='claude'){ask({key:k,provider:ai,text:M.prompt(s,k,t,source)+input.context,images,folder},r=>fin(r.ok?'done':'failed',r.reply));return}
+ const judge=(answers,mk,label)=>{
+  if(stoppedTurns.has(t.id)){release();return fin('failed','停止しました。自動再送はしません。')}
+  const ok=Object.values(answers).filter(a=>a.status==='done').length;
+  if(!ok){release();return fin('failed','両方のAIで回答を確認できませんでした。\nChatGPT：'+answers.chatgpt.reply+'\nClaude：'+answers.claude.reply)}
+  const j=Cmp.summarizer(s.streams[k].turns.filter(x=>x!==t),answers);t.summarizer=j;keep();
+  ask({key:k,provider:j,text:mk(j),folder,replace:true},r=>{fin('done',r.ok?r.reply:label+'できませんでした（'+r.reply+'）。下の個別の回答を見てください。')});
+ };
+ const store=(field,res)=>{t[field]={chatgpt:{status:res.chatgpt.ok?'done':'failed',reply:res.chatgpt.reply},claude:{status:res.claude.ok?'done':'failed',reply:res.claude.reply}};keep();return t[field]};
+ if(ai==='both'){const text=M.prompt(s,k,t,source)+input.context;t.answers={chatgpt:{status:'running',reply:''},claude:{status:'running',reply:''}};keep();both(k,{chatgpt:text,claude:text},images,folder,res=>judge(store('answers',res),j=>Cmp.comparePrompt(t.user,t.answers,j),'比較'));return}
+ if(ai==='debate'){const base=s.streams[k].turns.find(x=>x.id===t.base);if(!Cmp.canDebate(base)){release();return fin('failed','話し合いの元になる回答が見つかりません')}t.answers={chatgpt:{status:'running',reply:''},claude:{status:'running',reply:''}};keep();both(k,{chatgpt:Cmp.revisePrompt(base.user,'chatgpt',base.answers),claude:Cmp.revisePrompt(base.user,'claude',base.answers)},[],folder,res=>judge(store('answers',res),j=>Cmp.decidePrompt(base.user,t.answers,j),'結論をまとめることが'));return}
+ fin('failed','AIの種類が不明です');
+ }catch(e){release();fin('failed','開始できませんでした：'+String(e.message).slice(0,80))}
 }
 function runTrial(j,source){
  let out='',done=false,overflow=false;
@@ -84,7 +117,7 @@ function runGame(j,source,game){
 
 function runMulti(j,source,game){
  const sourceRepo=Projects.repo(dir,Projects.target(s,j.stream));
- let folder=null,p=null,timer=null,out='',done=false,overflow=false;
+ let folder=null,p=null,timer=null,out='',done=false,overflow=false,multiSuffix='';
  function finish(ok,error){if(done)return;done=true;clearTimeout(timer);untrack(j.stream,p);try{if(!ok||overflow)throw Error(error||'AIの応答を確認できません');const paths=Multi.catalog(sourceRepo,j.revision),changes=Multi.overlay(draftDir(),j.stream);game.set(Multi.propose(j,out,f=>Multi.working(sourceRepo,j.revision,paths,changes,f)))}catch(e){try{game.set({...j,status:'failed',error:String(e.message).slice(0,120)})}catch(_){broken=true}}finally{if(folder)try{fs.rmSync(folder,{recursive:true,force:true})}catch(_){}}}
  try{
   const paths=Multi.catalog(sourceRepo,j.revision),changes=Multi.overlay(draftDir(),j.stream),all=[...new Set([...paths,...changes.map(c=>c.path)])];
@@ -93,11 +126,12 @@ function runMulti(j,source,game){
   // Materialize only regular permitted text files from the immutable revision. No checkout hooks or symlinks.
   let total=0;const skipped=[];for(const f of all){let c;try{c=Multi.working(sourceRepo,j.revision,paths,changes,f)}catch(e){if(String(e.message).startsWith('18万文字制限')){skipped.push(f);continue}throw e}total+=Buffer.byteLength(c);if(total>32*1024*1024)throw Error('ソース容量上限');const dest=path.join(folder,f);fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});fs.writeFileSync(dest,c,{mode:0o600})}
   const input=attachments.input(j.stream,j.attachments?.map(a=>a.id),folder);j={...j,excluded:skipped};game.set(j);
-  p=spawn('codex',[...prefix,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral',...input.args,'-'],{env,cwd:folder,stdio:['pipe','pipe','ignore'],detached:true});track(j.stream,p);
+  const cmd=AI.command(j.ai==='claude'?'claude':'chatgpt',input.images||[]);multiSuffix=cmd.stdinSuffix;
+  p=spawn(cmd.cmd,cmd.args,{env:{...AI.cleanEnv(env),...cmd.env},cwd:folder,stdio:['pipe','pipe','ignore'],detached:true});track(j.stream,p);
   const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
   timer=setTimeout(()=>{overflow=true;stop()},300000);
   p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>300000){overflow=true;stop()}});
-  p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,{...source,excluded:skipped,limit:'1ファイル18万文字。excludedは既存の編集対象外、新規作成も禁止'},all.filter(f=>!skipped.includes(f)))+input.context);
+  p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,{...source,excluded:skipped,limit:'1ファイル18万文字。excludedは既存の編集対象外、新規作成も禁止'},all.filter(f=>!skipped.includes(f)))+input.context+multiSuffix);
  }catch(e){finish(false,'ソースの準備に失敗しました')}
 }
 
@@ -113,8 +147,8 @@ const srv=http.createServer(async(req,res)=>{
  if(req.method==='GET'&&/^\/draft-view\/[a-f0-9]{48}$/.test(route)){const html=tickets.get(route.slice(12));if(html===null)return send(res,404,{error:'試遊期限切れ'});res.removeHeader('X-Frame-Options');res.setHeader('Content-Security-Policy',Preview.policy);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
  if(route==='/api/attachment-manage'&&req.method==='POST'){const b=await body(req);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'対象外'});try{const usedIds=new Set(s.streams[b.stream].turns.flatMap(t=>(t.attachments||[]).map(a=>a.id)));const gd=games?.get(b.stream);for(const a of gd?.get()?.attachments||[])usedIds.add(a.id);for(const id of gd?.usedAttachments(b.stream)||[])usedIds.add(id);if(b.op==='list')return send(res,200,{items:attachments.list(b.stream).map(a=>({...a,used:usedIds.has(a.id)}))});if(b.op==='delete'){if(occupied(b.stream)||usedIds.has(b.id))return send(res,409,{error:'使用済み資料は削除できません'});attachments.remove(b.stream,b.id);return send(res,200,{ok:true})}return send(res,400,{error:'対象外'})}catch(e){return send(res,400,{error:'資料管理に失敗しました'})}}
  if(route==='/api/attachment'&&req.method==='POST'){const b=await body(req,5700000);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'添付対象外'});try{return send(res,200,attachments.put(b.stream,b))}catch(e){return send(res,400,{error:String(e.message).slice(0,100)})}}
- if(route==='/api/diagnostics'&&req.method==='POST'){const b=await body(req);const authentication=children.size||queue.size||publishing||updating?'not-checked':loggedIn()?'verified':'failed';return send(res,200,require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication,broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase}))}
- if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null});
+ if(route==='/api/diagnostics'&&req.method==='POST'){const b=await body(req);const authentication=children.size||queue.size||publishing||updating?'not-checked':loggedIn()?'verified':'failed';const claude=children.size||queue.size||publishing||updating?null:claudeLogin(true);return send(res,200,{...require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication,broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase}),claude:claude?{installed:claude.installed,ok:claude.ok,method:claude.method}:'not-checked'})}
+ if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});
  if(route==='/api/update/check'&&req.method==='POST'){if(!supervised)return send(res,409,{error:'更新管理が起動していません'});notify('check');return send(res,202,{ok:true})}
  if(route==='/api/update/apply'&&req.method==='POST'){const b=await body(req);if(!supervised||updating||broken||children.size||queue.size||publishing||Object.values(s.streams).some(v=>v.turns.some(t=>t.status==='running'))||updateInfo.phase!=='available'||!updateInfo.target||b.target!==updateInfo.target)return send(res,409,{error:'回答中または更新状況が変わりました'});save();updating=true;updateInfo={...updateInfo,phase:'applying',message:'更新準備中'};notify('apply',b.target);return send(res,202,{ok:true})}
 
@@ -154,7 +188,7 @@ const srv=http.createServer(async(req,res)=>{
  const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||occupied(b.stream)||publishing)return send(res,409,{error:'対象外または処理中です'});
  const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target),game=games.get(b.stream);const j=game.get();const read=(rev,f)=>G.read(sourceRepo,rev,f);const latest=()=>Projects.latest(dir,s,b.stream);
  try{
- if(b.op==='plan'){if(target.id!=='horror'&&b.file!=='auto')return send(res,400,{error:'対象外'});if(j)return send(res,409,{error:'現在の作業を履歴に保存してから開始してください'});const refs=attachments.resolve(b.stream,b.attachments);if(refs.length&&b.file!=='auto')return send(res,400,{error:'添付付き編集はAI自動対象を選択してください'});game.set({... (b.file==='auto'?Multi.plan(s,b,latest()):G.plan(s,b,latest(),read)),attachments:refs});return send(res,200,{ok:true})}
+ if(b.op==='plan'){if(target.id!=='horror'&&b.file!=='auto')return send(res,400,{error:'対象外'});if(j)return send(res,409,{error:'現在の作業を履歴に保存してから開始してください'});const refs=attachments.resolve(b.stream,b.attachments);if(refs.length&&b.file!=='auto')return send(res,400,{error:'添付付き編集はAI自動対象を選択してください'});game.set({... (b.file==='auto'?{...Multi.plan(s,b,latest()),ai:b.ai==='claude'?'claude':'chatgpt'}:G.plan(s,b,latest(),read)),attachments:refs});return send(res,200,{ok:true})}
  if(!j||j.id!==b.id||j.stream!==b.stream)return send(res,409,{error:'作業が変わりました'});
  if(b.op==='archive'){game.archive();return send(res,200,{ok:true})}
  if(j.kind==='multi'&&['publish-trial','handoff','check'].includes(b.op))return send(res,400,{error:'複数ファイルの正式公開は未接続です'});
@@ -166,7 +200,7 @@ const srv=http.createServer(async(req,res)=>{
  if(b.op==='handoff'&&j.status==='accepted'){if(b.hash!==j.resultHash)return send(res,409,{error:'確認対象が変わりました'});const source=latest();const handoff=H.save(path.join(dir,'release-handoffs'),j,read(source.revision,j.file),source.revision);game.set({...j,handoff});return send(res,200,{ok:true})}
  if(b.op==='check'&&j.status==='accepted'){try{const result=C.verify(j);game.set({...j,verification:result});return send(res,200,{ok:true})}catch(e){game.set({...j,verification:{hash:j.resultHash,status:'failed',checks:[e.message]}});return send(res,200,{ok:false})}}
  if(b.op==='cancel'&&['planned','review'].includes(j.status)){game.set({...j,status:'cancelled'});return send(res,200,{ok:true})}
- if(b.op==='run'&&j.status==='planned'){if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});game.set({...j,status:'queued'});enqueue(j.stream,j.id,()=>{if(!loggedIn())throw Error('ChatGPT認証を確認できません');const source=latest();if(source.revision!==j.revision)throw Error('基準版が変わりました。再計画してください');const active=game.set({...j,status:'running'});if(j.kind==='multi')runMulti(active,source,game);else runGame(active,source,game)},error=>game.set({...j,status:'failed',error}));return send(res,202,{ok:true})}
+ if(b.op==='run'&&j.status==='planned'){if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});game.set({...j,status:'queued'});enqueue(j.stream,j.id,()=>{const pv=j.kind==='multi'&&j.ai==='claude'?'claude':'chatgpt';if(!ready(pv))throw Error(readyError(pv));const source=latest();if(source.revision!==j.revision)throw Error('基準版が変わりました。再計画してください');const active=game.set({...j,status:'running'});if(j.kind==='multi')runMulti(active,source,game);else runGame(active,source,game)},error=>game.set({...j,status:'failed',error}));return send(res,202,{ok:true})}
  if(b.op==='accept'&&j.status==='review'){const source=latest();if(j.kind==='multi'){const paths=Multi.catalog(sourceRepo,source.revision);const changes=Multi.overlay(draftDir(),j.stream);const next=Multi.confirm(j,b,p=>Multi.working(sourceRepo,source.revision,paths,changes,p));Multi.save(path.join(dir,'game-drafts'),next);game.set(next);const pages=next.changes.filter(c=>c.before===null&&c.path.endsWith('.html'));if(pages.length===1&&!R.preview(R.locate(s.registry,j.stream).p,R.locate(s.registry,j.stream).t).path){s.draftPages??={};s.draftPages[j.stream]=pages[0].path;save()}}else{game.apply(b,read(source.revision,j.file));autoCheck(game)}return send(res,200,{ok:true})}
  return send(res,400,{error:'対象外の操作です'});
  }catch(e){const safe=['対象・指示を確認してください','対象外のファイルです','対象ファイルが更新されています。新しい変更案が必要です','承認対象不一致','変更内容不一致','保存内容不一致'];return send(res,400,{error:safe.includes(e.message)?e.message:'ゲームソースの取得・保存に失敗しました'})}
@@ -188,18 +222,28 @@ const srv=http.createServer(async(req,res)=>{
  try{const next=structuredClone(s);next.registry=R.change(s.registry,b,'item-'+crypto.randomUUID());R.init(next);const prior=s;s=next;try{save()}catch(e){s=prior;broken=true;throw e}return send(res,200,{ok:true})}catch(e){return send(res,400,{error:broken?'保存失敗のため停止しました':e.message})}
  }
  if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||['running','queued'].includes(latest.status))return send(res,409,{error:'新しい返信があります'});s.streams[b.stream].unread=false;try{save()}catch(e){s.streams[b.stream].unread=true;broken=true;throw e};return send(res,200,{ok:true})}
- if(route==='/api/worker-cancel'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream)||updating||broken)return send(res,400,{error:'対象外'});const q=queue.get(b.stream);if(q){if(q.id!==b.id)return send(res,409,{error:'作業対象が変わりました'});const g=games?.get(b.stream),j=g?.get(),t=s.streams[b.stream].turns.at(-1);if(j?.id===b.id&&j.status==='queued')g.set({...j,status:'cancelled'});else if(t?.id===b.id&&t.status==='queued'){t.status='cancelled';t.reply='待機を取り消しました';save()}else return send(res,409,{error:'待機状態不一致'});queue.delete(b.stream);setImmediate(drain);return send(res,200,{ok:true})}const p=children.get(b.stream);if(!p)return send(res,409,{error:'実行中の作業なし'});const job=games?.get(b.stream).get(),turn=s.streams[b.stream].turns.at(-1);if(!((job?.status==='running'&&job.id===b.id)||(turn?.status==='running'&&turn.id===b.id)))return send(res,409,{error:'作業対象が変わりました'});try{process.kill(-p.pid,'SIGKILL')}catch(e){return send(res,409,{error:'停止を確認できません'})}return send(res,202,{ok:true})}
+ if(route==='/api/worker-cancel'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream)||updating||broken)return send(res,400,{error:'対象外'});const q=queue.get(b.stream);if(q){if(q.id!==b.id)return send(res,409,{error:'作業対象が変わりました'});const g=games?.get(b.stream),j=g?.get(),t=s.streams[b.stream].turns.at(-1);if(j?.id===b.id&&j.status==='queued')g.set({...j,status:'cancelled'});else if(t?.id===b.id&&t.status==='queued'){t.status='cancelled';t.reply='待機を取り消しました';save()}else return send(res,409,{error:'待機状態不一致'});queue.delete(b.stream);setImmediate(drain);return send(res,200,{ok:true})}const p=children.get(b.stream);if(!p)return send(res,409,{error:'実行中の作業なし'});const job=games?.get(b.stream).get(),turn=s.streams[b.stream].turns.at(-1);if(!((job?.status==='running'&&job.id===b.id)||(turn?.status==='running'&&turn.id===b.id)))return send(res,409,{error:'作業対象が変わりました'});stoppedTurns.add(b.id);let killed=false;for(const q of [p,children.get(b.stream+'|2')])if(q)try{process.kill(-q.pid,'SIGKILL');killed=true}catch(_){}if(!killed){stoppedTurns.delete(b.id);return send(res,409,{error:'停止を確認できません'})}return send(res,202,{ok:true})}
  if(route==='/api/send'&&req.method==='POST'){
  const b=await body(req);if(broken||updating)return send(res,503,{error:updating?'更新中です':'保存に失敗したため停止中です'});
  if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});
  const old=s.streams[b.stream].turns.find(t=>t.id===b.id);if(old)return send(res,200,{ok:true,duplicate:true});
  if(!vps&&used>=M.MAX)return send(res,429,{error:'今回の検証上限に到達しました'});
- if(!loggedIn())return send(res,403,{error:'ChatGPT認証を確認できません。APIへの切替は行いません'});
+ const ai=b.ai===undefined?'chatgpt':b.ai;if(!['chatgpt','claude','both'].includes(ai))return send(res,400,{error:'AIの種類が不明です'});
+ for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))return send(res,403,{error:readyError(pv)});
  if(occupied(b.stream)||publishing)return send(res,409,{error:'同じタブで処理中、または公開中です'});if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});
  let source=null;
  if(vps&&Projects.target(s,b.stream)){try{source=Projects.latest(dir,s,b.stream)}catch(_){return send(res,400,{error:'最新の正式資料を取得できませんでした。古い資料で回答せず停止しました。再試行してください'})}}
- let refs;try{refs=attachments.resolve(b.stream,b.attachments)}catch(e){return send(res,400,{error:'添付を確認してください'})}const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;r.turn.status='queued';if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
- used++;enqueue(b.stream,r.turn.id,()=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');if(!loggedIn())throw Error('ChatGPT認証を確認できません');turn.status='running';save();run(b.stream,turn,source)},error=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;s.streams[b.stream].unread=true;save()}});return send(res,202,{ok:true})
+ let refs;try{refs=attachments.resolve(b.stream,b.attachments)}catch(e){return send(res,400,{error:'添付を確認してください'})}const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;r.turn.status='queued';if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;r.turn.ai=ai;try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
+ used++;enqueue(b.stream,r.turn.id,()=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))throw Error(readyError(pv));turn.status='running';save();run(b.stream,turn,source)},error=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;s.streams[b.stream].unread=true;save()}},ai==='both'?Math.min(2,maxWorkers):1);return send(res,202,{ok:true})
+ }
+ if(route==='/api/debate'&&req.method==='POST'){
+ const b=await body(req);if(broken||updating)return send(res,503,{error:updating?'更新中です':'保存に失敗したため停止中です'});
+ if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});
+ const list=s.streams[b.stream].turns;if(list.find(t=>t.id===b.id))return send(res,200,{ok:true,duplicate:true});const base=list.at(-1);if(!base||base.id!==b.base||!Cmp.canDebate(base))return send(res,409,{error:'最新の「両方」の回答だけ話し合わせられます'});
+ for(const pv of AI.PROVIDERS)if(!ready(pv))return send(res,403,{error:readyError(pv)});
+ if(occupied(b.stream)||publishing)return send(res,409,{error:'同じタブで処理中、または公開中です'});if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});
+ const r=M.prepare(s,b.stream,b.id,'（2つのAIで話し合い）');r.turn.status='queued';r.turn.ai='debate';r.turn.base=base.id;try{save()}catch(_){list.pop();broken=true;return send(res,503,{error:'保存できないため中止しました'})}
+ enqueue(b.stream,r.turn.id,()=>{const turn=list.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');for(const pv of AI.PROVIDERS)if(!ready(pv))throw Error(readyError(pv));turn.status='running';save();run(b.stream,turn,null)},error=>{const turn=list.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;s.streams[b.stream].unread=true;save()}},Math.min(2,maxWorkers));return send(res,202,{ok:true})
  }
  return send(res,404,{error:'対象外の操作です'});
  }catch(_){if(!res.headersSent)send(res,400,{error:'操作できませんでした。入力・通信・保存状態を確認してください'});else res.end()}
