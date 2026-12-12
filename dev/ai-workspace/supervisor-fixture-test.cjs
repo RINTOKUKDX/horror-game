@@ -1,5 +1,5 @@
 'use strict';
-// Exercise the actual independent supervisor against disposable local Git history (v1.7-trial).
+// Exercise the actual independent supervisor against disposable local Git history (v1.7-trial; v1.8 background staging).
 // Every scenario uses its own temporary HOME; no network, Codex, credentials or production data.
 const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{spawn,execFileSync}=require('node:child_process');
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
@@ -64,7 +64,7 @@ const scenarios={
  }finally{await f.done()}},
  async 'healthy update commits after probation and keeps the backup generation'(){const f=fixture(NEW.healthy);try{
   f.start();await f.until(()=>f.log.includes('UPDATE SUCCESS '+f.candidate));
-  assert.equal(f.current(),f.candidate);assert(!f.tx());assert.equal(f.state(),ORIGINAL);
+  assert(f.log.indexOf('UPDATE PRESTAGED '+f.candidate)>=0&&f.log.indexOf('UPDATE PRESTAGED '+f.candidate)<f.log.indexOf('UPDATE STAGE START'),'v1.8: staged in the background before apply');assert.equal(f.current(),f.candidate);assert(!f.tx());assert.equal(f.state(),ORIGINAL);
   // Retention marking runs right after the success log line.
   await f.until(()=>f.backups().some(n=>fs.existsSync(path.join(f.root,n,'success.json'))),5000);
   const b=f.backups();assert.equal(b.length,1);assert(fs.existsSync(path.join(f.root,b[0],'success.json')));assert(fs.existsSync(path.join(f.root,b[0],'data','attachments','fixture.bin')));

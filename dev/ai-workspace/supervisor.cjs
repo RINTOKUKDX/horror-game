@@ -1,5 +1,6 @@
 'use strict';
-// Stable owner-only supervisor v1.7 (2026-12-12 JST). VPS and Codespaces, fixed child commands.
+// Stable owner-only supervisor v1.8 (2026-12-12 JST): a found update is staged and tested in the background,
+// so pressing update only switches; probation 20 s. v1.7 base. VPS and Codespaces, fixed child commands.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),crypto=require('node:crypto');
 const {spawn,execFile}=require('node:child_process'),{promisify}=require('node:util');
 const exec=promisify(execFile);
@@ -13,7 +14,7 @@ const branch=vps?'vps-studio-preview':'main';
 const data=path.dirname(root),Recovery=require('./recovery-backup.cjs');
 const transaction=path.join(root,'update-transaction.json');
 // A new version must stay running this long before the update is committed; otherwise data and version are rolled back.
-const probation=Math.min(600000,Math.max(1000,Number(process.env.HORROR_UPDATE_PROBATION_MS)||60000));
+const probation=Math.min(600000,Math.max(1000,Number(process.env.HORROR_UPDATE_PROBATION_MS)||20000));
 function durable(file,value){const tmp=file+'.tmp';const fd=fs.openSync(tmp,'w',0o600);try{fs.writeSync(fd,value);fs.fsyncSync(fd)}finally{fs.closeSync(fd)}fs.renameSync(tmp,file);try{const d=fs.openSync(path.dirname(file),'r');try{fs.fsyncSync(d)}finally{fs.closeSync(d)}}catch(_){}}
 function mark(oldCommit,target,backup){durable(transaction,JSON.stringify({oldCommit,target,backup}))}
 function clearTransaction(){fs.unlinkSync(transaction)}
@@ -52,6 +53,15 @@ async function stage(commit){
 let current=initial,release=null,child=null,checking=false,applying=false,ending=false;
 let info={phase:'idle',current:initial,target:null,message:'更新確認中'};
 let candidate=null, lastCheck=0, interval, failedTarget=null;
+// v1.8: one background-staged release for the current candidate. Same checks as before (stage()); only the timing moves.
+let prep=null;
+function prepare(target){
+ if(prep?.target===target)return prep.promise;
+ drop();const entry={target,folder:null};entry.promise=stage(target).then(f=>{entry.folder=f;if(prep!==entry)fs.rmSync(f,{recursive:true,force:true});return f},e=>{if(prep===entry)prep=null;throw e});
+ entry.promise.catch(()=>{});prep=entry;return entry.promise;
+}
+function drop(){const e=prep;prep=null;if(e?.folder)try{fs.rmSync(e.folder,{recursive:true,force:true})}catch(_){}}
+function take(target){const e=prep;if(e?.target!==target)return stage(target);prep=null;return e.promise}
 function diagnostic(stage,e){const name=typeof e?.name==='string'?e.name:'Error';const code=typeof e?.code==='number'?String(e.code):typeof e?.code==='string'&&/^[A-Z0-9_]+$/.test(e.code)?e.code:'unknown';console.error('UPDATE FAILURE '+stage+' '+name+' '+code)}
 function publish(patch){info={...info,...patch,current};if(child?.connected)try{child.send({type:'update-info',info})}catch(_){}}
 async function check(force=false){
@@ -64,7 +74,7 @@ async function check(force=false){
   if(next!==current){await git(['merge-base','--is-ancestor',current,next]);const changed=await git(['diff','--name-only',current,next,'--','dev/ai-workspace/']);candidate=changed.split('\n').some(n=>/^dev\/ai-workspace\/[a-zA-Z0-9_.-]+\.(?:cjs|js|html|css|json)$/.test(n)&&!/\/(?:supervisor|recovery-backup)\.cjs$/.test(n))?next:null}
   else candidate=null;
   if(!force&&candidate&&candidate===failedTarget){publish({phase:'error',target:null,message:'前回の更新に失敗しました。現在の版を維持しています。更新確認で再確認できます'})}
-  else{if(force||candidate!==failedTarget)failedTarget=null;publish({phase:candidate?'available':'idle',target:candidate,message:candidate?'新しい制作AIが利用できます':'最新版です'})}
+  else{if(force||candidate!==failedTarget)failedTarget=null;if(candidate){const c=candidate;try{await prepare(c);console.log('UPDATE PRESTAGED '+c)}catch(e){diagnostic('prestage',e)}if(candidate!==c||applying)return}else drop();publish({phase:candidate?'available':'idle',target:candidate,message:candidate?'新しい制作AIが利用できます':'最新版です'})}
  }catch(e){diagnostic('fetch',e);candidate=null;publish({phase:'error',target:null,message:'更新確認に失敗。現在の版はそのまま使えます'})}
  finally{checking=false}
 }
@@ -97,7 +107,7 @@ async function apply(target){
  applying=true;const oldRelease=release,oldCommit=current;let next=null,backup=null,switched=false,step='stage';
  publish({phase:'applying',target,message:'新版の検査中'});
  try{
-  console.log('UPDATE STAGE START '+target);next=await stage(target);console.log('UPDATE STAGE PASS '+target);step='backup';
+  console.log('UPDATE STAGE START '+target);next=await take(target);console.log('UPDATE STAGE PASS '+target);step='backup';
   // Stop all application writers before copying data.
   await stop(child);
   if(vps){backup=Recovery.snapshot(data,root);mark(oldCommit,target,backup)}
