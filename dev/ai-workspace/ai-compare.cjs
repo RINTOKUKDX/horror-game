@@ -19,13 +19,13 @@ function comparePrompt(question,answers,judge){
  '自分の回答をひいきしないでください。片方しか回答がない場合は、その旨を書き、その回答の要点だけ示してください。\n'+
  '相談：'+JSON.stringify(cut(question))+'\nChatGPTの回答：'+JSON.stringify(cut(answers.chatgpt?.reply||'（回答なし）'))+'\nClaudeの回答：'+JSON.stringify(cut(answers.claude?.reply||'（回答なし）'));
 }
-function revisePrompt(question,self,answers){
+function revisePrompt(question,self,answers,how=''){
  const other=self==='chatgpt'?'claude':'chatgpt';
- return RULE+'\nあなたは'+LABEL[self]+'です。同じ相談への自分の回答と、'+LABEL[other]+'の回答があります。相手の良い点は取り入れ、誤りや弱い点は理由を添えて指摘し、改めた案を示してください。見出し：【相手への指摘】【取り入れた点】【改めた案】\n'+
+ return RULE+'\nあなたは'+LABEL[self]+'です。同じ相談への自分の回答と、'+LABEL[other]+'の回答があります。相手の良い点は取り入れ、気になる点は理由を添えて伝え、改めた案を示してください。見出し：【相手の良い点】【気になった点】【改めた案】'+'\n話し合いの心得：相手は対立相手ではなく一緒に作る仲間です。言い負かそうとせず、相手の案の良い所を先に認め、違いは理由を添えて穏やかに伝え、2人で一番良い案を探してください。'+(how?'\n本人からの話し合いの進め方（最優先）：'+JSON.stringify(cut(how)):'')+'\n'+
  '相談：'+JSON.stringify(cut(question))+'\nあなたの回答：'+JSON.stringify(cut(answers[self]?.reply))+'\n'+LABEL[other]+'の回答：'+JSON.stringify(cut(answers[other]?.reply));
 }
-function decidePrompt(question,revised,judge){
- return RULE+'\nあなたは'+LABEL[judge]+'です。ChatGPT と Claude が互いの回答を読んで案を改めました。2つの改めた案から最も良い案を1つにまとめてください。見出し：【結論の案】【採用した理由】【残った意見の違い】【実装を任せるなら】（ChatGPT か Claude のどちらか一方と理由1〜2行）\n自分の案をひいきしないでください。\n'+
+function decidePrompt(question,revised,judge,how=''){
+ return RULE+'\nあなたは'+LABEL[judge]+'です。ChatGPT と Claude が互いの回答を読んで案を改めました。2つの改めた案から最も良い案を1つにまとめてください。見出し：【結論の案】【採用した理由】【残った意見の違い】【実装を任せるなら】（ChatGPT か Claude のどちらか一方と理由1〜2行）\n自分の案をひいきしないでください。'+'\n話し合いの心得：相手は対立相手ではなく一緒に作る仲間です。言い負かそうとせず、相手の案の良い所を先に認め、違いは理由を添えて穏やかに伝え、2人で一番良い案を探してください。'+(how?'\n本人からの話し合いの進め方（最優先）：'+JSON.stringify(cut(how)):'')+'\n'+
  '相談：'+JSON.stringify(cut(question))+'\nChatGPTの改めた案：'+JSON.stringify(cut(revised.chatgpt?.reply||'（なし）'))+'\nClaudeの改めた案：'+JSON.stringify(cut(revised.claude?.reply||'（なし）'));
 }
 // A "both" turn may be discussed when it is done and both answers exist.

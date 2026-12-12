@@ -37,7 +37,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  await page2.locator('#ai-pick button[aria-label="両方"]').click();assert(await page2.locator('#ai-pick button[aria-label="両方"]').evaluate(b=>b.classList.contains('on')));
  assert.equal(await page2.evaluate(()=>window.AIChoice.value()),'both');
  assert.equal(await page2.locator('#chat .ai-answer').count(),2);assert.match(await page2.locator('#chat .ai-tag').last().textContent(),/両方（まとめ：ChatGPT）/);
- assert.equal(await page2.locator('#chat .ai-debate').count(),1);
+ assert.equal(await page2.locator('#chat .ai-debate:visible').count(),1);await page2.locator('#chat .ai-debate:visible').click();assert(await page2.locator('#chat .ai-debate-box textarea').isVisible());
  // v0.5.1: light Markdown is formatted safely (no raw ** / ## and no injected markup).
  const md=page2.locator('#chat .message.formatted').last();assert.equal(await md.locator('.md-h').count(),1);assert.equal(await md.locator('ul li').count(),2);assert.equal(await md.locator('ol li').count(),1);assert.equal(await md.locator('strong').first().textContent(),'重要');assert.equal(await md.locator('b').count(),0);const mdText=await md.locator('.md').first().textContent();assert(!mdText.includes('**')&&!mdText.includes('##'),mdText);
  // v0.5.2: header shows the tab name and version (no app name, no second bar), AI colours, copy buttons.

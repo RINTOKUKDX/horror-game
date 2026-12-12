@@ -53,8 +53,10 @@
   if(t.status==='done'&&t.reply&&window.ChatFormat){const c=window.ChatFormat.copyButton(()=>t.reply);c.classList.add('ai-copy');c.textContent='回答をコピー';const reset=c.onclick;c.onclick=e=>{reset(e);setTimeout(()=>{c.textContent='回答をコピー'},1600)};el.append(c)}
   if(ai==='both'&&last&&t.status==='done'&&t.answers?.chatgpt?.status==='done'&&t.answers?.claude?.status==='done'){
    const b=document.createElement('button');b.type='button';b.className='ai-debate';b.textContent='話し合わせる';
-   b.onclick=async()=>{if(debating)return;debating=true;b.disabled=true;try{await api('/api/debate',{stream,base:t.id,id:crypto.randomUUID()});await refresh()}catch(e){b.disabled=false;const n=$('notice');if(n)n.textContent=e.message}finally{debating=false}};
-   el.append(b);
+   const box=document.createElement('div');box.className='ai-debate-box';box.hidden=true;const ta=document.createElement('textarea');ta.maxLength=1000;ta.rows=3;ta.placeholder='話し合い方（空でもOK）例：意見が違いますが、2人で効率がよくバグが出にくい解決策を探してください';try{ta.value=localStorage.getItem(KEY+'-how')||''}catch(_){}ta.oninput=()=>{try{localStorage.setItem(KEY+'-how',ta.value)}catch(_){}};const go=document.createElement('button');go.type='button';go.className='ai-debate';go.textContent='この内容で話し合わせる';box.append(ta,go);
+   b.onclick=()=>{box.hidden=!box.hidden;if(!box.hidden)ta.focus()};
+   go.onclick=async()=>{if(debating)return;debating=true;go.disabled=true;try{await api('/api/debate',{stream,base:t.id,id:crypto.randomUUID(),how:ta.value.trim()});await refresh()}catch(e){go.disabled=false;const n=$('notice');if(n)n.textContent=e.message}finally{debating=false}};
+   el.append(b,box);
   }
  }
  window.AIChoice={value,implementer,sync,decorate};
