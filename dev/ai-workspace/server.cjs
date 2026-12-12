@@ -9,7 +9,7 @@ const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs');
-const VERSION='0.5.3',PORT=8765;
+const VERSION='0.5.4',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -63,7 +63,7 @@ function ask({key,provider,text,images=[],folder,keep=false,replace=false},cb){
  const c=AI.command(provider,images);let out='',tail='',overflow=false,timedOut=false,done=false;
  const p=spawn(c.cmd,c.args,{env:{...AI.cleanEnv(env),...c.env},cwd:folder,stdio:['pipe','pipe','pipe'],detached:true});if(replace)children.set(key,p);else track(key,p);
  const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
- const timer=setTimeout(()=>{timedOut=true;stop()},provider==='claude'?240000:180000);
+ const timer=setTimeout(()=>{timedOut=true;stop()},300000);
  function complete(ok){if(done)return;done=true;clearTimeout(timer);if(!keep)untrack(key,p);const good=ok&&!overflow&&!timedOut&&!!out.trim();cb({ok:good,reply:good?out.trim():AI.failureMessage(provider,out+'\n'+tail,timedOut)})}
  p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>24000){overflow=true;stop()}});
  p.stderr.setEncoding('utf8');p.stderr.on('data',x=>{tail=(tail+x).slice(-4000)});
@@ -89,6 +89,8 @@ function run(k,t,source){
   if(stoppedTurns.has(t.id)){release();return fin('failed','停止しました。自動再送はしません。')}
   const ok=Object.values(answers).filter(a=>a.status==='done').length;
   if(!ok){release();return fin('failed','両方のAIで回答を確認できませんでした。\nChatGPT：'+answers.chatgpt.reply+'\nClaude：'+answers.claude.reply)}
+  // v0.5.4: only one AI answered -> no comparison (it contradicted itself); show that answer as is.
+  if(ok===1){release();const [pv,a]=Object.entries(answers).find(([,a])=>a.status==='done'),other=pv==='chatgpt'?'Claude':'ChatGPT';return fin('done','※'+other+'は回答できなかったため、比較はしていません。'+AI.LABEL[pv]+'の回答だけを表示します。\n\n'+a.reply)}
   const j=Cmp.summarizer(s.streams[k].turns.filter(x=>x!==t),answers);t.summarizer=j;keep();
   ask({key:k,provider:j,text:mk(j),folder,replace:true},r=>{fin('done',r.ok?r.reply:label+'できませんでした（'+r.reply+'）。下の個別の回答を見てください。')});
  };
