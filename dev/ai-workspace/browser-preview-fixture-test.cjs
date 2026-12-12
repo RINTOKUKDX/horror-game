@@ -3,7 +3,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),R=require('./registry.cjs'),M=require('./state.cjs');
 const state=M.fresh();
 // v0.5.0: a finished 両方 turn on the first tab, Claude signed in.
-for(const k of Object.keys(state.streams))state.streams[k].turns.push({id:'fixture-both-0001',user:'fixture question',status:'done',ai:'both',summarizer:'chatgpt',reply:'【一致している点】fixture',answers:{chatgpt:{status:'done',reply:'gpt answer'},claude:{status:'done',reply:'claude answer'}},at:'2026-12-12T00:00:00Z'});
+for(const k of Object.keys(state.streams))state.streams[k].turns.push({id:'fixture-both-0001',user:'fixture question',status:'done',ai:'both',summarizer:'chatgpt',reply:'## 一致している点\n- 一点目 **重要**\n- 二点目 `<b>x</b>`\n\n1. 手順',answers:{chatgpt:{status:'done',reply:'gpt answer'},claude:{status:'done',reply:'claude answer'}},at:'2026-12-12T00:00:00Z'});
 const payload={version:'fixture',streams:state.streams,registry:state.registry,labels:R.labels(state.registry),remaining:null,projectSources:true,workers:{active:[],queued:[],limit:2,queueLimit:12},gameDraft:{jobs:{},publishing:false,draftPages:{},history:{},files:Object.fromEntries(Object.keys(state.streams).map(k=>[k,['auto']]))},implementation:null,broken:false,update:null,providers:{chatgpt:true,claude:true}};
 const diag={version:'fixture',checked:'fixture-time',uptimeSeconds:5,authentication:'verified',storage:'readable',supervised:true,updatePhase:'idle',workers:{active:0,limit:2,queued:0},publishing:false,memory:{availableEstimateMiB:3000,totalMiB:3900,serverRssMiB:60},disk:{freeMiB:42000,backups:{successful:1,other:0,sizeMiB:0},quarantines:0},pdf:'present',recovery:'fixture recovery'};
 const send=(res,code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj))};
@@ -38,7 +38,9 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  assert.equal(await page2.evaluate(()=>window.AIChoice.value()),'both');
  assert.equal(await page2.locator('#chat .ai-answer').count(),2);assert.match(await page2.locator('#chat .ai-tag').last().textContent(),/両方（まとめ：ChatGPT）/);
  assert.equal(await page2.locator('#chat .ai-debate').count(),1);
+ // v0.5.1: light Markdown is formatted safely (no raw ** / ## and no injected markup).
+ const md=page2.locator('#chat .message.formatted').last();assert.equal(await md.locator('.md-h').count(),1);assert.equal(await md.locator('ul li').count(),2);assert.equal(await md.locator('ol li').count(),1);assert.equal(await md.locator('strong').first().textContent(),'重要');assert.equal(await md.locator('b').count(),0);const mdText=await md.locator('.md').first().textContent();assert(!mdText.includes('**')&&!mdText.includes('##'),mdText);
  await page2.locator('#open-edit').click();assert.equal(await page2.locator('#game-ai option').count(),2);await page2.locator('#close-edit').click();
  assert.deepEqual(errors,[]);
- console.log('PASS: preview full width (16:9 or integrated) without embedded fullscreen, diagnostics panel lines and close, AI picker / both answers / debate button / implementer select');
+ console.log('PASS: preview full width (16:9 or integrated) without embedded fullscreen, diagnostics panel lines and close, AI picker / both answers / debate button / implementer select, safe Markdown formatting');
 }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});

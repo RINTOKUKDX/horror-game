@@ -1,5 +1,5 @@
 'use strict';
-// v0.5.0 2026-12-12 — owner-only Codespaces / VPS preview, NOT a public API.
+// v0.5.1 2026-12-12 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
@@ -9,7 +9,7 @@ const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs');
-const VERSION='0.5.0',PORT=8765;
+const VERSION='0.5.1',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -52,7 +52,7 @@ let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMM
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
 
-const assets={'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
+const assets={'/chat-format.js':['chat-format.js','text/javascript; charset=utf-8'],'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
 function send(res,status,data){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}
 function equal(a,b){if(typeof a!=='string')return false;const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&crypto.timingSafeEqual(x,y)}
 function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.trim(),'horror_session='+secret))}

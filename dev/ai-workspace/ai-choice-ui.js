@@ -20,7 +20,7 @@
  }
  function sync(data){const next=!!data?.providers?.claude;if(next!==claudeReady){claudeReady=next;paint()}}
  function implementer(){const v=$('game-ai')?.value;return claudeReady&&v==='claude'?'claude':'chatgpt'}
- function block(title,text){const d=document.createElement('details');d.className='ai-answer';const s=document.createElement('summary');s.textContent=title;const p=document.createElement('div');p.textContent=text;d.append(s,p);return d}
+ function block(title,text){const d=document.createElement('details');d.className='ai-answer';const s=document.createElement('summary');s.textContent=title;const p=document.createElement('div');if(window.ChatFormat&&!/回答中…$/.test(text))window.ChatFormat.fill(p,text);else p.textContent=text;d.append(s,p);return d}
  // el: the reply element already holding t.reply as text.
  function decorate(el,t,stream,last){
   const ai=t.ai||'chatgpt';if(t.status==='queued')return;
