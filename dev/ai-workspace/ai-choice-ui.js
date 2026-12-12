@@ -26,10 +26,11 @@
   const ai=t.ai||'chatgpt';if(t.status==='queued')return;
   const tag=document.createElement('small');tag.className='ai-tag';
   tag.textContent=ai==='both'||ai==='debate'?(LABEL[ai]+(t.summarizer?'（まとめ：'+LABEL[t.summarizer]+'）':'')):LABEL[ai];
+  const plain=ai==='both'&&!t.summarizer&&t.answers;if(plain)el.replaceChildren();
   el.prepend(tag);el.dataset.ai=ai;
   if((ai==='both'||ai==='debate')&&t.answers){
    const head=ai==='debate'?'の改めた案':'の回答';
-   for(const k of ['chatgpt','claude']){const a=t.answers[k];if(!a)continue;el.append(block(LABEL[k]+head+(a.status==='running'?'（回答中…）':a.status==='failed'?'（失敗）':''),a.reply||'回答中…'))}
+   for(const k of ['chatgpt','claude']){const a=t.answers[k];if(!a)continue;const d=block(LABEL[k]+head+(a.status==='running'?'（回答中…）':a.status==='failed'?'（失敗）':''),a.reply||'回答中…');if(plain&&a.status==='done')d.open=true;el.append(d)}
   }
   if(t.status==='done'&&t.reply&&window.ChatFormat){const c=window.ChatFormat.copyButton(()=>t.reply);c.classList.add('ai-copy');c.textContent='回答をコピー';const reset=c.onclick;c.onclick=e=>{reset(e);setTimeout(()=>{c.textContent='回答をコピー'},1600)};el.append(c)}
   if(ai==='both'&&last&&t.status==='done'&&t.answers?.chatgpt?.status==='done'&&t.answers?.claude?.status==='done'){
@@ -38,6 +39,10 @@
    el.append(b);
   }
  }
- window.AIChoice={value,implementer,sync,decorate};
+ // v0.5.6: swipe across the middle of the chat to switch AI: toward the left = Claude, toward the right = ChatGPT.
+ // The screen edges are left to the back gesture (ui.js closes the chat there).
+ function pick(k){if(k!=='chatgpt'&&!claudeReady)return;choice=k;save();paint();const b=picks[k];if(b){b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')}}
+ (()=>{let sx=0,sy=0,ok=false;document.addEventListener('touchstart',e=>{const c=$('chat');ok=e.touches.length===1&&!!c&&!c.hidden&&c.contains(e.target)&&!e.target.closest('pre,.md-code,textarea,input,button,summary');if(!ok)return;sx=e.touches[0].clientX;sy=e.touches[0].clientY;if(sx<40||sx>innerWidth-40)ok=false},{passive:true});document.addEventListener('touchend',e=>{if(!ok)return;ok=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)<80||Math.abs(dx)<Math.abs(dy)*2)return;if(window.getSelection?.()?.toString())return;pick(dx<0?'claude':'chatgpt')},{passive:true})})();
+ window.AIChoice={value,implementer,sync,decorate,pick};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();

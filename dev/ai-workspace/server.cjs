@@ -9,7 +9,7 @@ const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs');
-const VERSION='0.5.5',PORT=8765;
+const VERSION='0.5.6',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -71,10 +71,10 @@ function ask({key,provider,text,images=[],folder,keep=false,replace=false},cb){
  p.stdin.on('error',()=>{});p.stdin.end(text+c.stdinSuffix);
 }
 // Two AIs on the same tab: in parallel when two slots exist (VPS), otherwise one after the other. The tab slot stays held.
-function both(k,texts,images,folder,cb){
+function both(k,texts,images,folder,cb,each=()=>{}){
  const res={},order=['chatgpt','claude'];
- if(maxWorkers>=2){let n=0;order.forEach((pv,i)=>ask({key:i?k+'|2':k,provider:pv,text:texts[pv],images,folder,keep:!i,replace:false},r=>{res[pv]=r;if(++n===2)cb(res)}));return}
- ask({key:k,provider:order[0],text:texts.chatgpt,images,folder,keep:true},r=>{res.chatgpt=r;ask({key:k,provider:order[1],text:texts.claude,images,folder,keep:true,replace:true},r2=>{res.claude=r2;cb(res)})});
+ if(maxWorkers>=2){let n=0;order.forEach((pv,i)=>ask({key:i?k+'|2':k,provider:pv,text:texts[pv],images,folder,keep:!i,replace:false},r=>{res[pv]=r;each(pv,r);if(++n===2)cb(res)}));return}
+ ask({key:k,provider:order[0],text:texts.chatgpt,images,folder,keep:true},r=>{res.chatgpt=r;each('chatgpt',r);ask({key:k,provider:order[1],text:texts.claude,images,folder,keep:true,replace:true},r2=>{res.claude=r2;cb(res)})});
 }
 function run(k,t,source){
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'studio-chat-'));let input;try{input=attachments.input(k,t.attachments?.map(a=>a.id),folder)}catch(e){fs.rmSync(folder,{recursive:true,force:true});M.finish(s,k,t.id,'failed','添付を確認できません');save();return}
@@ -95,7 +95,7 @@ function run(k,t,source){
   ask({key:k,provider:j,text:mk(j),folder,replace:true},r=>{fin('done',r.ok?r.reply:label+'できませんでした（'+r.reply+'）。下の個別の回答を見てください。')});
  };
  const store=(field,res)=>{t[field]={chatgpt:{status:res.chatgpt.ok?'done':'failed',reply:res.chatgpt.reply},claude:{status:res.claude.ok?'done':'failed',reply:res.claude.reply}};keep();return t[field]};
- if(ai==='both'){const text=M.prompt(s,k,t,source)+input.context;t.answers={chatgpt:{status:'running',reply:''},claude:{status:'running',reply:''}};keep();both(k,{chatgpt:text,claude:text},images,folder,res=>judge(store('answers',res),j=>Cmp.comparePrompt(t.user,t.answers,j),'比較'));return}
+ if(ai==='both'){const text=M.prompt(s,k,t,source)+input.context;t.answers={chatgpt:{status:'running',reply:''},claude:{status:'running',reply:''}};keep();both(k,{chatgpt:text,claude:text},images,folder,res=>{const a=store('answers',res);release();if(stoppedTurns.has(t.id))return fin('failed','停止しました。自動再送はしません。');const ok=['chatgpt','claude'].filter(x=>a[x].status==='done');if(!ok.length)return fin('failed','両方のAIで回答を確認できませんでした。\nChatGPT：'+a.chatgpt.reply+'\nClaude：'+a.claude.reply);fin('done',ok.map(x=>'【'+AI.LABEL[x]+'】\n'+a[x].reply).join('\n\n'))},(pv,r)=>{t.answers[pv]={status:r.ok?'done':'failed',reply:r.reply};keep()});return} // v0.5.6: no comparison step; each answer is saved (and shown) as soon as it arrives; both answers are shown side by side (話し合わせる stays)
  if(ai==='debate'){const base=s.streams[k].turns.find(x=>x.id===t.base);if(!Cmp.canDebate(base)){release();return fin('failed','話し合いの元になる回答が見つかりません')}t.answers={chatgpt:{status:'running',reply:''},claude:{status:'running',reply:''}};keep();both(k,{chatgpt:Cmp.revisePrompt(base.user,'chatgpt',base.answers),claude:Cmp.revisePrompt(base.user,'claude',base.answers)},[],folder,res=>judge(store('answers',res),j=>Cmp.decidePrompt(base.user,t.answers,j),'結論をまとめることが'));return}
  fin('failed','AIの種類が不明です');
  }catch(e){release();fin('failed','開始できませんでした：'+String(e.message).slice(0,80))}

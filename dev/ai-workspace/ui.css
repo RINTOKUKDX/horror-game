@@ -59,3 +59,4 @@ header #studio-actions{display:contents}header .head-actions{gap:4px}header .hea
 #ai-pick .ai-pick[aria-label="ChatGPT"].on{background:#2f8a63}#ai-pick .ai-pick[aria-label="Claude"].on{background:#c8652a}#ai-pick .ai-pick[aria-label="両方"].on{background:#7a5fd0}
 
 header #close-chat{display:none!important}#chat{transition:opacity .18s}
+@keyframes ai-flash{0%{transform:scale(1)}40%{transform:scale(1.15)}100%{transform:scale(1)}}.ai-pick.flash{animation:ai-flash .35s ease-out}

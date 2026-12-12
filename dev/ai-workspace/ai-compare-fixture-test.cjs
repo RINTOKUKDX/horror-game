@@ -43,11 +43,11 @@ async function main(){
  assert.equal((await request('/api/send',{stream:E,id:'fixture-ai-000002',message:'q2'})).status,202);
  t=await until(async()=>{const x=await last(E);return x?.id==='fixture-ai-000002'&&x.status==='done'&&x});assert.equal(t.reply,'chatgpt reply');assert.equal(t.ai,'chatgpt');
  assert.equal((await request('/api/send',{stream:E,id:'fixture-ai-000009',message:'q',ai:'gemini'})).status,400);
- // Both: two answers, then a comparison by the first summarizer (no earlier both/debate turns -> chatgpt).
+ // Both: two answers shown side by side, no comparison (v0.5.6).
  assert.equal((await request('/api/send',{stream:B,id:'fixture-ai-000003',message:'q3',ai:'both'})).status,202);
  if(vpsMode){const w=await until(async()=>{const x=(await state()).workers;return x.active.length===2&&x});assert.deepEqual(w.active.sort(),[B,B+'|2']);assert.equal((await request('/api/send',{stream:N,id:'fixture-ai-000010',message:'q',ai:'chatgpt'})).status,202);assert.deepEqual((await state()).workers.queued,[N]);await until(async()=>(await last(N))?.status==='done',30000)}
  t=await until(async()=>{const x=await last(B);return x?.status==='done'&&x},30000);
- assert.equal(t.answers.chatgpt.reply,'chatgpt reply');assert.equal(t.answers.claude.reply,'claude reply');assert.equal(t.summarizer,'chatgpt');assert.equal(t.reply,'compare by chatgpt');
+ assert.equal(t.answers.chatgpt.reply,'chatgpt reply');assert.equal(t.answers.claude.reply,'claude reply');assert.equal(t.summarizer,undefined);assert.equal(t.reply,'【ChatGPT】\nchatgpt reply\n\n【Claude】\nclaude reply');
  // Debate on the latest both turn: revised answers then a decision by the other AI (alternation).
  assert.equal((await request('/api/debate',{stream:B,base:'fixture-ai-000001',id:'fixture-ai-000004'})).status,409);
  assert.equal((await request('/api/debate',{stream:B,base:t.id,id:'fixture-ai-000004'})).status,202);
@@ -56,7 +56,7 @@ async function main(){
  // Claude limit inside both: ChatGPT answer shown as is without comparison (v0.5.4), limit message recorded, no paid fallback.
  assert.equal((await request('/api/send',{stream:N,id:'fixture-ai-000005',message:'LIMITTEST',ai:'both'})).status,202);
  t=await until(async()=>{const x=await last(N);return x?.status==='done'&&x},30000);
- assert.equal(t.answers.claude.status,'failed');assert.match(t.answers.claude.reply,/利用上限/);assert.equal(t.summarizer,undefined);assert.match(t.reply,/^※Claudeは回答できなかったため、比較はしていません。ChatGPTの回答だけ/);
+ assert.equal(t.answers.claude.status,'failed');assert.match(t.answers.claude.reply,/利用上限/);assert.equal(t.summarizer,undefined);assert.match(t.reply,/^【ChatGPT】/);
  // Claude limit alone: failed with the limit message.
  assert.equal((await request('/api/send',{stream:N,id:'fixture-ai-000006',message:'LIMITTEST',ai:'claude'})).status,202);
  t=await until(async()=>{const x=await last(N);return x?.id==='fixture-ai-000006'&&x.status==='failed'&&x});assert.match(t.reply,/Claudeの利用上限.*追加課金には切り替えていません/);
