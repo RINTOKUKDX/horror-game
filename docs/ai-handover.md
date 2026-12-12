@@ -4,6 +4,7 @@
 
 **次のチャットはここから読む。以下は旧Codespaces案や初期設計ではなく、専用VPSで実際に導入した制作AIの所在と運用である。** 過去の記録は経緯として残す。
 
+- 2026-12-12 15:52 JST：本人がVPSで Claude Code 2.1.346 を npm で導入（postinstall は npm の allow-scripts 警告で未実行だが動作に支障なし）、`claude auth login --claudeai` で月額プランのログイン成功、`claude auth status` で本人アカウントとログイン期限表示（2027-01-07〜10頃。期限前の再ログインが必要になる可能性あり、未確認）、studio ユーザーでの `claude -p` 応答 OK を確認（所有者報告）。確認用コマンドの `--tools ""` は `sudo -iu` 経由で空引数が消え失敗したが、本体は sudo を介さず直接引数を渡すため影響なし（手元で引数解釈を確認）。次：画面内更新で v0.5.0、診断でClaude行確認、確認D。
 - 2026-12-12 10:28 JST：制作AI v0.5.0（fe8daf7ce6f518144e99e5c158d74b10c1fe40d1、総合CI run 48912579556 全ジョブ合格）。ChatGPT／Claude／両方（比較）／話し合わせる、実装AIの選択。新部品 ai-runner.cjs（AIごとの読み取り専用コマンド、Claudeは `claude -p --restricted --tools ""`（画像添付時のみ Read）、月額プランのログイン方式のみ許可・ANTHROPIC_*等を環境から除去・上限は停止）、ai-compare.cjs（比較・話し合いのプロンプト、まとめ役交代）、ai-choice-ui.js（入力欄の GPT／Claude／両方、個別回答・話し合わせる、実装AI選択）。VPSでは同じタブで2枠を使い並行、待機列は必要枠数を見て順番を守る。停止は両方のAIを止める。診断にClaudeのログイン状態。試験 ai-compare-fixture-test.cjs（1枠・VPS2枠、偽CLI）とスマホ模擬画面を追加、全既存試験も合格。**VPS未適用・Claude未導入・実機未確認。** 次の安全な一手：本人がVPSでClaude Code導入とログイン（下記手順）→画面内更新でv0.5.0→診断でClaude「月額プランでログイン済み」→確認A＋Claude確認。Claudeを入れなくてもv0.5.0は従来通り動く（Claude・両方ボタンが無効になるだけ）。
 
 ### 2026-12-12 JST：Claude Code のVPS導入手順（本人操作・未実施）
