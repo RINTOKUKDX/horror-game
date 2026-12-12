@@ -41,6 +41,7 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install chromium --with-deps
           node browser-fixture-test.cjs
+          node browser-preview-fixture-test.cjs
   installer:
     # Disposable runner with real systemd: production-like layout, unmodified supervisor installer.
     needs: regression
