@@ -8,3 +8,9 @@ function connect(a,k,n){api=a;key=k;notice=n;for(const id of ['attach-manage','e
 function closeLibrary(){libraryGeneration++;$('attach-library-panel').hidden=true;$('attach-library').replaceChildren()}
 return {connect,render,closeLibrary,ids:k=>list(k).map(x=>x.id),clear:k=>{per.delete(k);render()},busy:()=>busy};
 })();
+// v0.5.12: ＋ opens a small menu (写真 / ファイル) like the Claude app; no camera option.
+(()=>{const $=id=>document.getElementById(id),b=$('attach-plus'),m=$('attach-menu');if(!b||!m)return;
+ const close=()=>{if(m.hidden)return;m.classList.remove('open');b.setAttribute('aria-expanded','false');setTimeout(()=>{if(!m.classList.contains('open'))m.hidden=true},150)};
+ b.onclick=e=>{e.stopPropagation();if(!m.hidden&&m.classList.contains('open'))return close();m.hidden=false;b.setAttribute('aria-expanded','true');requestAnimationFrame(()=>m.classList.add('open'))};
+ for(const l of m.querySelectorAll('label'))l.addEventListener('click',()=>setTimeout(close,0));
+ document.addEventListener('click',e=>{if(!e.target.closest('#attach-menu-wrap'))close()});})();
