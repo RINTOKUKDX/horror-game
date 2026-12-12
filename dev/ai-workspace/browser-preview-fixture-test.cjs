@@ -32,7 +32,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  for(const s of ['認証：verified','ディスク空き：42000 MiB','更新バックアップ：成功 1','PDF抽出：あり'])assert(text.includes(s),s+' missing in '+text);
  await page.locator('#diagnostic-close').click();assert(await page.locator('#diagnostic-box').isHidden());
  // v0.5.0: AI picker by the input, both-answer details, 話し合わせる, implementer select; all inside a 320px screen.
- await page.close();const page2=await browser.newPage({viewport:{width:320,height:640},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page2.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());page2.on('pageerror',e=>errors.push(e.message));await page2.goto(url);await page2.locator('#workspace').waitFor({state:'visible'});await page2.locator('#open-chat').click();
+ await page.close();const page2=await browser.newPage({viewport:{width:320,height:640},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page2.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());page2.on('pageerror',e=>errors.push(e.message));await page2.goto(url);await page2.locator('#workspace').waitFor({state:'visible'});await page2.locator('#streams button.active').click();
  for(const sel of ['#ai-pick','#submit']){const r=await page2.locator(sel).boundingBox();assert(r&&r.x>=-1&&r.x+r.width<=321,sel+' '+JSON.stringify(r))}
  await page2.locator('#ai-pick button[aria-label="両方"]').click();assert(await page2.locator('#ai-pick button[aria-label="両方"]').evaluate(b=>b.classList.contains('on')));
  assert.equal(await page2.evaluate(()=>window.AIChoice.value()),'both');
@@ -41,7 +41,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  // v0.5.1: light Markdown is formatted safely (no raw ** / ## and no injected markup).
  const md=page2.locator('#chat .message.formatted').last();assert.equal(await md.locator('.md-h').count(),1);assert.equal(await md.locator('ul li').count(),2);assert.equal(await md.locator('ol li').count(),1);assert.equal(await md.locator('strong').first().textContent(),'重要');assert.equal(await md.locator('b').count(),0);const mdText=await md.locator('.md').first().textContent();assert(!mdText.includes('**')&&!mdText.includes('##'),mdText);
  // v0.5.2: header shows the tab name and version (no app name, no second bar), AI colours, copy buttons.
- assert.equal(await page2.locator('#app-title').textContent(),await page2.locator('#chat-title').textContent());assert(await page2.locator('#chat-head').isHidden());assert(await page2.locator('header #close-chat').isVisible());
+ assert.equal(await page2.locator('#app-title').textContent(),await page2.locator('#chat-title').textContent());assert(await page2.locator('#chat-head').isHidden());assert(await page2.locator('header #close-chat').isHidden());
  assert.equal(await md.getAttribute('data-ai'),'both');assert.equal(await md.locator('.ai-answer[data-ai="claude"]').count(),1);assert.equal(await md.locator('.md-code .md-copy').count(),1);assert.equal(await md.locator('.ai-copy').count(),1);
  await page2.locator('#tools-menu summary').click();await page2.locator('#open-edit').click();assert.equal(await page2.locator('#game-ai option').count(),2);await page2.locator('#close-edit').click();
  assert.deepEqual(errors,[]);
