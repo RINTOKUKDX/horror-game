@@ -2,8 +2,11 @@
 
 
 ## 制作AIの現行情報（2026-12-11 JST）
-- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.4.30＋独立更新管理v1.7（総合CI全ステップ合格、2026-12-12 VPS適用確認済み）、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
+- 制作AIは専用XServer VPSに導入済み。ソースは **RINTOKUKDX/horror-game の vps-studio-preview ブランチ、dev/ai-workspace/**。mainはゲーム本体・正式資料。登録最新版v0.5.0（総合CI合格・VPS未適用）＋独立更新管理v1.7（2026-12-12 VPS適用確認済み）、v0.4.6画面更新確認済み（全機能確認はv0.4.4まで）。具体的な保存先・起動・更新・障害対応・未完了項目は **docs/ai-handover.md 冒頭「制作AIの現在地・保存先」** を必ず参照。下記の旧版・Codespaces・初期設計の記述は現行状態ではない。
 
+
+- [ ] v0.5.0（ChatGPT＋Claude）：本人がVPSでClaude Code導入・月額プランでログイン（ai-handover の手順）、画面内更新、診断でClaudeログイン確認、確認A＋device-check-plan の確認D（Claude・両方・話し合わせる・Claudeで実装）。完了条件：各ボタンで回答、両方の比較文と個別回答、話し合いの結論、Claude実装の変更案作成。上限到達時の停止表示は実機では自然発生時に確認。
+- [ ] 分業（仕事の種類ごとの担当AI表）とGemini追加：所有者希望・未承認。v0.5.0実機確認後に設計を提案。Geminiは加入プランと対応CLIの再調査が必要。
 
 - [ ] 2026-12-12 JST：実機確認の残り（v0.4.6〜v0.4.30）を docs/device-check-plan.md の確認A（縦・約5分）・B（横・全画面・約5分）・C（実装・約10分）の3回にまとめた。下記の各版の実機確認項目はこの3回で消化し、結果を番号で記録する。正式反映（トークン必要）は公開したい時に1回だけ。AI側で確認できる項目はCIで確認済み。確認用PDFはプロジェクトファイル device-check/pdf-test.pdf（合言葉 LANTERN・番号 7319）。
 

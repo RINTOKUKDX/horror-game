@@ -4,6 +4,12 @@
 
 **次のチャットはここから読む。以下は旧Codespaces案や初期設計ではなく、専用VPSで実際に導入した制作AIの所在と運用である。** 過去の記録は経緯として残す。
 
+- 2026-12-12 10:50 JST頃：制作AI v0.5.0（fe8daf7ce6f518144e99e5c158d74b10c1fe40d1、総合CI run 48912579556 全ジョブ合格）。ChatGPT／Claude／両方（比較）／話し合わせる、実装AIの選択。新部品 ai-runner.cjs（AIごとの読み取り専用コマンド、Claudeは `claude -p --restricted --tools ""`（画像添付時のみ Read）、月額プランのログイン方式のみ許可・ANTHROPIC_*等を環境から除去・上限は停止）、ai-compare.cjs（比較・話し合いのプロンプト、まとめ役交代）、ai-choice-ui.js（入力欄の GPT／Claude／両方、個別回答・話し合わせる、実装AI選択）。VPSでは同じタブで2枠を使い並行、待機列は必要枠数を見て順番を守る。停止は両方のAIを止める。診断にClaudeのログイン状態。試験 ai-compare-fixture-test.cjs（1枠・VPS2枠、偽CLI）とスマホ模擬画面を追加、全既存試験も合格。**VPS未適用・Claude未導入・実機未確認。** 次の安全な一手：本人がVPSでClaude Code導入とログイン（下記手順）→画面内更新でv0.5.0→診断でClaude「月額プランでログイン済み」→確認A＋Claude確認。Claudeを入れなくてもv0.5.0は従来通り動く（Claude・両方ボタンが無効になるだけ）。
+
+### 2026-12-12 JST：Claude Code のVPS導入手順（本人操作・未実施）
+- TermiusでVPSに管理者ログインし、`sudo npm install -g @anthropic-ai/claude-code && sudo -iu studio claude auth login --claudeai` を貼って実行。表示されたURLをスマホのChromeで開き、Claudeにログインして承認、表示されたコードをTermiusに貼る。
+- 確認：`sudo -iu studio claude auth status --text` で月額プランのログインが表示されること。APIキー（Console）でのログインは使わない。認証の値はチャット・GitHubに貼らない。
+- 制作AIの「その他→状態診断」で Claude の行が「月額プランでログイン済み」になれば完了。方式名が想定外で「ログインなし」と出た場合は、その行だけ共有する（ai-runner.cjs の許可判定を合わせる）。
 - 2026-12-12 10:00 JST頃：実機確認が必要な未完了項目を docs/device-check-plan.md の3回（A縦・B横/全画面・C実装）に整理。AI側の模擬試験として browser-preview-fixture-test.cjs（プレビュー全幅・埋め込み全画面禁止・診断画面）を追加し総合CIに組込み（vps-studio-preview 19b2524、本体v0.4.30不変、ローカルPASS、総合CI run 48909007813 全ジョブ合格）。次の安全な一手：本人が確認Aを実施し結果を報告。
 - 2026-12-12 09:51 JST：本人がVPSで poppler-utils を導入し、診断で「PDF抽出：あり」を確認（所有者報告）。文字PDF添付の実際の読み取りは未確認。次の作業：実機確認が必要な未完了項目（pending-tasks）を少ない回数で確認できるよう整理する。新スレッド「ChatGPTから作業を引き継ぐ 2」で継続。
 - 2026-12-12 09:46 JST：画面内更新で v0.4.30 へ更新成功（所有者の診断結果）。新しい独立更新管理 v1.7 経由の初の実更新で、更新管理 接続/idle、認証 verified、保存 readable、更新バックアップ 成功1・その他0・退避0（約0 MiB）、ディスク空き 42,028 MiB、メモリ空き概算 3,342/3,910 MiB。実VPSで、バックアップ作成→60秒の動作確認→確定→世代記録までの正常系を確認。異常時の自動復帰は実VPSでは未発生（CIのみ確認）。PDF抽出ツール pdftotext はVPSに無い（文字PDF添付は読めない）。導入は本人の apt 操作1回（poppler-utils、Ubuntu標準パッケージ・無料）で可能、未実施。
