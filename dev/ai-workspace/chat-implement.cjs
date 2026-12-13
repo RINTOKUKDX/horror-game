@@ -3,7 +3,7 @@
 // Holds only: the list rule given to the consulting AI, the request text for the implementing AI,
 // and the per-tab waiting line (saved to disk). One implementation runs at a time per tab; the rest wait here.
 const fs=require('node:fs'),path=require('node:path');
-const LIST_RULE='【実装一覧のルール】会話の流れから本人が実装（作る・直す・追加・削除・変更など）を望んでいると判断した時、または一覧を求められた時は、回答の最後に次の形式の実装一覧を必ず付けてください。相談だけの時は付けないでください。一覧の外に同じ内容を繰り返さないでください。\n[実装一覧]\n✔ 実装する内容（1行に1つ、具体的に短く）\n？ 不確定な点・問題点（1行に1つ）\n💡 直前の？の解決案（？の次の行に1つ）\n[/実装一覧]';
+const LIST_RULE='【実装一覧のルール】会話の流れから本人が実装（作る・直す・追加・削除・変更など）を望んでいて、何をどう変えるかが具体的に決まっている時、または一覧を求められた時は、回答の最後に次の形式の実装一覧を必ず付けてください。相談だけの時、原因の調査中、何を変えるか決まっていない時は付けないでください（✔の行に「原因が分かったら直す」のようなあいまいな内容を書かない）。✔の行は、それだけ読めば何が変わるか分かる具体的な1文にしてください。✔を先に、？を後に並べてください。一覧の外に同じ内容を繰り返さないでください。\n[実装一覧]\n✔ 実装する内容（1行に1つ、具体的に短く）\n？ 不確定な点・問題点（1行に1つ）\n💡 直前の？の解決案（？の次の行に1つ）\n[/実装一覧]';
 // Words that usually mean "please build it". Used only to decide whether to ask once more for a forgotten list.
 const WANT=/作って|作る|実装|直して|直す|修正|追加|足して|付けて|つけて|変えて|変更|消して|削除|無くして|なくして|廃止|一覧/;
 const BLOCK=/\[実装一覧\][\s\S]*?(?:\[\/実装一覧\]|$)/;

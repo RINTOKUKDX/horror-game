@@ -9,7 +9,7 @@ assert.deepEqual(CI.clean(['a',' ',3,'b']),['a','b']);
 assert(CI.request(['ボタン追加'],{reply:'x'.repeat(9000)}).length<=4000);
 const s0=M.fresh();const k0=Object.keys(s0.streams)[0];s0.streams[k0].turns.push({id:'t1',user:'u',status:'done',reply:'r',picks:{impl:['A'],re:[],no:['B']}});
 assert.match(M.prompt(s0,k0,{user:'next'}),/実装一覧のルール/);assert.match(M.prompt(s0,k0,{user:'next'}),/実装しない：B/);
-const state=M.fresh();const reply='一時停止ボタンが良さそうです。\n[実装一覧]\n✔ 右上に一時停止ボタンを追加\n✔︎ メニューボタンを削除\n？ メニューを消すと設定を開けなくなります\n💡 一時停止の画面に設定を置きます\n[/実装一覧]';
+const state=M.fresh();const reply='一時停止ボタンが良さそうです。\n[実装一覧]\n？ メニューを消すと設定を開けなくなります\n💡 一時停止の画面に設定を置きます\n✔ 右上に一時停止ボタンを追加\n✔︎ メニューボタンを削除\n[/実装一覧]';
 for(const k of Object.keys(state.streams))state.streams[k].turns.push({id:'fixture-list-0001',user:'一時停止を作って',status:'done',ai:'chatgpt',reply,at:'2026-12-13T00:00:00Z'},{id:'fixture-impl-0001',kind:'impl',ai:'impl',user:'',status:'done',phase:'done',preview:true,job:'j1',reply:'実装が終わりました（非公開に保存・まだ公開していません）\n- 前の作業',at:'2026-12-13T00:00:01Z'});
 const payload={version:'fixture',streams:state.streams,registry:state.registry,labels:R.labels(state.registry),remaining:null,projectSources:true,workers:{active:[],queued:[],limit:2,queueLimit:12},gameDraft:{jobs:{},publishing:false,draftPages:{},history:{},files:Object.fromEntries(Object.keys(state.streams).map(k=>[k,['auto']]))},implementation:null,broken:false,update:null,providers:{chatgpt:true,claude:true}};
 const posts=[];const send=(res,code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj))};

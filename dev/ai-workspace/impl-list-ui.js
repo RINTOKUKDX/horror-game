@@ -13,7 +13,8 @@
    if(/^[✔✓☑]/.test(l))items.push({kind:'do',text:l.replace(/^[✔✓☑][︎️]?\s*/,'')});
    else if(/^[？?]/.test(l))items.push({kind:'ask',text:l.replace(/^[？?]\s*/,'')});
    else if(/^💡/.test(l)&&items.at(-1)?.kind==='ask'&&!items.at(-1).sol)items.at(-1).sol=l.replace(/^💡\s*/,'')}
-  return {body:(text.slice(0,m.index)+text.slice(m.index+m[0].length)).trim(),items};
+  // v0.6.1: ✔︎ rows first, then ？ rows (each keeps its 💡).
+  return {body:(text.slice(0,m.index)+text.slice(m.index+m[0].length)).trim(),items:[...items.filter(x=>x.kind==='do'),...items.filter(x=>x.kind==='ask')]};
  }
  const label=x=>x.kind==='ask'?x.text+(x.sol?'（解決案：'+x.sol+'）':''):x.text;
  function recorded(t,x){const v=label(x);for(const k of ['impl','re','no'])if(t.picks[k]?.includes(v))return k;return ''}
