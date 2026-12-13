@@ -1,6 +1,5 @@
 'use strict';
-// AI choice UI (v0.5.0): ChatGPT / Claude / 両方 buttons by the chat input, the implementer select on the
-// edit screen, and the reply decorations (who answered, each answer of "両方", 話し合わせる).
+// AI choice UI (v0.5.0): ChatGPT / Claude / 両方 buttons by the chat input, the implementer select (v0.6.0: in その他), and the reply decorations (who answered, each answer of "両方", 話し合わせる).
 // Talks to the page only through window.AIChoice and the existing api()/refresh() globals.
 (()=>{
  const KEY='horror-ai-choice',LABEL={chatgpt:'ChatGPT',claude:'Claude',both:'両方',debate:'話し合い'};
@@ -15,7 +14,7 @@
   const wrap=document.createElement('span');wrap.id='ai-pick';wrap.setAttribute('role','group');wrap.setAttribute('aria-label','回答するAI');
   for(const [k,text] of [['chatgpt','GPT'],['claude','Claude'],['both','両方']]){const b=document.createElement('button');b.type='button';b.className='ai-pick';b.textContent=text;b.setAttribute('aria-label',LABEL[k]);b.onclick=()=>{choice=k;save();paint()};picks[k]=b;wrap.append(b)}
   bar.append(wrap);
-  const input=$('game-input');if(input&&!$('game-ai')){const sel=document.createElement('select');sel.id='game-ai';sel.setAttribute('aria-label','実装するAI');for(const [k,t] of [['chatgpt','実装するAI：ChatGPT'],['claude','実装するAI：Claude']]){const o=document.createElement('option');o.value=k;o.textContent=t;sel.append(o)}try{sel.value=localStorage.getItem(KEY+'-impl')||'chatgpt'}catch(_){}sel.onchange=()=>{try{localStorage.setItem(KEY+'-impl',sel.value)}catch(_){}};input.insertBefore(sel,$('game-plan'))}
+  const input=$('tools-menu');if(input&&!$('game-ai')){const sel=document.createElement('select');sel.id='game-ai';sel.setAttribute('aria-label','実装するAI');for(const [k,t] of [['chatgpt','実装するAI：ChatGPT'],['claude','実装するAI：Claude']]){const o=document.createElement('option');o.value=k;o.textContent=t;sel.append(o)}try{sel.value=localStorage.getItem(KEY+'-impl')||'chatgpt'}catch(_){}sel.onchange=()=>{try{localStorage.setItem(KEY+'-impl',sel.value)}catch(_){}};input.append(sel)}
   paint();
  }
  function sync(data){const next=!!data?.providers?.claude;if(next!==claudeReady){claudeReady=next;paint()}}
@@ -30,7 +29,7 @@
   const tabs={},panes={};
   for(const k of order){const a=t.answers[k]||{status:'running',reply:''};
    const b=document.createElement('button');b.type='button';b.dataset.ai=k;b.textContent=LABEL[k]+(a.status==='running'?' …':a.status==='failed'?'（失敗）':'');b.onclick=()=>go(k,true);tabs[k]=b;nav.append(b);
-   const p=document.createElement('div');p.className='ai-swipe-pane';p.dataset.ai=k;if(a.status==='done'&&window.ChatFormat)window.ChatFormat.fill(p,a.reply);else p.textContent=a.status==='running'?'回答中…':a.reply||'回答できませんでした';panes[k]=p;track.append(p)}
+   const p=document.createElement('div');p.className='ai-swipe-pane';p.dataset.ai=k;if(a.status==='done'&&window.ChatFormat)window.ImplList.fill(p,a.reply,t,k);else p.textContent=a.status==='running'?'回答中…':a.reply||'回答できませんでした';panes[k]=p;track.append(p)}
   const first=order.filter(k=>t.answers[k]?.status==='done').sort((a,b)=>(t.answers[a].at||0)-(t.answers[b].at||0))[0]||'chatgpt';
   function mark(k){side[t.id]=k;for(const x of order){tabs[x].classList.toggle('on',x===k)}track.style.height=panes[k].scrollHeight+'px'}
   function go(k,smooth){const i=order.indexOf(k);track.scrollTo({left:i*track.clientWidth,behavior:smooth?'smooth':'auto'});mark(k)}

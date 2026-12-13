@@ -44,6 +44,7 @@ jobs:
           npx playwright install chromium --with-deps
           node browser-fixture-test.cjs
           node browser-preview-fixture-test.cjs
+          node impl-list-fixture-test.cjs
   installer:
     # Disposable runner with real systemd: production-like layout, unmodified supervisor installer.
     needs: regression

@@ -1,0 +1,36 @@
+'use strict';
+// v0.6.0 fixture: 実装一覧 buttons, 実装／再相談 send buttons, implementation report. No real AI, account or production data.
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),R=require('./registry.cjs'),M=require('./state.cjs'),CI=require('./chat-implement.cjs');
+// Server-side helpers first.
+assert(CI.hasList('a\n[実装一覧]\n✔ x\n[/実装一覧]'));assert(!CI.hasList('a'));
+assert.equal(CI.strip('本文\n[実装一覧]\n✔ x\n[/実装一覧]'),'本文');
+assert(CI.WANT.test('ボタンを作って'));assert(!CI.WANT.test('どう思う？'));
+assert.deepEqual(CI.clean(['a',' ',3,'b']),['a','b']);
+assert(CI.request(['ボタン追加'],{reply:'x'.repeat(9000)}).length<=4000);
+const s0=M.fresh();const k0=Object.keys(s0.streams)[0];s0.streams[k0].turns.push({id:'t1',user:'u',status:'done',reply:'r',picks:{impl:['A'],re:[],no:['B']}});
+assert.match(M.prompt(s0,k0,{user:'next'}),/実装一覧のルール/);assert.match(M.prompt(s0,k0,{user:'next'}),/実装しない：B/);
+const state=M.fresh();const reply='一時停止ボタンが良さそうです。\n[実装一覧]\n✔ 右上に一時停止ボタンを追加\n✔︎ メニューボタンを削除\n？ メニューを消すと設定を開けなくなります\n💡 一時停止の画面に設定を置きます\n[/実装一覧]';
+for(const k of Object.keys(state.streams))state.streams[k].turns.push({id:'fixture-list-0001',user:'一時停止を作って',status:'done',ai:'chatgpt',reply,at:'2026-12-13T00:00:00Z'},{id:'fixture-impl-0001',kind:'impl',ai:'impl',user:'',status:'done',phase:'done',preview:true,job:'j1',reply:'実装が終わりました（非公開に保存・まだ公開していません）\n- 前の作業',at:'2026-12-13T00:00:01Z'});
+const payload={version:'fixture',streams:state.streams,registry:state.registry,labels:R.labels(state.registry),remaining:null,projectSources:true,workers:{active:[],queued:[],limit:2,queueLimit:12},gameDraft:{jobs:{},publishing:false,draftPages:{},history:{},files:Object.fromEntries(Object.keys(state.streams).map(k=>[k,['auto']]))},implementation:null,broken:false,update:null,providers:{chatgpt:true,claude:true}};
+const posts=[];const send=(res,code,obj)=>{res.writeHead(code,{'Content-Type':'application/json'});res.end(JSON.stringify(obj))};
+const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://localhost').pathname;if(p==='/api/state')return send(res,200,payload);if(p==='/api/chat-implement'||p==='/api/send'){let b='';req.on('data',x=>b+=x);req.on('end',()=>{posts.push([p,JSON.parse(b)]);send(res,200,{ok:true})});return}if(p.startsWith('/api/'))return send(res,400,{error:'fixture only'});const n=p==='/'?'index.html':p.slice(1);if(!/^[a-zA-Z0-9_.-]+$/.test(n)||!fs.existsSync(path.join(__dirname,n))){res.writeHead(404);return res.end()}res.setHeader('Content-Type',n.endsWith('.js')?'text/javascript':n.endsWith('.css')?'text/css':n.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(path.join(__dirname,n)))});
+(async()=>{let browser;try{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});const errors=[];
+ const page=await browser.newPage({viewport:{width:320,height:640},isMobile:true,hasTouch:true});await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('#streams button.active').click();
+ const items=page.locator('#chat .impl-item');assert.equal(await items.count(),3);
+ const text=await page.locator('#chat .message.reply').first().textContent();assert(!text.includes('[実装一覧]'),text);
+ assert.match(await items.nth(2).textContent(),/💡 一時停止の画面に設定を置きます/);
+ assert(await page.locator('#submit').isVisible());assert(await page.locator('#impl-actions').isHidden());
+ await items.nth(0).click();assert.equal(await items.nth(0).getAttribute('data-state'),'impl');
+ assert(await page.locator('#submit').isHidden());assert(await page.locator('#impl-go').isVisible());assert(await page.locator('#impl-re').isVisible());
+ await items.nth(1).click();await items.nth(1).click();await items.nth(1).click();assert.equal(await items.nth(1).getAttribute('data-state'),'no');
+ await items.nth(2).click();await items.nth(2).click();assert.equal(await items.nth(2).getAttribute('data-state'),'re');
+ for(const sel of ['#impl-go','#impl-re']){const r=await page.locator(sel).boundingBox();assert(r&&r.x>=-1&&r.x+r.width<=321,sel+' '+JSON.stringify(r))}
+ assert.equal(await page.locator('#chat .impl-note .impl-play').count(),1);
+ await page.locator('#impl-go').click();await page.waitForFunction(()=>true);await page.waitForTimeout(300);
+ assert.equal(posts[0][0],'/api/chat-implement');assert.equal(posts[0][1].op,'start');assert.deepEqual(posts[0][1].impl,['右上に一時停止ボタンを追加']);assert.deepEqual(posts[0][1].no,['メニューボタンを削除']);assert.equal(posts[0][1].re[0],'メニューを消すと設定を開けなくなります（解決案：一時停止の画面に設定を置きます）');
+ assert.equal(posts[1][0],'/api/send');assert.match(posts[1][1].message,/実装と並行して相談したい点/);
+ assert.deepEqual(errors,[]);
+ console.log('PASS: implement list parse/strip, row states, 実装／再相談 buttons within 320px, start + parallel consult request, report with 試遊, list rule and picks in the prompt');
+}finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});
