@@ -72,3 +72,5 @@ header #close-chat{display:none!important}#chat{transition:opacity .18s}
 #impl-actions{display:inline-flex;gap:6px;flex-shrink:0}#impl-actions[hidden]{display:none}#impl-actions button{margin:0;width:auto;min-height:40px;padding:0 14px;border-radius:20px;font-weight:700;border:0}#impl-go{background:#3fbf6f;color:#06200f}#impl-re{background:#e6b030;color:#2a1d00}#impl-actions button[hidden]{display:none}
 .message.impl-note{align-self:stretch;border:1px solid #3fbf6f;background:#152a1d;border-radius:12px}.message.impl-note[data-phase="failed"]{border-color:#b55;background:#2a1717}.message.impl-note[data-phase="wait"]{border-color:#777;background:#222}.message.impl-note .ai-tag{color:#3fbf6f}.impl-note button{margin-top:8px;width:100%}.impl-ask{margin-top:8px;width:auto;font-size:12px;padding:4px 12px;min-height:30px}
 @media(prefers-reduced-motion:reduce){.impl-item{transition:none}}
+
+.md a{color:#7fb8ff;text-decoration:underline;overflow-wrap:anywhere}

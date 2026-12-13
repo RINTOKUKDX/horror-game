@@ -6,11 +6,17 @@
  // One-tap copy (v0.5.2). Falls back to selecting the text when the clipboard is unavailable.
  async function copy(text,btn){try{await navigator.clipboard.writeText(text);btn.textContent='コピーしました'}catch(_){const r=document.createRange();r.selectNodeContents(btn.previousSibling||btn.parentNode);const sel=getSelection();sel.removeAllRanges();sel.addRange(r);btn.textContent='選択しました'}setTimeout(()=>{btn.textContent='コピー'},1500)}
  function copyButton(get){const b=document.createElement('button');b.type='button';b.className='md-copy';b.textContent='コピー';b.onclick=e=>{e.stopPropagation();copy(get(),b)};return b}
- function inline(parent,text){
-  // **bold** and `code`; everything else stays plain text.
-  const re=/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;let last=0,m;
-  while((m=re.exec(text))){if(m.index>last)parent.append(text.slice(last,m.index));const tok=m[0];const el=document.createElement(tok.startsWith('**')?'strong':'code');el.textContent=tok.startsWith('**')?tok.slice(2,-2):tok.slice(1,-1);parent.append(el);last=m.index+tok.length}
+ // v0.6.2: [名前](https://…) and bare https:// URLs become tappable links (http/https only, opened in a new tab).
+ function link(parent,text){
+  const re=/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<>「」（）()、。]+)/g;let last=0,m;
+  while((m=re.exec(text))){if(m.index>last)parent.append(text.slice(last,m.index));const href=m[2]||m[3];let ok=false;try{ok=['http:','https:'].includes(new URL(href).protocol)}catch(_){}if(ok){const a=document.createElement('a');a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.textContent=m[1]||href;parent.append(a)}else parent.append(m[0]);last=m.index+m[0].length}
   if(last<text.length)parent.append(text.slice(last));
+ }
+ function inline(parent,text){
+  // **bold** and `code`; everything else stays plain text (links inside plain text and bold).
+  const re=/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g;let last=0,m;
+  while((m=re.exec(text))){if(m.index>last)link(parent,text.slice(last,m.index));const tok=m[0];const el=document.createElement(tok.startsWith('**')?'strong':'code');if(tok.startsWith('**'))link(el,tok.slice(2,-2));else el.textContent=tok.slice(1,-1);parent.append(el);last=m.index+tok.length}
+  if(last<text.length)link(parent,text.slice(last));
  }
  function fill(target,text){
   const root=document.createElement('div');root.className='md';

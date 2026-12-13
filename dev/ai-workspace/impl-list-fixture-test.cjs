@@ -31,6 +31,8 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  await page.locator('#impl-go').click();await page.waitForFunction(()=>true);await page.waitForTimeout(300);
  assert.equal(posts[0][0],'/api/chat-implement');assert.equal(posts[0][1].op,'start');assert.deepEqual(posts[0][1].impl,['右上に一時停止ボタンを追加']);assert.deepEqual(posts[0][1].no,['メニューボタンを削除']);assert.equal(posts[0][1].re[0],'メニューを消すと設定を開けなくなります（解決案：一時停止の画面に設定を置きます）');
  assert.equal(posts[1][0],'/api/send');assert.match(posts[1][1].message,/実装と並行して相談したい点/);
+ // v0.6.2: links are tappable, only http(s).
+ await page.evaluate(()=>{const d=document.createElement('div');d.id='lt';window.ChatFormat.fill(d,'[見本](https://example.com/a.html) と https://example.org/b?c=1 と [悪い](javascript:alert(1))');document.body.append(d)});const as=page.locator('#lt a');assert.equal(await as.count(),2);assert.equal(await as.nth(0).getAttribute('href'),'https://example.com/a.html');assert.equal(await as.nth(0).textContent(),'見本');assert.equal(await as.nth(1).getAttribute('target'),'_blank');
  assert.deepEqual(errors,[]);
  console.log('PASS: implement list parse/strip, row states, 実装／再相談 buttons within 320px, start + parallel consult request, report with 試遊, list rule and picks in the prompt');
 }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});

@@ -5,6 +5,7 @@
 (()=>{
  const $=id=>document.getElementById(id);
  const ORDER=['','impl','re','no'],NAME={impl:'実装',re:'再相談',no:'実装しない'};
+ const WANT=/作って|作る|実装|直して|直す|修正|追加|足して|付けて|つけて|変えて|変更|消して|削除|無くして|なくして|廃止|一覧/; // v0.6.2: 「一覧」 only after a build-like request (same words as chat-implement.cjs)
  const lists={},sel={};let data=null,stream='',current=null,busy=false;
  function parse(text){
   text=String(text||'');const m=text.match(/\[実装一覧\]([\s\S]*?)(?:\[\/実装一覧\]|$)/);if(!m)return {body:text,items:[]};
@@ -72,7 +73,7 @@
  }
  // 「一覧」: ask for the list when the AI forgot it.
  function askList(el,t){
-  if(t!==latest()||t.status!=='done'||t.kind==='impl'||/\[実装一覧\]/.test(t.reply||'')||!canImpl())return;
+  if(t!==latest()||t.status!=='done'||t.kind==='impl'||/\[実装一覧\]/.test(t.reply||'')||!canImpl()||!WANT.test(t.user||''))return;
   const b=document.createElement('button');b.type='button';b.className='impl-ask';b.textContent='一覧';b.title='実装一覧を出してもらう';
   b.onclick=async()=>{if(busy)return;busy=true;b.disabled=true;try{await api('/api/send',{id:crypto.randomUUID(),stream,message:'今までの話の実装一覧を出してください',attachments:[],ai:window.AIChoice?.value()||'chatgpt'});await refresh()}catch(e){note(e.message);b.disabled=false}finally{busy=false}};
   el.append(b);
