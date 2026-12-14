@@ -104,3 +104,9 @@ header #close-chat{display:none!important}#chat{transition:opacity .18s}
 .att-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px}.att-cell{display:flex;flex-direction:column;gap:4px;align-items:stretch}.att-cell .att-tile{width:100%;height:auto;aspect-ratio:1;cursor:pointer}.att-cell .att-del{min-height:30px;font-size:12px;padding:2px;margin:0}
 #att-view{position:fixed;inset:0;z-index:50;background:#000d;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .18s}#att-view.open{opacity:1}#att-view img{max-width:96vw;max-height:90vh;object-fit:contain;border-radius:6px}
 @media(prefers-reduced-motion:reduce){#att-view{transition:none}}
+/* v0.9.0 video attachments: first frame with a play mark; the viewer lists the still pictures the AI sees */
+.att-video::after{content:'▶';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:18px;color:#fff;text-shadow:0 0 4px #000;pointer-events:none}
+#att-view.att-frames{flex-direction:column;justify-content:flex-start;overflow-y:auto;gap:10px;padding:12px 0}
+#att-view.att-frames figure{margin:0;text-align:center}
+#att-view.att-frames img{max-height:60vh}
+#att-view.att-frames figcaption{color:#ccc;font-size:12px;margin-top:2px}

@@ -2,15 +2,15 @@
 // v0.5.2 2026-12-12 — owner-only Codespaces / VPS preview, NOT a public API.
 const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn,spawnSync}=require('node:child_process');
-const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
+const M=require('./state.cjs'),{validPost,validUpload}=require('./request-guard.cjs');
 const R=require('./registry.cjs'),L=require('./project-library.cjs'),I=require('./implementation-trial.cjs'),G=require('./game-draft.cjs'),C=require('./game-check.cjs'),H=require('./release-handoff.cjs'),P=require('./github-release-trial.cjs');
-const Multi=require('./multi-draft.cjs'),Agent=require('./agent-loop.cjs');
+const Multi=require('./multi-draft.cjs'),Agent=require('./agent-loop.cjs'),Memo=require('./tab-memo.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const ImageGen=require('./image-generation.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs'),CI=require('./chat-implement.cjs'),Self=require('./self-status.cjs');
-const VERSION='0.8.0',PORT=8765;
+const VERSION='0.9.0',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -40,7 +40,7 @@ if(vps){if(!session.paired&&(Date.now()>session.deadline||session.attempts>=8)){
 const {pair,secret,deadline}=session;
 let used=0,broken=false,updating=false,publishing=false;
 const children=new Map(),maxWorkers=vps?2:1;
-const attachments=Attachments.store(path.join(dir,'attachments'));
+const attachments=Attachments.store(path.join(dir,'attachments')),memo=Memo.store(dir);
 const full=()=>children.size>=maxWorkers;
 const queue=new Map(),queueLimit=12;
 const occupied=k=>children.has(k)||queue.has(k);
@@ -78,11 +78,12 @@ function both(k,texts,images,folder,cb,each=()=>{}){
  ask({key:k,provider:order[0],text:texts.chatgpt,images,folder,keep:true},r=>{res.chatgpt=r;each('chatgpt',r);ask({key:k,provider:order[1],text:texts.claude,images,folder,keep:true,replace:true},r2=>{res.claude=r2;cb(res)})});
 }
 // v0.7.0: the app guide and the live state (read only) for the consulting AI.
-function selfStatus(k,t){try{const j=games?.get(k).get();return Self.GUIDE+'\n'+Self.text({version:VERSION,commit:updateInfo.current,page:t.page,update:supervised?updateInfo:null,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,broken,chatgpt:true,claude:claudeCache.v.ok,job:j&&j.auto?j:j&&['queued','running','review','failed'].includes(j.status)?j:null,waiting:implQ?implQ.list(k).length:0,diagnose:()=>require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication:'not-checked',broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase})},Self.ASK.test(t.user||''))}catch(_){return Self.GUIDE+'\n【制作AIの今の状態】取得できませんでした'}}
+const selfStatus=(k,t)=>selfState(k,t)+'\n'+Memo.RULE+(memo.text(k)?'\n'+memo.text(k):'');
+function selfState(k,t){try{const j=games?.get(k).get();return Self.GUIDE+'\n'+Self.text({version:VERSION,commit:updateInfo.current,page:t.page,update:supervised?updateInfo:null,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,broken,chatgpt:true,claude:claudeCache.v.ok,job:j&&j.auto?j:j&&['queued','running','review','failed'].includes(j.status)?j:null,waiting:implQ?implQ.list(k).length:0,diagnose:()=>require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication:'not-checked',broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase})},Self.ASK.test(t.user||''))}catch(_){return Self.GUIDE+'\n【制作AIの今の状態】取得できませんでした'}}
 function run(k,t,source){
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'studio-chat-'));let input;try{input=attachments.input(k,t.attachments?.map(a=>a.id),folder)}catch(e){fs.rmSync(folder,{recursive:true,force:true});M.finish(s,k,t.id,'failed','添付を確認できません');save();return}
  const clean=()=>{try{fs.rmSync(folder,{recursive:true,force:true})}catch(_){}};
- const fin=(status,reply)=>{clean();stoppedTurns.delete(t.id);M.finish(s,k,t.id,status,reply);try{save()}catch(_){broken=true}};
+ const fin=(status,reply)=>{if(status==='done'){try{for(const x of Memo.picks(reply))memo.add(k,x,'note')}catch(_){}reply=Memo.strip(reply)}clean();stoppedTurns.delete(t.id);M.finish(s,k,t.id,status,reply);try{save()}catch(_){broken=true}};
  const keep=()=>{try{save()}catch(_){broken=true}};
  const release=()=>{const p=children.get(k);if(p)untrack(k,p)};
  const ai=t.ai||'chatgpt',images=input.images||[];
@@ -176,7 +177,7 @@ function runAgent(j,source,game){
   const input=attachments.input(j.stream,j.attachments?.map(a=>a.id),folder);j={...j,excluded:skipped,mode:'agent'};game.set(j);
   const before=Agent.snapshot(folder),imgs=input.images||[];
   const docs=require('./doc-select.cjs').pick(source,{user:j.request,tabName:loc.t.name,previewPath:pv.path});
-  const base='ゲームの変更を実装してください。制作AIアプリ自身は変更しない。\n依頼：'+j.request+'\n現在の制作タブ：'+loc.t.name+'。試遊画面：'+(pv.path||'まだ無い')+'。希望の向き：'+mode+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。調整項目を依頼された場合は画面自身の操作可能な入力と処理を実装し、初期値・範囲・元に戻す操作を設ける。版・更新日時・関連資料を更新する。'+(skipped.length?'\n大きすぎて作業フォルダに入れていないファイル（変更・新規作成しない）：'+JSON.stringify(skipped):'')+'\n正式資料（参考）：'+JSON.stringify(docs)+input.context+(provider==='claude'&&imgs.length?'\n添付画像（このフォルダ内。Readで確認してよい）：'+JSON.stringify(imgs.map(x=>path.relative(folder,x))):'');
+  const base='ゲームの変更を実装してください。制作AIアプリ自身は変更しない。\n依頼：'+j.request+'\n現在の制作タブ：'+loc.t.name+'。試遊画面：'+(pv.path||'まだ無い')+'。希望の向き：'+mode+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。調整項目を依頼された場合は画面自身の操作可能な入力と処理を実装し、初期値・範囲・元に戻す操作を設ける。版・更新日時・関連資料を更新する。'+(skipped.length?'\n大きすぎて作業フォルダに入れていないファイル（変更・新規作成しない）：'+JSON.stringify(skipped):'')+(memo.text(j.stream)?'\n'+memo.text(j.stream):'')+'\n正式資料（参考）：'+JSON.stringify(docs)+input.context+(provider==='claude'&&imgs.length?'\n添付画像（このフォルダ内。Readで確認してよい）：'+JSON.stringify(imgs.map(x=>path.relative(folder,x))):'');
   Agent.loop({folder,before,provider,text:Agent.firstPrompt(base,provider),images:provider==='chatgpt'?imgs:[],page:pv.path,mode,request:j.request,env:AI.cleanEnv(env),allowed:Multi.allowed,skipped,deadline:Date.now()+25*60000,stopped:()=>stoppedTurns.has(j.id),limited:AI.limited,label:AI.LABEL[provider],
    onChild:(p,first)=>{if(first){track(key,p);held=p}else{children.set(key,p);held=p}}}).then(r=>{
    release();
@@ -218,6 +219,7 @@ function implDone(k){
  const x=game.get();stoppedTurns.delete(x.id);
  if(x.status==='accepted')implNote(k,'実装が終わりました（非公開に保存・まだ公開していません）\n'+bullet(x.items)+'\n\n変更したファイル：\n'+bullet((x.changes||[]).map(c=>c.path+(c.before===null?'（新規）':'（修正）')))+agentText(x),{job:x.id,phase:'done',preview:true});
  else implNote(k,(x.error==='停止しました'||x.status==='cancelled'?'実装を止めました':'実装できませんでした：'+(x.error||x.status))+'\n'+bullet(x.items)+agentText(x),{job:x.id,phase:'failed'});
+ try{const files=(x.changes||[]).map(c=>c.path).slice(0,6).join('、');if(x.status==='accepted')memo.add(k,(x.items||[]).join('／')+' → 非公開に保存（'+files+'）','impl');else if(x.status!=='cancelled'&&x.error!=='停止しました')memo.add(k,(x.items||[]).join('／')+' → 失敗：'+String(x.error||x.status).slice(0,120),'fail')}catch(_){}
  game.set({...game.get(),reported:true});
  setImmediate(()=>startNext(k));
 }
@@ -231,14 +233,19 @@ const srv=http.createServer(async(req,res)=>{
  const u=new URL(req.url,'http://localhost'),route=u.pathname;
  if(req.method==='GET'&&route==='/studio-icon.svg'){res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8'});return res.end("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" rx=\"96\" fill=\"#171717\"/><g fill=\"none\" stroke=\"#d6bd88\" stroke-width=\"24\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"112\" y=\"124\" width=\"288\" height=\"218\" rx=\"24\"/><path d=\"M164 398h184M256 342v56M198 194l-42 39 42 39m116-78 42 39-42 39m-42-94-32 110\"/></g></svg>")}
  if(req.method==='GET'&&Object.hasOwn(assets,route)){const [name,type]=assets[route];res.writeHead(200,{'Content-Type':type});return res.end(fs.readFileSync(path.join(__dirname,name)))}
- if(req.method==='POST'&&(!validPost(req.headers)||(vps&&req.headers.origin!==origin)))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
+ if(req.method==='POST'&&(!(route==='/api/attachment-video'?validUpload(req.headers):validPost(req.headers))||(vps&&req.headers.origin!==origin)))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
  if(route==='/api/pair'&&req.method==='POST'){if(session.paired||Date.now()>deadline||session.attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});session.attempts++;saveSession();const b=await body(req);if(session.paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});session.paired=true;saveSession();res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000');return send(res,200,{ok:true})}
  if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
  if(req.method==='GET'&&route==='/api/generated-image'){const k=u.searchParams.get('stream'),id=u.searchParams.get('id');if(!Object.hasOwn(s.streams,k))return send(res,404,{error:'対象外'});const t=s.streams[k].turns.find(t=>t.kind==='image'&&t.status==='done'&&t.image?.id===id);if(!t)return send(res,404,{error:'画像なし'});try{const m=attachments.get(k,id);const buf=fs.readFileSync(path.join(dir,'attachments',m.id+'.bin'));if(m.kind!=='png'||buf.length!==m.size)return send(res,404,{error:'画像なし'});res.writeHead(200,{'Content-Type':'image/png'});return res.end(buf)}catch(_){return send(res,404,{error:'画像なし'})}}
 
  if(req.method==='GET'&&/^\/draft-view\/[a-f0-9]{48}$/.test(route)){const html=tickets.get(route.slice(12));if(html===null)return send(res,404,{error:'試遊期限切れ'});res.removeHeader('X-Frame-Options');res.setHeader('Content-Security-Policy',Preview.policy);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
- if(route==='/api/attachment-file'&&req.method==='GET'){const k=u.searchParams.get('stream'),id=u.searchParams.get('id');if(!vps||!Object.hasOwn(s.streams,k||''))return send(res,404,{error:'対象外'});try{const x=attachments.image(k,id);res.setHeader('Cache-Control','private, max-age=86400');res.writeHead(200,{'Content-Type':x.kind==='png'?'image/png':'image/jpeg'});return res.end(x.buf)}catch(_){return send(res,404,{error:'画像が見つかりません'})}}
+ if(route==='/api/attachment-file'&&req.method==='GET'){const k=u.searchParams.get('stream'),id=u.searchParams.get('id');if(!vps||!Object.hasOwn(s.streams,k||''))return send(res,404,{error:'対象外'});try{const x=attachments.image(k,id,u.searchParams.get('frame'));res.setHeader('Cache-Control','private, max-age=86400');res.writeHead(200,{'Content-Type':x.kind==='png'?'image/png':'image/jpeg'});return res.end(x.buf)}catch(_){return send(res,404,{error:'画像が見つかりません'})}}
  if(route==='/api/attachment-manage'&&req.method==='POST'){const b=await body(req);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'対象外'});try{const usedIds=new Set(s.streams[b.stream].turns.flatMap(t=>[...(t.attachments||[]).map(a=>a.id),...(t.image?[t.image.id]:[])]));const gd=games?.get(b.stream);for(const a of gd?.get()?.attachments||[])usedIds.add(a.id);for(const id of gd?.usedAttachments(b.stream)||[])usedIds.add(id);if(b.op==='list')return send(res,200,{items:attachments.list(b.stream).map(a=>({...a,used:usedIds.has(a.id)}))});if(b.op==='delete'){if(occupied(b.stream)||usedIds.has(b.id))return send(res,409,{error:'使用済み資料は削除できません'});attachments.remove(b.stream,b.id);return send(res,200,{ok:true})}return send(res,400,{error:'対象外'})}catch(e){return send(res,400,{error:'資料管理に失敗しました'})}}
+ if(route==='/api/attachment-video'&&req.method==='POST'){const k=u.searchParams.get('stream'),name=u.searchParams.get('name')||'';if(!vps||broken||updating||!Object.hasOwn(s.streams,k||''))return send(res,400,{error:'添付対象外'});
+  // v0.9.0: the video is written straight to a private file (max 100MB), then a few frames are taken from it.
+  const tmp=path.join(attachments.dir,'upload-'+crypto.randomUUID()+'.tmp');let size=0,failed=false;const out=fs.createWriteStream(tmp,{flags:'wx',mode:0o600});
+  try{await new Promise((resolve,reject)=>{req.on('data',x=>{size+=x.length;if(size>100*1024*1024&&!failed){failed=true;reject(Error('動画は100MBまでです'));req.destroy()}});req.on('error',reject);out.on('error',reject);out.on('finish',resolve);req.pipe(out)});return send(res,200,await attachments.putVideo(k,name,tmp))}
+  catch(e){out.destroy();try{fs.rmSync(tmp,{force:true})}catch(_){}return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/attachment'&&req.method==='POST'){const b=await body(req,5700000);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'添付対象外'});try{return send(res,200,attachments.put(b.stream,b))}catch(e){return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/diagnostics'&&req.method==='POST'){const b=await body(req);const authentication=children.size||queue.size||publishing||updating?'not-checked':loggedIn()?'verified':'failed';const claude=children.size||queue.size||publishing||updating?null:claudeLogin(true);return send(res,200,{...require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication,broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase}),claude:claude?{installed:claude.installed,ok:claude.ok,method:claude.method}:'not-checked'})}
  if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});

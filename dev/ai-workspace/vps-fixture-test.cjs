@@ -26,6 +26,12 @@ async function main(){
  const [a,b,c,d]=keys;
  const upload=await request('/api/attachment',{stream:a,name:'fixture.txt',data:Buffer.from('fixture text').toString('base64')});assert.equal(upload.status,200);
  const ref=upload.data.id;
+ // v0.9.0: video upload as the raw file -> still pictures; JSON-typed or cross-site uploads refused.
+ if(require('node:child_process').spawnSync('ffmpeg',['-version']).status===0){const v=path.join(dir,'clip.mp4');require('node:child_process').execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','testsrc=duration=2:size=160x120:rate=10','-pix_fmt','yuv420p',v]);const raw=(h)=>fetch(base+'/api/attachment-video?stream='+encodeURIComponent(b)+'&name=clip.mp4',{method:'POST',headers:{Cookie:cookie,'X-Horror-Request':'1',Origin:origin,'Sec-Fetch-Site':'same-origin','Content-Type':'application/octet-stream',...h},body:fs.readFileSync(v)});
+  assert.equal((await raw({'Content-Type':'application/json'})).status,403);assert.equal((await raw({'Sec-Fetch-Site':'cross-site'})).status,403);
+  const vr=await raw({});const vm=await vr.json();assert.equal(vr.status,200,JSON.stringify(vm));assert.equal(vm.kind,'video');assert(vm.frames.length>=1);
+  const th=await fetch(base+'/api/attachment-file?stream='+encodeURIComponent(b)+'&id='+vm.id+'&frame=1',{headers:{Cookie:cookie}});assert.equal(th.status,200);assert.equal(th.headers.get('content-type'),'image/jpeg');
+  assert.equal((await request('/api/attachment-manage',{op:'delete',stream:b,id:vm.id})).status,200);console.log('PASS: video upload over HTTP, frame thumbnail, guard')}
  assert.equal((await request('/api/attachment-manage',{op:'list',stream:b})).data.items.length,0);
  const send=(stream,id,attachments)=>request('/api/send',{stream,id,message:'fixture',attachments});
  const ids=['fixture-turn-00001','fixture-turn-00002','fixture-turn-00003','fixture-turn-00004'];

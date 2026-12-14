@@ -51,6 +51,13 @@ function limited(text){return /usage limit|rate.?limit|limit (?:reached|exceeded
 function failureMessage(provider,text,timedOut){
  if(timedOut)return LABEL[provider]+'の応答が時間内に終わりませんでした。自動再送はしません。';
  if(limited(text))return LABEL[provider]+'の利用上限に達したため停止しました。追加課金には切り替えていません。';
- return LABEL[provider]+'の応答を確認できませんでした。自動再送はしません。';
+ const why=detail(text);
+ return LABEL[provider]+'の応答を確認できませんでした。自動再送はしません。'+(why?'\n詳しい理由：'+why:'');
 }
-module.exports={PROVIDERS,LABEL,cleanEnv,command,planLogin,checkLogin,limited,failureMessage};
+// v0.9.0: the last meaningful line the AI program printed, with folders and long secret-like strings hidden.
+function detail(text){
+ const lines=String(text||'').split('\n').map(x=>x.trim()).filter(x=>x&&!/^[-=─━*#>`]+$/.test(x));
+ const last=lines.slice(-3).find(x=>/error|fail|denied|not found|invalid|refused|unable|cannot|timeout|sandbox|エラー|失敗|できません/i.test(x))||lines.at(-1)||'';
+ return last.replace(/(?:\/[\w.@-]+){2,}\/?/g,'…').replace(/\b[A-Za-z0-9_\-]{32,}\b/g,'***').replace(/(token|key|secret|password)\s*[=:]\s*\S+/gi,'$1=***').slice(0,200);
+}
+module.exports={PROVIDERS,LABEL,cleanEnv,command,planLogin,checkLogin,limited,failureMessage,detail};
