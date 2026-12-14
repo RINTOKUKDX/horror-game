@@ -17,12 +17,13 @@ function cleanEnv(env){
  return out;
 }
 // Returns {cmd,args,stdinSuffix}. images: absolute paths inside the request folder.
-function command(provider,images=[]){
+// opt.read (v0.6.8, implementation only): Claude may Read/Grep/Glob inside the request folder (cwd), still no commands, edits, web or MCP.
+function command(provider,images=[],opt={}){
  if(provider==='chatgpt')return {cmd:'codex',args:[...CODEX_PREFIX,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral',...images.flatMap(p=>['--image',p]),'-'],stdinSuffix:'',env:{}};
  if(provider==='claude'){
   // Read only when images are attached; it is confined to the request folder (cwd). No commands, edits, web or MCP.
-  const tools=images.length?'Read':'';
-  const note=images.length?'\n添付画像（このフォルダ内。Readで確認してよい。他のファイルは読まない）：'+JSON.stringify(images.map(p=>path.basename(p))):'';
+  const tools=opt.read?'Read,Grep,Glob':images.length?'Read':'';
+  const note=opt.read?'\nこのフォルダ（作業ディレクトリ）のファイルはRead・Grep・Globで読んでよい。フォルダの外は読まない。':images.length?'\n添付画像（このフォルダ内。Readで確認してよい。他のファイルは読まない）：'+JSON.stringify(images.map(p=>path.basename(p))):'';
   return {cmd:'claude',args:['-p','--output-format','text','--restricted','--strict-mcp-config','--no-session-persistence','--tools',tools,'--permission-mode','default'],stdinSuffix:note,env:{DISABLE_AUTOUPDATER:'1'}};
  }
  throw Error('AIの種類が不明です');

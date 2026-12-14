@@ -33,6 +33,8 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  assert.equal(posts[1][0],'/api/send');assert.match(posts[1][1].message,/実装と並行して相談したい点/);
  // v0.6.2: links are tappable, only http(s).
  await page.evaluate(()=>{const d=document.createElement('div');d.id='lt';window.ChatFormat.fill(d,'[見本](https://example.com/a.html) と https://example.org/b?c=1 と [悪い](javascript:alert(1))');document.body.append(d)});const as=page.locator('#lt a');assert.equal(await as.count(),2);assert.equal(await as.nth(0).getAttribute('href'),'https://example.com/a.html');assert.equal(await as.nth(0).textContent(),'見本');assert.equal(await as.nth(1).getAttribute('target'),'_blank');
+ // v0.6.8: the AI implementing in this tab cannot be picked; the chat uses the other one.
+ const k=await page.evaluate(()=>stream);payload.gameDraft.jobs[k]={id:'j2',stream:k,status:'running',ai:'claude',kind:'multi'};await page.waitForTimeout(3000);assert(await page.locator('#ai-pick button').isDisabled());assert.equal(await page.evaluate(()=>window.AIChoice.value()),'chatgpt');
  assert.deepEqual(errors,[]);
  console.log('PASS: implement list parse/strip, row states, 実装／再相談 buttons within 320px, start + parallel consult request, report with 試遊, list rule and picks in the prompt');
 }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});

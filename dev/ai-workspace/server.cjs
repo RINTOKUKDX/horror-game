@@ -10,7 +10,7 @@ const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const ImageGen=require('./image-generation.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs'),CI=require('./chat-implement.cjs');
-const VERSION='0.6.7',PORT=8765;
+const VERSION='0.6.8',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -146,10 +146,10 @@ function runMulti(j,source,game){
   // Materialize only regular permitted text files from the immutable revision. No checkout hooks or symlinks.
   let total=0;const skipped=[];for(const f of all){let c;try{c=Multi.working(sourceRepo,j.revision,paths,changes,f)}catch(e){if(String(e.message).startsWith('18万文字制限')){skipped.push(f);continue}throw e}total+=Buffer.byteLength(c);if(total>32*1024*1024)throw Error('ソース容量上限');const dest=path.join(folder,f);fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});fs.writeFileSync(dest,c,{mode:0o600})}
   const input=attachments.input(j.stream,j.attachments?.map(a=>a.id),folder);j={...j,excluded:skipped};game.set(j);
-  const cmd=AI.command(j.ai==='claude'?'claude':'chatgpt',input.images||[]);multiSuffix=cmd.stdinSuffix;
+  const cmd=AI.command(j.ai==='claude'?'claude':'chatgpt',input.images||[],{read:true});multiSuffix=cmd.stdinSuffix;
   p=spawn(cmd.cmd,cmd.args,{env:{...AI.cleanEnv(env),...cmd.env},cwd:folder,stdio:['pipe','pipe','ignore'],detached:true});track(j.stream+'|impl',p);
   const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
-  timer=setTimeout(()=>{overflow=true;stop()},300000);
+  timer=setTimeout(()=>{overflow=true;stop()},600000);
   p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>300000){overflow=true;stop()}});
   p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,{...source,excluded:skipped,limit:'1ファイル18万文字。excludedは既存の編集対象外、新規作成も禁止'},all.filter(f=>!skipped.includes(f)))+'\n現在の制作タブ：'+R.locate(s.registry,j.stream).t.name+'。希望の向き：'+(R.locate(s.registry,j.stream).t.preferredOrientation??R.preview(R.locate(s.registry,j.stream).p,R.locate(s.registry,j.stream).t).mode)+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。'+input.context+multiSuffix);
  }catch(e){finish(false,'ソースの準備に失敗しました')}

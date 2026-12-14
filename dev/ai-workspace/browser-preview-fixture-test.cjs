@@ -34,16 +34,16 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  // v0.5.0: AI picker by the input, both-answer details, 話し合わせる, implementer select; all inside a 320px screen.
  await page.close();const page2=await browser.newPage({viewport:{width:320,height:640},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page2.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());page2.on('pageerror',e=>errors.push(e.message));await page2.goto(url);await page2.locator('#workspace').waitFor({state:'visible'});await page2.locator('#streams button.active').click();
  for(const sel of ['#ai-pick','#submit']){const r=await page2.locator(sel).boundingBox();assert(r&&r.x>=-1&&r.x+r.width<=321,sel+' '+JSON.stringify(r))}
- await page2.locator('#ai-pick button[aria-label="両方"]').click();assert(await page2.locator('#ai-pick button[aria-label="両方"]').evaluate(b=>b.classList.contains('on')));
- assert.equal(await page2.evaluate(()=>window.AIChoice.value()),'both');
+ // v0.6.8: one toggle GPT ⇄ Claude, no 両方.
+ assert.equal(await page2.locator('#ai-pick button').count(),1);const before=await page2.evaluate(()=>window.AIChoice.value());await page2.locator('#ai-pick button').click();const after=await page2.evaluate(()=>window.AIChoice.value());assert.notEqual(before,after);assert(['chatgpt','claude'].includes(after));assert.equal(await page2.evaluate(()=>window.AIChoice.implementer()),after);
  assert.equal(await page2.locator('#chat .ai-answer').count(),2);assert.match(await page2.locator('#chat .ai-tag').last().textContent(),/両方（まとめ：ChatGPT）/);
- assert.equal(await page2.locator('#chat .ai-debate:visible').count(),1);await page2.locator('#chat .ai-debate:visible').click();assert(await page2.locator('#chat .ai-debate-box textarea').isVisible());
+ assert.equal(await page2.locator('#chat .ai-debate:visible').count(),0);
  // v0.5.1: light Markdown is formatted safely (no raw ** / ## and no injected markup).
  const md=page2.locator('#chat .message.formatted').last();assert.equal(await md.locator('.md-h').count(),1);assert.equal(await md.locator('ul li').count(),2);assert.equal(await md.locator('ol li').count(),1);assert.equal(await md.locator('strong').first().textContent(),'重要');assert.equal(await md.locator('b').count(),0);const mdText=await md.locator('.md').first().textContent();assert(!mdText.includes('**')&&!mdText.includes('##'),mdText);
  // v0.5.2: header shows the tab name and version (no app name, no second bar), AI colours, copy buttons.
  assert.equal(await page2.locator('#app-title').textContent(),await page2.locator('#chat-title').textContent());assert(await page2.locator('#chat-head').isHidden());assert(await page2.locator('header #close-chat').isHidden());
  assert.equal(await md.getAttribute('data-ai'),'both');assert.equal(await md.locator('.ai-answer[data-ai="claude"]').count(),1);assert.equal(await md.locator('.md-code .md-copy').count(),1);assert.equal(await md.locator('.ai-copy').count(),1);
- await page2.locator('#tools-menu summary').click();await page2.locator('#open-edit').click();assert.equal(await page2.locator('#game-ai option').count(),2);await page2.locator('#close-edit').click();
+ assert.equal(await page2.locator('#game-ai').count(),0);for(const sel of ['#image-mode','#attach-manage']){const r=await page2.locator(sel).boundingBox();if(r)assert(r.height<44,sel+' '+JSON.stringify(r))}
  assert.deepEqual(errors,[]);
  console.log('PASS: preview full width (16:9 or integrated) without embedded fullscreen, diagnostics panel lines and close, AI picker / both answers / debate button / implementer select, safe Markdown formatting');
 }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});

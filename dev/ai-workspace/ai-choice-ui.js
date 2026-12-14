@@ -4,21 +4,23 @@
 (()=>{
  const KEY='horror-ai-choice',LABEL={chatgpt:'ChatGPT',claude:'Claude',both:'両方',debate:'話し合い'};
  const $=id=>document.getElementById(id);
- let choice=(()=>{try{return localStorage.getItem(KEY)||'chatgpt'}catch(_){return 'chatgpt'}})(),claudeReady=false,debating=false;
- const picks={};
+ // v0.6.8: one toggle button (GPT ⇄ Claude). 両方 is no longer offered (old 両方 turns still display).
+ // The AI that is implementing in this tab cannot be picked for the chat; it also implements what the chat AI was when 実装 was pressed.
+ let choice=(()=>{try{const v=localStorage.getItem(KEY);return v==='claude'?'claude':'chatgpt'}catch(_){return 'chatgpt'}})(),claudeReady=false,debating=false,busyAI=null;
+ const picks={};const other=k=>k==='claude'?'chatgpt':'claude';
  function save(){try{localStorage.setItem(KEY,choice)}catch(_){}}
- function paint(){for(const [k,b] of Object.entries(picks)){b.classList.toggle('on',value()===k);b.disabled=k!=='chatgpt'&&!claudeReady;b.title=b.disabled?'ClaudeはVPSで未ログインです':''}const sel=$('game-ai');if(sel){sel.querySelector('option[value="claude"]').disabled=!claudeReady;if(!claudeReady)sel.value='chatgpt'}}
- function value(){return claudeReady?choice:'chatgpt'}
+ function paint(){const b=picks.toggle;if(!b)return;const v=value();b.textContent=v==='claude'?'Claude':'GPT';b.dataset.ai=v;b.setAttribute('aria-label','回答するAI：'+LABEL[v]+'（押すと切り替え）');const locked=!claudeReady||!!busyAI;b.disabled=locked;b.title=!claudeReady?'ClaudeはVPSで未ログインです':busyAI?LABEL[busyAI]+'は実装中です':''}
+ function value(){if(!claudeReady)return 'chatgpt';if(busyAI)return other(busyAI);return choice}
  function mount(){
   const bar=document.querySelector('#compose .chat-actions');if(!bar||$('ai-pick'))return;
   const wrap=document.createElement('span');wrap.id='ai-pick';wrap.setAttribute('role','group');wrap.setAttribute('aria-label','回答するAI');
-  for(const [k,text] of [['chatgpt','GPT'],['claude','Claude'],['both','両方']]){const b=document.createElement('button');b.type='button';b.className='ai-pick';b.textContent=text;b.setAttribute('aria-label',LABEL[k]);b.onclick=()=>{choice=k;save();paint()};picks[k]=b;wrap.append(b)}
+  const b=document.createElement('button');b.type='button';b.className='ai-pick on';b.onclick=()=>{if(b.disabled)return;choice=other(value());save();paint();b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')};picks.toggle=b;wrap.append(b);
   bar.append(wrap);
-  const input=$('tools-menu');if(input&&!$('game-ai')){const sel=document.createElement('select');sel.id='game-ai';sel.setAttribute('aria-label','実装するAI');for(const [k,t] of [['chatgpt','実装するAI：ChatGPT'],['claude','実装するAI：Claude']]){const o=document.createElement('option');o.value=k;o.textContent=t;sel.append(o)}try{sel.value=localStorage.getItem(KEY+'-impl')||'chatgpt'}catch(_){}sel.onchange=()=>{try{localStorage.setItem(KEY+'-impl',sel.value)}catch(_){}};input.append(sel)}
   paint();
  }
- function sync(data){const next=!!data?.providers?.claude;if(next!==claudeReady){claudeReady=next;paint()}}
- function implementer(){const v=$('game-ai')?.value;return claudeReady&&v==='claude'?'claude':'chatgpt'}
+ function sync(data,stream){const next=!!data?.providers?.claude;const j=stream?data?.gameDraft?.jobs?.[stream]:null;const busy=j&&['queued','running'].includes(j.status)?(j.ai==='claude'?'claude':'chatgpt'):null;if(next!==claudeReady||busy!==busyAI){claudeReady=next;busyAI=busy;paint()}}
+ // The AI chosen for the chat when 実装 is pressed does the implementation.
+ function implementer(){return value()}
  function block(title,text){const d=document.createElement('details');d.className='ai-answer';d.dataset.ai=title.startsWith('Claude')?'claude':'chatgpt';const s=document.createElement('summary');s.textContent=title;const p=document.createElement('div');if(window.ChatFormat&&!/回答中…$/.test(text))window.ChatFormat.fill(p,text);else p.textContent=text;d.append(s,p);return d}
  // v0.5.8: "両方" answers side by side; swipe the answer left/right (left = Claude, right = ChatGPT).
  // The chosen side is kept per turn so the 2.5 s refresh does not jump back.
@@ -50,7 +52,7 @@
    for(const k of ['chatgpt','claude']){const a=t.answers[k];if(!a)continue;el.append(block(LABEL[k]+head+(a.status==='running'?'（回答中…）':a.status==='failed'?'（失敗）':''),a.reply||'回答中…'))}
   }
   if(t.status==='done'&&t.reply&&window.ChatFormat){const c=window.ChatFormat.copyButton(()=>t.reply);c.classList.add('ai-copy');c.textContent='回答をコピー';const reset=c.onclick;c.onclick=e=>{reset(e);setTimeout(()=>{c.textContent='回答をコピー'},1600)};el.append(c)}
-  if(ai==='both'&&last&&t.status==='done'&&t.answers?.chatgpt?.status==='done'&&t.answers?.claude?.status==='done'){
+  if(false){ // v0.6.8: 話し合わせる is retired with 両方
    const b=document.createElement('button');b.type='button';b.className='ai-debate';b.textContent='話し合わせる';
    const box=document.createElement('div');box.className='ai-debate-box';box.hidden=true;const ta=document.createElement('textarea');ta.maxLength=1000;ta.rows=3;ta.placeholder='話し合い方（空でもOK）例：意見が違いますが、2人で効率がよくバグが出にくい解決策を探してください';try{ta.value=localStorage.getItem(KEY+'-how')||''}catch(_){}ta.oninput=()=>{try{localStorage.setItem(KEY+'-how',ta.value)}catch(_){}};const go=document.createElement('button');go.type='button';go.className='ai-debate';go.textContent='この内容で話し合わせる';box.append(ta,go);
    b.onclick=()=>{box.hidden=!box.hidden;if(!box.hidden)ta.focus()};
