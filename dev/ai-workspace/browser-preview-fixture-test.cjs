@@ -43,7 +43,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  // v0.5.2: header shows the tab name and version (no app name, no second bar), AI colours, copy buttons.
  assert.equal(await page2.locator('#app-title').textContent(),await page2.locator('#chat-title').textContent());assert(await page2.locator('#chat-head').isHidden());assert(await page2.locator('header #close-chat').isHidden());
  assert.equal(await md.getAttribute('data-ai'),'both');assert.equal(await md.locator('.ai-answer[data-ai="claude"]').count(),1);assert.equal(await md.locator('.md-code .md-copy').count(),1);assert.equal(await md.locator('.ai-copy').count(),1);
- assert.equal(await page2.locator('#game-ai').count(),0);for(const sel of ['#image-mode','#attach-manage']){const r=await page2.locator(sel).boundingBox();if(r)assert(r.height<44,sel+' '+JSON.stringify(r))}
+ assert.equal(await page2.locator('#game-ai').count(),0);for(const sel of ['#image-mode','#attach-plus']){const r=await page2.locator(sel).boundingBox();if(r)assert(r.height<44,sel+' '+JSON.stringify(r))}
  assert.deepEqual(errors,[]);
  console.log('PASS: preview full width (16:9 or integrated) without embedded fullscreen, diagnostics panel lines and close, AI picker / both answers / debate button / implementer select, safe Markdown formatting');
 }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});
