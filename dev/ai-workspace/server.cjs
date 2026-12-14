@@ -10,7 +10,7 @@ const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const ImageGen=require('./image-generation.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs'),CI=require('./chat-implement.cjs'),Self=require('./self-status.cjs');
-const VERSION='0.7.0',PORT=8765;
+const VERSION='0.7.1',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -101,10 +101,12 @@ function run(k,t,source){
   p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));p.stdin.on('error',()=>{});p.stdin.end(ImageGen.prompt(t.user,input.context));return
  }
 
- if(ai==='chatgpt'||ai==='claude'){ask({key:k,provider:ai,text:M.prompt(s,k,t,source,selfStatus(k,t))+input.context,images,folder},r=>{
+ if(ai==='chatgpt'||ai==='claude'){const once=()=>ask({key:k,provider:ai,text:M.prompt(s,k,t,source,selfStatus(k,t))+input.context,images,folder},r=>{
+  // v0.7.1: the AI said it needs documents that were left out -> ask again once with everything.
+  if(r.ok&&!t.full&&source&&require('./doc-select.cjs').NEED.test(r.reply)&&!stoppedTurns.has(t.id)){t.full=true;try{save()}catch(_){}try{return once()}catch(_){}}
   // v0.6.0: the reply sounds like a build request but has no 実装一覧 -> ask the same AI once for the list only.
   if(r.ok&&CI.WANT.test(t.user)&&!CI.hasList(r.reply)&&!stoppedTurns.has(t.id)){try{return ask({key:k,provider:ai,text:CI.fallbackPrompt(t.user,r.reply),folder},r2=>fin('done',r.reply+(r2.ok&&CI.hasList(r2.reply)?'\n\n'+CI.extract(r2.reply):'')))}catch(_){}}
-  fin(r.ok?'done':'failed',r.reply)});return}
+  fin(r.ok?'done':'failed',r.reply)});once();return}
  const judge=(answers,mk,label)=>{
   if(stoppedTurns.has(t.id)){release();return fin('failed','停止しました。自動再送はしません。')}
   const ok=Object.values(answers).filter(a=>a.status==='done').length;
@@ -153,7 +155,7 @@ function runMulti(j,source,game){
   const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
   timer=setTimeout(()=>{overflow=true;stop()},600000);
   p.stdout.setEncoding('utf8');p.stdout.on('data',x=>{out+=x;if(out.length>300000){overflow=true;stop()}});
-  p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,{...M.pick(source,j.request),excluded:skipped,limit:'1ファイル18万文字。excludedは既存の編集対象外、新規作成も禁止'},all.filter(f=>!skipped.includes(f)))+'\n現在の制作タブ：'+R.locate(s.registry,j.stream).t.name+'。希望の向き：'+(R.locate(s.registry,j.stream).t.preferredOrientation??R.preview(R.locate(s.registry,j.stream).p,R.locate(s.registry,j.stream).t).mode)+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。'+input.context+multiSuffix);
+  p.on('error',()=>finish(false));p.on('close',c=>finish(c===0));p.stdin.on('error',()=>{});p.stdin.end(Multi.prompt(j,{...require('./doc-select.cjs').pick(source,{user:j.request,tabName:R.locate(s.registry,j.stream).t.name,previewPath:R.preview(R.locate(s.registry,j.stream).p,R.locate(s.registry,j.stream).t).path}),excluded:skipped,limit:'1ファイル18万文字。excludedは既存の編集対象外、新規作成も禁止'},all.filter(f=>!skipped.includes(f)))+'\n現在の制作タブ：'+R.locate(s.registry,j.stream).t.name+'。希望の向き：'+(R.locate(s.registry,j.stream).t.preferredOrientation??R.preview(R.locate(s.registry,j.stream).p,R.locate(s.registry,j.stream).t).mode)+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。'+input.context+multiSuffix);
  }catch(e){finish(false,'ソースの準備に失敗しました')}
 }
 

@@ -17,10 +17,13 @@ const ok=S.text({...b,diagnose:()=>{called++;return {uptimeSeconds:120,memory:{a
 assert.match(S.text({...b,diagnose:()=>{throw Error('時間切れ')}},true),/取得できませんでした（時間切れ）/);S.text({...b,diagnose:()=>{called++}},false);assert.equal(called,1);
 assert(!/\/home|\/etc|secret|token|password/i.test(ok));assert(S.ASK.test('今の状態は？'));assert(!S.ASK.test('ボタンを赤くして'));
 const s1=M.fresh();const k1=Object.keys(s1.streams)[0];const pr=M.prompt(s1,k1,{user:'q'},null,'XSTATUSX');assert(pr.indexOf('XSTATUSX')<pr.indexOf('今回の依頼'));}
-// v0.7.0: documents sent only when needed; conversation up to 30,000 chars.
-{const src={revision:'a'.repeat(40),docs:['CLAUDE.md','docs/game-spec.md','docs/ai-handover.md','docs/decision-log.md','docs/pending-tasks.md','docs/dev-ai-studio-spec.md'].map(path=>({path,text:'x'}))};
-assert.deepEqual(M.pick(src,'ボタンを赤く').docs.map(d=>d.path),['CLAUDE.md','docs/game-spec.md']);assert.equal(M.pick(src,'ボタンを赤く').notSent.length,4);
-assert.equal(M.pick(src,'今どこまで進んだ？').docs.length,5);assert(M.pick(src,'制作AIの設計').docs.some(d=>d.path==='docs/dev-ai-studio-spec.md'));
+// v0.7.1: per-tab document parts; topics add records; full sends everything; [資料が必要] marker.
+{const DS=require('./doc-select.cjs');const claude='# t\n\n## 制作AIの現行情報\nstudio\n## 部品は小さく分ける\nrule\n## 3Dモデルを足す時\nmodel\n## 今ある部品\n- `assets/evidence/board-layout.js` 資料の配置\n- `assets/battle/hp-bars.js` 敵のHP';const spec='# spec\n## ゲーム概要\nov\n## 戦闘\nbattle\n## 調査資料の画面\nev';
+const src={revision:'a'.repeat(40),docs:[['CLAUDE.md',claude],['docs/game-spec.md',spec],['docs/ai-handover.md','h'],['docs/decision-log.md','d'],['docs/pending-tasks.md','p'],['docs/dev-ai-studio-spec.md','s']].map(([path,text])=>({path,text}))};
+const ctx={user:'ボタンを右に',tabName:'調査資料・UI',previewPath:'tools/evidence-board-lab.html'};const x=DS.pick(src,ctx);
+assert.deepEqual(x.docs.map(d=>d.path),['CLAUDE.md','docs/game-spec.md']);const c=x.docs[0].text;assert(c.includes('board-layout')&&!c.includes('hp-bars')&&!c.includes('studio')&&c.includes('rule')&&!c.includes('model'));const g=x.docs[1].text;assert(g.includes('ev')&&g.includes('ov')&&!g.includes('battle'));assert(x.notSent.some(n=>n.includes('戦闘')));
+assert.equal(DS.pick(src,{...ctx,user:'どこまで進んだ？'}).docs.length,5);assert(DS.pick(src,{...ctx,user:'制作AIの設計'}).docs[0].text.includes('studio'));assert.equal(DS.pick(src,{...ctx,full:true}),src);
+assert(DS.NEED.test('[資料が必要：戦闘]'));assert.deepEqual(DS.words('調査資料・UI','tools/evidence-board-lab.html'),['調査資料','evidence','board']);
 const big=Array.from({length:16},(_,i)=>({user:'u',status:'done',reply:'r'.repeat(5000)}));assert(JSON.stringify(M.conversation(big,null)).length<=31000);}
 const state=M.fresh();const reply='一時停止ボタンが良さそうです。\n[実装一覧]\n？ メニューを消すと設定を開けなくなります\n💡 一時停止の画面に設定を置きます\n✔ 右上に一時停止ボタンを追加\n✔︎ メニューボタンを削除\n[/実装一覧]';
 for(const k of Object.keys(state.streams))state.streams[k].turns.push({id:'fixture-list-0001',user:'一時停止を作って',status:'done',ai:'chatgpt',reply,at:'2026-12-13T00:00:00Z'},{id:'fixture-impl-0001',kind:'impl',ai:'impl',user:'',status:'done',phase:'done',preview:true,job:'j1',reply:'実装が終わりました（非公開に保存・まだ公開していません）\n- 前の作業',at:'2026-12-13T00:00:01Z'});
