@@ -1,7 +1,7 @@
 # AI制作 引き継ぎ台帳
 
 - 2026-12-14 16:10 JST（所有者指示・Claude担当）：制作AI v0.6.9（2a79f7d、総合CI合格）。添付をClaudeアプリ風に中身で表示：送信前の添付・送信後のメッセージ・保存済み資料一覧で写真はサムネイル（タップで拡大）、テキスト/PDFは拡張子と名前のカード。新API GET /api/attachment-file（認証必須、同じタブ・PNG/JPEGのみ）。「資料」ボタンは入力欄から「その他 → 保存済み資料」へ移動。
-- 2026-12-14 16:10 JST：ChatGPT実装の失敗対処（未実施・所有者の端末操作待ち）。OpenAI公式（https://learn.chatgpt.com/docs/sandboxing）ではLinuxはbubblewrap導入が必要、Ubuntu 24.04はapparmor-profilesのbwrap-userns-restrictプロファイルを /etc/apparmor.d に入れてapparmor_parser -rで読み込むのが推奨、sysctlで制限を全体解除するのは最終手段。これを所有者にTermiusで1回実行してもらう案内を送付。実行結果は未確認。
+- 2026-12-14 16:10 JST：ChatGPT実装の失敗対処（未実施・所有者の端末操作待ち）。OpenAI公式（https://learn.chatgpt.com/docs/sandboxing）ではLinuxはbubblewrap導入が必要、Ubuntu 24.04はapparmor-profilesのbwrap-userns-restrictプロファイルを /etc/apparmor.d に入れてapparmor_parser -rで読み込むのが推奨、sysctlで制限を全体解除するのは最終手段。これを所有者にTermiusで1回実行してもらう案内を送付。2026-12-14 15:52 JST：所有者がTermiusで実行し「BWRAP OK」表示を確認（所有者報告）。ChatGPTでの実装再試行の結果は未確認。
 
 - 2026-12-14 15:40 JST（所有者指示・Claude担当）：制作AI v0.6.8（d809863、総合CI合格）。実機で「ノベル・探索」の実装がChatGPT担当で「ローカルの読み取りコマンドが起動せず」失敗、Claude担当では実装できたと所有者報告。推定原因：Ubuntu 24.04のAppArmorが非特権ユーザー名前空間を制限し、Codexの読み取り専用サンドボックス（bubblewrap）内のコマンドが起動しない（公開情報と一致、VPS上の確認は未実施）。対処はVPSのAppArmor設定変更が必要で未実施・所有者未承認。今回の変更：AI選択をGPT⇄Claudeの切替ボタン1つにし両方・話し合わせるを画面から撤去（サーバー機能と過去の両方回答の表示は残す）、実装は「実装」を押した時の相談AIが担当（旧実装AI選択は削除）、そのタブで実装中のAIは相談に選べず自動でもう一方、Claudeの実装時に作業フォルダ内Read/Grep/Globを許可（以前は道具なし）、実装の時間上限10分、入力欄下のボタンを小さな暗いピルに統一。
 
