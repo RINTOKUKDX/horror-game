@@ -54,7 +54,7 @@
    const talk=kind==='impl'?p.re:[...p.impl,...p.re];
    if(talk.length||typed){
     const msg=[typed,talk.length?(kind==='impl'?'【実装と並行して相談したい点】':'【実装せずに再相談したい点】')+'\n'+talk.map(x=>'- '+x).join('\n'):''].filter(Boolean).join('\n\n').slice(0,4000);
-    await api('/api/send',{id:crypto.randomUUID(),stream,message:msg,attachments:window.Attachments?.ids(stream)||[],ai:window.AIChoice?.value()||'chatgpt'});
+    await api('/api/send',{id:crypto.randomUUID(),stream,message:msg,page:document.querySelector('meta[name="page-ver"]')?.content||'',attachments:window.Attachments?.ids(stream)||[],ai:window.AIChoice?.value()||'chatgpt'});
     $('message').value='';try{localStorage.setItem('horror-ai-draft-v1:'+stream,'')}catch(_){}window.Attachments?.clear(stream);
    }
    for(const key of Object.keys(sel))if(key.startsWith(t.id+'|'))delete sel[key];

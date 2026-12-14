@@ -11,6 +11,17 @@ const s0=M.fresh();const k0=Object.keys(s0.streams)[0];s0.streams[k0].turns.push
 assert.match(M.prompt(s0,k0,{user:'next'}),/実装一覧のルール/);assert.match(M.prompt(s0,k0,{user:'next'}),/実装しない：B/);
 // v0.6.9: attachment image bytes for thumbnails, same tab only, PNG/JPEG only.
 {const os=require('node:os');const A=require('./attachments.cjs').store(fs.mkdtempSync(path.join(os.tmpdir(),'att-')));const png=Buffer.from('89504e470d0a1a0a0000000d49484452','hex');const m=A.put('evidence',{name:'a.png',data:png.toString('base64')});assert.equal(A.image('evidence',m.id).kind,'png');assert.throws(()=>A.image('battle',m.id));const t=A.put('evidence',{name:'n.txt',data:Buffer.from('hi').toString('base64')});assert.throws(()=>A.image('evidence',t.id),/画像ではありません/)}
+// v0.7.0: self status — success, failure, deep only when asked, no paths or secrets, placed in the prompt.
+{const S=require('./self-status.cjs');const b={version:'0.7.0',commit:'abcdef1234',page:'0.6.9',update:{phase:'available'},active:1,queued:2,limit:2,chatgpt:true,claude:false,job:{status:'running',ai:'claude'},waiting:1};let called=0;
+const ok=S.text({...b,diagnose:()=>{called++;return {uptimeSeconds:120,memory:{availableEstimateMiB:3000,totalMiB:3900},disk:{freeMiB:42000,backups:{successful:1}},pdf:'present',storage:'readable',recovery:'r'}}},true);assert.match(ok,/v0\.7\.0（abcdef1）/);assert.match(ok,/サーバーと違う/);assert.match(ok,/実装中（担当：Claude）/);assert.match(ok,/ディスク空き約42000MiB/);assert.equal(called,1);
+assert.match(S.text({...b,diagnose:()=>{throw Error('時間切れ')}},true),/取得できませんでした（時間切れ）/);S.text({...b,diagnose:()=>{called++}},false);assert.equal(called,1);
+assert(!/\/home|\/etc|secret|token|password/i.test(ok));assert(S.ASK.test('今の状態は？'));assert(!S.ASK.test('ボタンを赤くして'));
+const s1=M.fresh();const k1=Object.keys(s1.streams)[0];const pr=M.prompt(s1,k1,{user:'q'},null,'XSTATUSX');assert(pr.indexOf('XSTATUSX')<pr.indexOf('今回の依頼'));}
+// v0.7.0: documents sent only when needed; conversation up to 30,000 chars.
+{const src={revision:'a'.repeat(40),docs:['CLAUDE.md','docs/game-spec.md','docs/ai-handover.md','docs/decision-log.md','docs/pending-tasks.md','docs/dev-ai-studio-spec.md'].map(path=>({path,text:'x'}))};
+assert.deepEqual(M.pick(src,'ボタンを赤く').docs.map(d=>d.path),['CLAUDE.md','docs/game-spec.md']);assert.equal(M.pick(src,'ボタンを赤く').notSent.length,4);
+assert.equal(M.pick(src,'今どこまで進んだ？').docs.length,5);assert(M.pick(src,'制作AIの設計').docs.some(d=>d.path==='docs/dev-ai-studio-spec.md'));
+const big=Array.from({length:16},(_,i)=>({user:'u',status:'done',reply:'r'.repeat(5000)}));assert(JSON.stringify(M.conversation(big,null)).length<=31000);}
 const state=M.fresh();const reply='一時停止ボタンが良さそうです。\n[実装一覧]\n？ メニューを消すと設定を開けなくなります\n💡 一時停止の画面に設定を置きます\n✔ 右上に一時停止ボタンを追加\n✔︎ メニューボタンを削除\n[/実装一覧]';
 for(const k of Object.keys(state.streams))state.streams[k].turns.push({id:'fixture-list-0001',user:'一時停止を作って',status:'done',ai:'chatgpt',reply,at:'2026-12-13T00:00:00Z'},{id:'fixture-impl-0001',kind:'impl',ai:'impl',user:'',status:'done',phase:'done',preview:true,job:'j1',reply:'実装が終わりました（非公開に保存・まだ公開していません）\n- 前の作業',at:'2026-12-13T00:00:01Z'});
 const payload={version:'fixture',streams:state.streams,registry:state.registry,labels:R.labels(state.registry),remaining:null,projectSources:true,workers:{active:[],queued:[],limit:2,queueLimit:12},gameDraft:{jobs:{},publishing:false,draftPages:{},history:{},files:Object.fromEntries(Object.keys(state.streams).map(k=>[k,['auto']]))},implementation:null,broken:false,update:null,providers:{chatgpt:true,claude:true}};
