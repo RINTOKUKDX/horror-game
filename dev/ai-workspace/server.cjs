@@ -10,7 +10,7 @@ const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const ImageGen=require('./image-generation.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs'),CI=require('./chat-implement.cjs');
-const VERSION='0.6.5',PORT=8765;
+const VERSION='0.6.6',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -156,7 +156,7 @@ function runMulti(j,source,game){
 }
 
 // v0.6.0 chat implement: save an AI change without the old review screen, report in the chat, then start the next waiting one.
-function acceptMulti(game,j,b){const target=Projects.target(s,j.stream),sourceRepo=Projects.repo(dir,target),source=Projects.latest(dir,s,j.stream);const paths=Multi.catalog(sourceRepo,source.revision);const changes=Multi.overlay(draftDir(),j.stream);const next=Multi.confirm(j,b,p=>Multi.working(sourceRepo,source.revision,paths,changes,p));Multi.save(path.join(dir,'game-drafts'),next);game.set(next);const pages=next.changes.filter(c=>c.before===null&&c.path.endsWith('.html'));if(pages.length===1&&!R.preview(R.locate(s.registry,j.stream).p,R.locate(s.registry,j.stream).t).path){s.draftPages??={};s.draftPages[j.stream]=pages[0].path;save()}}
+function acceptMulti(game,j,b){const target=Projects.target(s,j.stream),sourceRepo=Projects.repo(dir,target),source=Projects.latest(dir,s,j.stream);const paths=Multi.catalog(sourceRepo,source.revision);const changes=Multi.overlay(draftDir(),j.stream);const next=Multi.confirm(j,b,p=>Multi.working(sourceRepo,source.revision,paths,changes,p));Multi.save(path.join(dir,'game-drafts'),next);game.set(next);const located=R.locate(s.registry,j.stream),existing=R.preview(located.p,located.t).path||located.t.savedPreviewPath||s.draftPages?.[j.stream],pages=next.changes.filter(c=>c.path.endsWith('.html'));const selected=existing?pages.find(c=>c.path===existing)?.path:pages.length===1?pages[0].path:null;if(selected){s.draftPages??={};s.draftPages[j.stream]=selected;save()}}
 function implNote(k,reply,extra={}){const list=s.streams[k]?.turns;if(!list)return;list.push({id:crypto.randomUUID(),kind:'impl',ai:'impl',user:'',status:'done',reply,at:new Date().toISOString(),...extra});s.streams[k].unread=true;try{save()}catch(_){broken=true}}
 const bullet=a=>(a||[]).map(x=>'- '+x).join('\n');
 function startNext(k){
@@ -215,7 +215,7 @@ const srv=http.createServer(async(req,res)=>{
    if(b.op==='prepare'){const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);return send(res,200,Release.summary(releases.set(Release.prepare(b.stream,source.revision,changes,target.name,Multi.activeSnapshots(draftDir(),b.stream).map(j=>j.id)))))}
    const j=releases.get(b.id);if(j.stream!==b.stream||j.digest!==b.digest||(j.repository||'RINTOKUKDX/horror-game')!==target.name)return send(res,409,{error:'承認対象不一致'});
    if(b.op==='restore-prepare'){const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision);if(Multi.overlay(draftDir(),b.stream).length)throw Error('未公開変更を先に整理してください');return send(res,200,Release.summary(releases.set(Release.recovery(j,source.revision,p=>Multi.read(sourceRepo,source.revision,p,paths)))))}
-   const finalize=result=>{if(result.status!=='registered'||result.finalized)return result;if(!Array.isArray(result.snapshotIds))return result;Multi.retire(draftDir(),b.stream,result.snapshotIds);return releases.set({...result,finalized:true})};
+   const finalize=result=>{if(result.status!=='registered'||result.finalized)return result;if(!Array.isArray(result.snapshotIds))return result;const pinned=s.draftPages?.[b.stream],located=R.locate(s.registry,b.stream);if(pinned&&located&&!R.preview(located.p,located.t).path&&!located.t.savedPreviewPath&&Multi.overlay(draftDir(),b.stream).some(c=>c.path===pinned&&c.before===null)){s.registry=R.change(s.registry,{op:'bind-preview',project:located.p.id,tab:b.stream,path:pinned},'unused');save()}Multi.retire(draftDir(),b.stream,result.snapshotIds);return releases.set({...result,finalized:true})};
    if(b.op==='finalize'){return send(res,200,Release.summary(finalize(j)))}
    const api=P.client(b.token,target.name);delete b.token;publishing=true;
    try{
@@ -229,9 +229,10 @@ const srv=http.createServer(async(req,res)=>{
  if(route==='/api/draft-preview'&&req.method==='POST'){
   const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||publishing)return send(res,409,{error:'処理中または対象外'});
   try{const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);
-   if(!changes.length)return send(res,400,{error:'非公開保存済みの変更がありません'});
+   if(!changes.length){if(b.op==='inline')return send(res,200,{url:null});return send(res,400,{error:'非公開保存済みの変更がありません'})}
    for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);
    const pages=[...new Set([...paths,...changes.map(c=>c.path)])].filter(p=>p.endsWith('.html'));
+   if(b.op==='inline'){const located=R.locate(s.registry,b.stream),selected=s.draftPages?.[b.stream];if(!located||located.t.archivedAt||!selected||!pages.includes(selected)||R.preview(located.p,located.t).path||located.t.savedPreviewPath)return send(res,200,{url:null});return send(res,200,{url:tickets.issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,selected,target.root)),revision:source.revision})}
    if(!b.path)return send(res,200,{pages,changed:changes.filter(c=>c.path.endsWith('.html')).map(c=>c.path),selected:s.draftPages?.[b.stream]||null});
    if(b.op==='pin'){if(!pages.includes(b.path))return send(res,400,{error:'画面が見つかりません'});s.draftPages??={};s.draftPages[b.stream]=b.path;save();return send(res,200,{ok:true})}
    return send(res,200,{url:tickets.issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,b.path,target.root)),revision:source.revision});
