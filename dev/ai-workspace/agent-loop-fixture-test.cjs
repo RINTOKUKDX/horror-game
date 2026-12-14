@@ -31,13 +31,15 @@ console.log('PASS: agent commands, folder diff, validation, syntax, report');
   console.log('PASS: screen check in a phone-sized browser with screenshot and errors')}
  else console.log('SKIP: screen check (no Playwright here)');
  const bin=fs.mkdtempSync(path.join(os.tmpdir(),'agent-bin-'));const log=path.join(bin,'log');
- fs.writeFileSync(path.join(bin,'codex'),'#!/bin/sh\nin=$(cat)\necho "$*" >> '+log+'\necho "--" >> '+log+'\ncase "$in" in\n*"検査で見つかった問題"*) printf \'<!doctype html><body><p>直した</p></body>\' > tools/game.html; printf "直しました";;\n*"見た目の確認"*) printf "確認OK";;\n*"FAILSTART"*) echo "sandbox error" >&2; exit 1;;\n*) printf \'<!doctype html><body><p>x</p><script>boom()</script></body>\' > tools/game.html; printf "- 画面を作りました";;\nesac\n',{mode:0o755});
+ fs.writeFileSync(path.join(bin,'codex'),'#!/bin/sh\nin=$(cat)\necho "$*" >> '+log+'\necho "--" >> '+log+'\ncase "$in" in\n*"読み取り専用の変更案"*) printf \'{"files":[{"path":"tools/backup.js","create":"const backup=1;"}]}\';;\n*"INVALID"*) printf "const = ;" > tools/broken.js; printf "invalid";;\n*"検査で見つかった問題"*) printf \'<!doctype html><body><p>直した</p></body>\' > tools/game.html; printf "直しました";;\n*"見た目の確認"*) printf "確認OK";;\n*"FAILSTART"*) echo "sandbox error" >&2; exit 1;;\n*) printf \'<!doctype html><body><p>x</p><script>boom()</script></body>\' > tools/game.html; printf "画面を作りました";;\nesac\n',{mode:0o755});
  const run=async(text,extra={})=>{const f=fs.mkdtempSync(path.join(os.tmpdir(),'agent-f-'));fs.mkdirSync(path.join(f,'tools'));fs.writeFileSync(path.join(f,'tools/keep.html'),'<p>k</p>');const kids=[];
   const res=await A.loop({folder:f,before:A.snapshot(f),provider:'chatgpt',text,images:[],page:'tools/game.html',mode:'portrait',request:'画面',env:{PATH:bin+':'+process.env.PATH,HOME:bin,PLAYWRIGHT_BROWSERS_PATH:process.env.PLAYWRIGHT_BROWSERS_PATH||''},allowed:Multi.allowed,deadline:Date.now()+120000,stopped:()=>false,limited:()=>false,label:'ChatGPT',onChild:(p,first)=>kids.push(first),...extra});return {res,kids,f}};
  const {res,kids,f}=await run('作って');
- assert.equal(res.status,'done');assert.deepEqual(res.files.map(x=>x.path),['tools/game.html']);
+ assert.equal(res.status,'done',JSON.stringify(res));assert.deepEqual(res.files.map(x=>x.path),['tools/game.html']);
  if(hasPw){assert.equal(res.rounds,3);assert.deepEqual(kids,[true,false,false]);assert.match(fs.readFileSync(path.join(f,'tools/game.html'),'utf8'),/直した/);assert.equal(res.summary,'直しました');assert.deepEqual(res.left,[]);
   const calls=fs.readFileSync(log,'utf8');assert(calls.includes('--image'),'screenshot passed to the AI on the fix round');assert(calls.split('--\n').every(x=>!x||x.includes('workspace-write')))}
+ const bad=await run('INVALID',{strict:true,page:'',verify:()=>['INVALID']});assert.equal(bad.res.status,'failed');assert.match(bad.res.error,/問題が残りました/);assert.equal(bad.res.rounds,2);
+ const safe=await run('FAILSTART',{strict:true,page:''});assert.equal(safe.res.status,'done',JSON.stringify(safe.res));assert.equal(safe.res.files[0].path,'tools/backup.js');
  const fb=await run('FAILSTART');assert.equal(fb.res.status,'fallback');
  const st=await run('作って',{stopped:()=>true});assert.equal(st.res.status,'failed');assert.equal(st.res.error,'停止しました');
  console.log('PASS: make -> check -> fix -> look check loop, fallback when it cannot start, stop');

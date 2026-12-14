@@ -2,19 +2,19 @@
 // AI choice UI (v0.5.0): ChatGPT / Claude / 両方 buttons by the chat input, the implementer select (v0.6.0: in その他), and the reply decorations (who answered, each answer of "両方", 話し合わせる).
 // Talks to the page only through window.AIChoice and the existing api()/refresh() globals.
 (()=>{
- const KEY='horror-ai-choice',LABEL={chatgpt:'ChatGPT',claude:'Claude',both:'両方',debate:'話し合い'};
+ const KEY='horror-ai-choice',LABEL={auto:'自動',chatgpt:'ChatGPT',claude:'Claude',both:'両方',debate:'話し合い'};
  const $=id=>document.getElementById(id);
  // v0.6.8: one toggle button (GPT ⇄ Claude). 両方 is no longer offered (old 両方 turns still display).
  // The AI that is implementing in this tab cannot be picked for the chat; it also implements what the chat AI was when 実装 was pressed.
- let choice=(()=>{try{const v=localStorage.getItem(KEY);return v==='claude'?'claude':'chatgpt'}catch(_){return 'chatgpt'}})(),claudeReady=false,debating=false,busyAI=null;
+ let choice=(()=>{try{const v=localStorage.getItem(KEY);return ['claude','auto'].includes(v)?v:'chatgpt'}catch(_){return 'chatgpt'}})(),claudeReady=false,debating=false,busyAI=null;
  const picks={};const other=k=>k==='claude'?'chatgpt':'claude';
  function save(){try{localStorage.setItem(KEY,choice)}catch(_){}}
- function paint(){const b=picks.toggle;if(!b)return;const v=value();b.textContent=v==='claude'?'Claude':'GPT';b.dataset.ai=v;b.setAttribute('aria-label','回答するAI：'+LABEL[v]+'（押すと切り替え）');const locked=!claudeReady||!!busyAI;b.disabled=locked;b.title=!claudeReady?'ClaudeはVPSで未ログインです':busyAI?LABEL[busyAI]+'は実装中です':''}
+ function paint(){const b=picks.toggle;if(!b)return;const v=value();b.textContent=v==='auto'?'自動':v==='claude'?'Claude':'GPT';b.dataset.ai=v;b.setAttribute('aria-label','回答するAI：'+LABEL[v]+'（押すと切り替え）');const locked=!claudeReady||!!busyAI;b.disabled=locked;b.title=!claudeReady?'ClaudeはVPSで未ログインです':busyAI?LABEL[busyAI]+'は実装中です':''}
  function value(){if(!claudeReady)return 'chatgpt';if(busyAI)return other(busyAI);return choice}
  function mount(){
   const bar=document.querySelector('#compose .chat-actions');if(!bar||$('ai-pick'))return;
   const wrap=document.createElement('span');wrap.id='ai-pick';wrap.setAttribute('role','group');wrap.setAttribute('aria-label','回答するAI');
-  const b=document.createElement('button');b.type='button';b.className='ai-pick on';b.onclick=()=>{if(b.disabled)return;choice=other(value());save();paint();b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')};picks.toggle=b;wrap.append(b);
+  const b=document.createElement('button');b.type='button';b.className='ai-pick on';b.onclick=()=>{if(b.disabled)return;choice=value()==='claude'&&document.getElementById('studio-open')?.hidden===false?'auto':value()==='auto'?'chatgpt':other(value());save();paint();b.classList.remove('flash');void b.offsetWidth;b.classList.add('flash')};picks.toggle=b;wrap.append(b);
   bar.append(wrap);
   paint();
  }

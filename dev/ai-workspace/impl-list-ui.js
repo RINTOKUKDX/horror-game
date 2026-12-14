@@ -54,8 +54,8 @@
    const talk=kind==='impl'?p.re:[...p.impl,...p.re];
    if(talk.length||typed){
     const msg=[typed,talk.length?(kind==='impl'?'【実装と並行して相談したい点】':'【実装せずに再相談したい点】')+'\n'+talk.map(x=>'- '+x).join('\n'):''].filter(Boolean).join('\n\n').slice(0,4000);
-    await api('/api/send',{id:crypto.randomUUID(),stream,message:msg,page:document.querySelector('meta[name="page-ver"]')?.content||'',attachments:window.Attachments?.ids(stream)||[],ai:window.AIChoice?.value()||'chatgpt'});
-    $('message').value='';try{localStorage.setItem('horror-ai-draft-v1:'+stream,'')}catch(_){}window.Attachments?.clear(stream);
+    await api('/api/send',{id:crypto.randomUUID(),stream,message:msg,page:document.querySelector('meta[name="page-ver"]')?.content||'',attachments:window.Attachments?.ids(stream)||[],...window.StudioTools?.options(stream,false),ai:window.AIChoice?.value()||'chatgpt'});
+    $('message').value='';try{localStorage.setItem('horror-ai-draft-v1:'+stream,'')}catch(_){}window.Attachments?.clear(stream);window.StudioTools?.clear(stream);
    }
    for(const key of Object.keys(sel))if(key.startsWith(t.id+'|'))delete sel[key];
    await refresh();
@@ -67,7 +67,10 @@
   const tag=document.createElement('small');tag.className='ai-tag';tag.textContent='実装';el.append(tag);
   const body=document.createElement('div');window.ChatFormat.fill(body,t.reply);el.append(body);
   const j=data?.gameDraft?.jobs?.[stream];
-  if(t.phase==='start'&&j?.id===t.job&&['queued','running'].includes(j.status)){const b=document.createElement('button');b.type='button';b.className='impl-stop';b.textContent='実装を止める';b.onclick=async()=>{b.disabled=true;try{await api('/api/worker-cancel',{stream,id:t.job,impl:true});await refresh()}catch(e){note(e.message);b.disabled=false}};el.append(b)}
+  if(j?.flow&&j.id===t.job&&((t.phase==='start'&&j.status==='waiting')||(t.phase==='failed'&&j.status==='failed'))){
+   const b=document.createElement('button');b.type='button';b.textContent=j.status==='waiting'?'利用枠を再確認':'再開';b.onclick=async()=>{b.disabled=true;try{await api('/api/job-retry',{stream,id:t.job});await refresh()}catch(e){note(e.message)}finally{b.disabled=false}};el.append(b)
+  }
+  if(t.phase==='start'&&j?.id===t.job&&['queued','running','waiting'].includes(j.status)){const b=document.createElement('button');b.type='button';b.className='impl-stop';b.textContent='実装を止める';b.onclick=async()=>{b.disabled=true;try{await api('/api/worker-cancel',{stream,id:t.job,impl:true});await refresh()}catch(e){note(e.message);b.disabled=false}};el.append(b)}
   if(t.preview&&window.DraftPreview){const b=document.createElement('button');b.type='button';b.className='impl-play';b.textContent='未公開版を試遊';b.onclick=()=>window.DraftPreview.open(api,stream,note);el.append(b)}
   return el;
  }

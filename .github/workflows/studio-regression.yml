@@ -1,7 +1,7 @@
 name: Studio isolated regression tests
 on:
   push:
-    branches: [vps-studio-preview]
+    branches: [vps-studio-preview, 'studio-ui-*']
     paths: ['dev/ai-workspace/**', '.github/workflows/studio-regression.yml', '.github/scripts/studio-installer-fixture.sh']
   workflow_dispatch:
 permissions:
@@ -47,6 +47,7 @@ jobs:
           node impl-list-fixture-test.cjs
           node agent-loop-fixture-test.cjs
           node media-memo-fixture-test.cjs
+          node studio-flow-fixture-test.cjs
   installer:
     # Disposable runner with real systemd: production-like layout, unmodified supervisor installer.
     needs: regression

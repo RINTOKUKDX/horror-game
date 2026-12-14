@@ -1,0 +1,197 @@
+'use strict';
+// Private, empty HOME with fake Codex, Claude and Git. No API keys, git remote or actual inference.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),cp=require('node:child_process'),crypto=require('node:crypto');
+const {chromium}=require('playwright'),Core=require('./studio-core.cjs'),M=require('./state.cjs'),Tune=require('./tune.cjs'),Art=require('./art.cjs'),Lab=require('./studio-lab.cjs');
+const home=fs.mkdtempSync(path.join(os.tmpdir(),'studio-e2e-')),bin=path.join(home,'bin'),root=path.join(home,'.horror-ai-workspace-v1');
+fs.mkdirSync(bin);
+const fake=(name,body)=>fs.writeFileSync(path.join(bin,name),'#!/usr/bin/env node\n'+body,{mode:0o700});
+const origin='https://test.private.ts.net',host='http://127.0.0.1:8765';
+const env={USER:'fixture',HOME:home,PATH:bin+':'+process.env.PATH,LANG:'C.UTF-8',HORROR_RUNTIME:'vps',HORROR_VPS_ORIGIN:origin,PLAYWRIGHT_BROWSERS_PATH:process.env.PLAYWRIGHT_BROWSERS_PATH||path.join(os.homedir(),'.cache/ms-playwright')};
+const sleep=n=>new Promise(r=>setTimeout(r,n));
+let child,cookie,output='',browser;
+async function until(fn,timeout=30000){
+ const end=Date.now()+timeout;
+ while(Date.now()<end){const x=await fn();if(x)return x;await sleep(120)}
+ throw Error('fixture timed out '+output.slice(-500))
+}
+async function request(route,body){
+ const res=await fetch(host+'/api/'+route,{method:body?'POST':'GET',headers:{Cookie:cookie||'',Origin:origin,'Content-Type':'application/json','X-Horror-Request':'1','Sec-Fetch-Site':'same-origin'},body:body?JSON.stringify(body):undefined});
+ if(route==='pair')cookie=res.headers.get('set-cookie').split(';')[0];
+ return {status:res.status,data:await res.json()};
+}
+async function ok(route,body){
+ const r=await request(route,body);assert(r.status<300,route+' '+JSON.stringify(r.data).slice(0,250));return r.data;
+}
+async function start(){
+ output='';child=cp.spawn(process.execPath,[path.join(__dirname,'server.cjs')],{env,stdio:['ignore','pipe','pipe']});
+ for(const p of [child.stdout,child.stderr])p.on('data',x=>output+=x);
+ await until(()=>output.includes('PRIVATE PORT ONLY'),12000);
+ if(!cookie)await ok('pair',{code:JSON.parse(fs.readFileSync(path.join(root,'vps-session.json'))).pair});
+}
+async function stop(){
+ if(child&&child.exitCode==null&&child.signalCode==null)await new Promise(r=>{child.once('exit',r);child.kill()});
+}
+const pageText='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><button id="start" style="height:48px">試す</button><p id="counter">0</p><input id="fog" type="range" data-studio-label="霧"><script>document.querySelector("#start").onclick=()=>document.querySelector("#counter").textContent++</script><script id="studio-tests" type="application/json">[{"tap":"#start","changes":"#counter"}]</script></body></html>';
+fake('git',String.raw`const a=process.argv;
+if(a.includes('rev-parse'))console.log('a'.repeat(40));
+if(a.includes('show'))console.log('# 正式資料 テスト');
+if(a.includes('ls-tree'))console.log('');`);
+fake('claude',String.raw`const a=process.argv;if(a.includes('auth')){console.log(JSON.stringify({loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty'}));process.exit(0)}
+const t=require('fs').readFileSync(0,'utf8');console.log(t.includes('独立検査')?'確認OK':'相談');`);
+fake('codex',String.raw`const fs=require('node:fs'),a=process.argv,h=process.env.HOME;
+if(a.includes('login')){console.log('Logged in using ChatGPT');process.exit(0)}
+if(a.includes('--version')){console.log('codex-cli 0.177.4');process.exit(0)}
+if(a.includes('app-server')){
+ const denied=fs.existsSync(h+'/denied');
+ const replies=[null,{}, {account:{type:'chatgpt',planType:'plus'}},{ordinaryUsageAllowed:!denied,rateLimits:{primary:{usedPercent:denied?100:20},credits:{hasCredits:false,unlimited:false}}},{data:[{model:'gpt-6.3-astra',hidden:false,supportedReasoningEfforts:[{reasoningEffort:'medium'}]}]}];
+ require('readline').createInterface({input:process.stdin}).on('line',line=>{const {id}=JSON.parse(line);if(id)console.log(JSON.stringify({id,result:replies[id]}))});
+}else{
+ const t=fs.readFileSync(0,'utf8');
+ if(t.includes('スマホ専用の制作AIの画面だけ'))console.log(JSON.stringify({edits:[{file:'ui.css',old:'color-scheme:dark',new:'color-scheme:dark;letter-spacing:1px'}]}));
+ else if(a.includes('workspace-write')){
+  if(t.includes('見た目の確認'))console.log('確認OK');
+  else if(t.includes('工程 2/')){
+   if(!fs.existsSync('tools/scene.html'))throw Error('checkpoint missing');
+   if(!fs.existsSync(h+'/resumed')){fs.writeFileSync(h+'/resumed','1');setTimeout(()=>{},20000)}
+   else {fs.writeFileSync('tools/second.js','const x=1;');console.log('次の工程')}
+  }else{
+   fs.mkdirSync('tools',{recursive:true});fs.appendFileSync(h+'/edits','!');
+   const art=fs.existsSync('assets/studio')?fs.readdirSync('assets/studio')[0]:null;
+   const html=fs.readFileSync(h+'/page','utf8');
+   fs.writeFileSync('tools/scene.html',art?html.replace('</body>','<script src="../assets/studio/'+art+'"></script><script>const icon=new Image();icon.src=window.studioArt.'+art.slice(0,-3)+';document.body.append(icon)</script></body>'):html);
+   console.log('最初の工程');
+  }
+ }else console.log('相談しました。\n[実装一覧]\n✔ 画面を作る\n[/実装一覧]');
+}`);
+function unit(){
+ const s=M.fresh(),k='map';
+ const Agent=require('./agent-loop.cjs');
+ assert.deepEqual(Agent.relatedPages(new Map([['tools/map.html','<script src="../assets/map.js?v=2"></script>'],['assets/map.js','']]),['assets/map.js'],'index.html'),['tools/map.html']);
+ const proof=require('./vision-proof.cjs').challenge();
+ const n=proof.image.readUInt32BE(33);
+ const pixels=require('node:zlib').inflateSync(proof.image.subarray(41,41+n));
+ let answer='';
+ for(const y of [56,168])for(const x of [56,168,280,392]){
+  const pos=y*(448*3+1)+1+x*3;
+  answer+=pixels[pos+2]>200?'B':pixels[pos]>200?pixels[pos+1]>200?'Y':'R':'G';
+ }
+ assert(proof.match(answer));assert(!proof.match('RRRRRRRR'));assert(!proof.prompt.includes(answer));
+ for(let i=0;i<120;i++){const t=M.prepare(s,k,'message-number-'+String(i).padStart(4,'0'),'ok');M.finish(s,k,t.turn.id,'done','ok')}
+ Core.remember(s,k,{user:'覚えて：白い扉\n作品の決定：霧の森\n全体の好み：音は静か'});
+ assert.match(Core.context(s,k,'扉'),/白い扉/);assert.doesNotMatch(Core.context(s,'battle','扉'),/白い扉/);
+ assert.match(Core.context(s,'battle','霧の森'),/霧の森/);assert.doesNotMatch(Core.context(s,'cut','霧の森'),/霧の森/);
+ assert.match(Core.context(s,'cut','音'),/音は静か/);
+ assert.equal(Core.route('auto','シナリオ',false,true),'claude');
+ const rows=[{sel:'#start',x:14,scale:130},{sel:'#fog',value:20}];
+ assert.deepEqual(Tune.read(Tune.patch(pageText,rows)),rows);
+ assert.equal(Tune.patch(Tune.patch(pageText,rows),[]),pageText);
+ assert.throws(()=>Tune.clean([{sel:'body{}<script>'}]));
+ assert.throws(()=>Tune.clean([{sel:'#id',x:1e9}]));
+ assert.throws(()=>Lab.build('{"edits":[{"file":"server.cjs","old":"a","new":"b"}]}','a'.repeat(40)));
+ assert.throws(()=>Lab.build('{"edits":[{"file":"ui.css","old":"color-scheme:dark","new":"url(external)"}]}','a'.repeat(40)));
+ const j={id:crypto.randomUUID(),revision:'a'.repeat(40),stream:k},c=Core.store(home);
+ c.write(j,'base',[{path:'tools/a.html',create:'a'}],{index:1});
+ assert.throws(()=>c.restore(j,'new base',home,new Map(),()=>true));
+ assert.throws(()=>c.restore({...j,stream:'other'},'base',home,new Map(),()=>true));
+ const png=cp.execFileSync('ffmpeg',['-v','error','-f','lavfi','-i','color=c=green:s=96x48','-frames:v','1','-threads','1','-f','image2pipe','-c:v','png','pipe:1']);
+ assert.equal(Art.variant(png,1).readUInt32BE(16),32);assert.match(Art.pack(png,true).code,/image\/webp/);
+ fs.writeFileSync(path.join(home,'page'),pageText);
+ console.log('PASS: scoped long-term memory, preferences, safety, adjustment serialization and image conversion');
+ return png;
+}
+async function labTest(){
+ const rev='a'.repeat(40),commit='b'.repeat(40);
+ const proposal=Lab.build(JSON.stringify({edits:[{file:'ui.css',old:'color-scheme:dark',new:'color-scheme:dark;letter-spacing:1px'}]}),rev);
+ let current=rev,ci='failure';
+ async function api(verb,target,data){
+  if(target.startsWith('/git/ref/heads/'))return {object:{sha:target.endsWith('vps-studio-preview')?current:commit}};
+  if(verb==='GET'&&target.startsWith('/git/commits/'))return {tree:{sha:rev}};
+  if(target==='/git/trees'){assert.deepEqual(data.tree.map(x=>x.path),['dev/ai-workspace/ui.css']);return {sha:rev}}
+  if(target==='/git/commits')return {sha:commit};
+  if(target==='/git/refs'){assert.match(data.ref,/^refs\/heads\/studio-ui-/);return {}}
+  if(target.startsWith('/actions/'))return {workflow_runs:[{head_branch:'studio-ui-'+proposal.id,head_sha:commit,conclusion:ci}]};
+  if(target.startsWith('/contents/'))return {encoding:'base64',content:Buffer.from(proposal.files['ui.css']).toString('base64')};
+  if(verb==='PATCH'){assert.equal(data.force,false);assert.equal(target,'/git/refs/heads/vps-studio-preview');current=data.sha;return {}}
+  throw Error(target);
+ }
+ const candidate=await Lab.register(proposal,api,false);
+ assert.equal(current,rev);await assert.rejects(Lab.register(candidate,api,true),/総合CI/);
+ ci='success';assert((await Lab.register(candidate,api,true)).registered);assert.equal(current,commit);
+ console.log('PASS: simulated lab branch, failed CI block and approved fast-forward');
+}
+async function run(){
+ const png=unit();await labTest();
+ await start();
+ const stream='map',turn=crypto.randomUUID();
+ const meta=await ok('attachment',{stream,name:'art.png',data:png.toString('base64')});
+ await ok('astra',{enabled:true});
+ assert((await ok('plan-check',{stream})).ok);
+ await ok('send',{stream,id:turn,ai:'chatgpt',message:'覚えて：光る森\n画面を作って',attachments:[meta.id],art:{id:meta.id}});
+ const state=()=>ok('state'),job=async()=>(await state()).gameDraft.jobs.map;
+ await until(async()=>{const x=(await state()).streams.map.turns.at(-1);if(x.status==='failed')throw Error(x.reply);return x.status==='done'});
+ fs.writeFileSync(path.join(home,'denied'),'1');
+ await ok('chat-implement',{op:'start',turn,stream,impl:['地図','操作','背景','表示','調整'],ai:'auto'});
+ await until(async()=>{const j=await job();if(j?.status==='failed')throw Error(j.error);return j?.status==='waiting'});
+ assert(!fs.existsSync(path.join(home,'edits')));
+ fs.unlinkSync(path.join(home,'denied'));
+ await ok('job-retry',{stream,id:(await job()).id});
+ await until(async()=>{const j=await job();if(j?.status==='failed')throw Error(j.error);return fs.existsSync(path.join(home,'resumed'))});
+ await stop();await start();
+ const done=await until(async()=>{const j=await job();if(j?.status==='failed')throw Error(j.error+' '+JSON.stringify(j.agent));return j?.status==='accepted'&&j},80000);
+ assert.equal(fs.readFileSync(path.join(home,'edits'),'utf8'),'!');assert.equal(done.changes.length,3);
+ assert.match(done.tests.join(' '),/操作 1件/);assert.match(done.tests.join(' '),/独立検査/);
+ assert.equal((await state()).gameDraft.draftPages.map,'tools/scene.html');
+ console.log('PASS: plan stop before inference, retry, two stages with server restart, no replay, asset handoff, two viewports, tap assertion and independent review');
+ const saved=(await state()).streams.map.baseline;
+ assert(saved.image);
+ assert.equal((await fetch(host+'/api/check-image?stream=battle&id='+saved.image,{headers:{Cookie:cookie}})).status,404);
+ assert.equal((await fetch(host+'/api/check-image?stream=map&id='+saved.image,{headers:{Cookie:cookie}})).status,200);
+ assert.equal((await ok('vision-proof',{stream,ai:'chatgpt'})).matched,false);
+ const current=await ok('tune',{stream,op:'open'});
+ assert.equal((await request('tune',{stream,op:'save',digest:'stale',rows:[]})).status,400);
+ await ok('tune',{stream,op:'save',digest:current.digest,rows:[{sel:'#start',x:15}]});
+ assert.equal((await ok('tune',{stream,op:'open'})).rows[0].x,15);
+ const first=await ok('lab',{op:'build',digest:null,request:'文字を調整'});
+ const lab=await until(async()=>{const r=await ok('lab',{op:'show'});if(r.error)throw Error(r.error);return !r.running&&r});
+ assert.equal(lab.item.edits.length,1);
+ const html=await (await fetch(host+lab.url,{headers:{Cookie:cookie}})).text();
+ assert(!html.includes('光る森'));assert(!html.includes(cookie.split('=')[1]));
+ browser=await chromium.launch();
+ const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+ page.setDefaultTimeout(10000);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.context().addCookies([{name:'horror_session',value:cookie.split('=')[1],url:host,httpOnly:true}]);
+ await page.route('**/*',async r=>{
+  const req=r.request();
+  if(!req.url().startsWith(host+'/'))return r.abort();
+  if(req.method()!=='POST')return r.continue();
+  // Represent the same-origin private HTTPS proxy, without turning off the production Origin guard.
+  const res=await request(req.url().slice(host.length+5),req.postDataJSON());
+  await r.fulfill({status:res.status,json:res.data});
+ });
+ await page.addInitScript(()=>{try{localStorage.setItem('horror-ai-stream','map')}catch{}});
+ await page.goto(host);
+ await page.locator('#workspace').waitFor({state:'visible'});
+ assert.deepEqual(errors,[]);
+ await page.locator('#tune-open').click();
+ await page.locator('#tune-save:enabled').waitFor();
+ const embedded=page.frameLocator('#tune-screen');
+ const btn=await embedded.locator('#start').boundingBox();assert(btn);
+ await page.mouse.move(btn.x+8,btn.y+8);await page.mouse.down();await page.mouse.move(btn.x+28,btn.y+8,{steps:4});await page.mouse.up();
+ await page.locator('[data-prop=x]').waitFor();
+ await page.waitForFunction(()=>document.querySelector('[data-prop=x]')?.value==='35');
+ await page.locator('[data-tool=screen]').click();
+ const light=page.locator('[data-prop=light]');await light.waitFor();
+ await light.evaluate(x=>{x.value=75;x.dispatchEvent(new Event('input'))});
+ await page.locator('#tune-save').click();
+ await page.locator('#tune-dialog').waitFor({state:'hidden'});
+ assert.equal((await ok('tune',{stream,op:'open'})).rows.find(x=>x.sel==='body').light,75);
+ await page.locator('#tools-menu summary').click();
+ await page.locator('#tools-menu[open] #studio-open').waitFor();
+ // Wait for Chromium to composite the menu above the sandboxed game frame.
+ await page.waitForTimeout(250);await page.locator('#studio-open').click();await page.locator('#lab-open').click();
+ await page.frameLocator('#lab-screen').locator('#workspace').waitFor({state:'visible'});
+ assert.deepEqual(errors,[]);
+ console.log('PASS: stale save blocked, actual mobile editor save, opaque lab with mock data only');
+}
+run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await stop()});
