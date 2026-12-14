@@ -4,13 +4,13 @@ const http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path
 const {spawn,spawnSync}=require('node:child_process');
 const M=require('./state.cjs'),{validPost}=require('./request-guard.cjs');
 const R=require('./registry.cjs'),L=require('./project-library.cjs'),I=require('./implementation-trial.cjs'),G=require('./game-draft.cjs'),C=require('./game-check.cjs'),H=require('./release-handoff.cjs'),P=require('./github-release-trial.cjs');
-const Multi=require('./multi-draft.cjs');
+const Multi=require('./multi-draft.cjs'),Agent=require('./agent-loop.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const ImageGen=require('./image-generation.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs'),CI=require('./chat-implement.cjs'),Self=require('./self-status.cjs');
-const VERSION='0.7.1',PORT=8765;
+const VERSION='0.8.0',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -159,10 +159,44 @@ function runMulti(j,source,game){
  }catch(e){finish(false,'ソースの準備に失敗しました')}
 }
 
+// v0.8.0: the implementing AI edits a private copy directly, the studio checks it (syntax + screen with a screenshot)
+// and gives problems back to the same AI, up to Agent.ROUNDS times. Falls back to the JSON way (runMulti) once
+// when the first round cannot start at all (for example the command sandbox is not available on this server).
+function runAgent(j,source,game){
+ const sourceRepo=Projects.repo(dir,Projects.target(s,j.stream)),key=j.stream+'|impl',provider=j.ai==='claude'?'claude':'chatgpt';
+ const loc=R.locate(s.registry,j.stream),pv=R.preview(loc.p,loc.t),mode=loc.t.preferredOrientation??pv.mode;
+ let folder=null,held=null;const skipped=[];
+ const clean=()=>{if(folder)try{fs.rmSync(folder,{recursive:true,force:true})}catch(_){}};
+ const release=()=>{if(held){untrack(key,held);held=null}};
+ const save=x=>{try{game.set(x)}catch(_){broken=true}if(j.auto)setImmediate(()=>implDone(j.stream))};
+ try{
+  const paths=Multi.catalog(sourceRepo,j.revision),changes=Multi.overlay(draftDir(),j.stream),all=[...new Set([...paths,...changes.map(c=>c.path)])];
+  folder=fs.mkdtempSync(path.join(os.tmpdir(),'studio-agent-'));
+  let total=0;for(const f of all){let c;try{c=Multi.working(sourceRepo,j.revision,paths,changes,f)}catch(e){if(String(e.message).startsWith('18万文字制限')){skipped.push(f);continue}throw e}total+=Buffer.byteLength(c);if(total>32*1024*1024)throw Error('ソース容量上限');const dest=path.join(folder,f);fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});fs.writeFileSync(dest,c,{mode:0o600})}
+  const input=attachments.input(j.stream,j.attachments?.map(a=>a.id),folder);j={...j,excluded:skipped,mode:'agent'};game.set(j);
+  const before=Agent.snapshot(folder),imgs=input.images||[];
+  const docs=require('./doc-select.cjs').pick(source,{user:j.request,tabName:loc.t.name,previewPath:pv.path});
+  const base='ゲームの変更を実装してください。制作AIアプリ自身は変更しない。\n依頼：'+j.request+'\n現在の制作タブ：'+loc.t.name+'。試遊画面：'+(pv.path||'まだ無い')+'。希望の向き：'+mode+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。調整項目を依頼された場合は画面自身の操作可能な入力と処理を実装し、初期値・範囲・元に戻す操作を設ける。版・更新日時・関連資料を更新する。'+(skipped.length?'\n大きすぎて作業フォルダに入れていないファイル（変更・新規作成しない）：'+JSON.stringify(skipped):'')+'\n正式資料（参考）：'+JSON.stringify(docs)+input.context+(provider==='claude'&&imgs.length?'\n添付画像（このフォルダ内。Readで確認してよい）：'+JSON.stringify(imgs.map(x=>path.relative(folder,x))):'');
+  Agent.loop({folder,before,provider,text:Agent.firstPrompt(base,provider),images:provider==='chatgpt'?imgs:[],page:pv.path,mode,request:j.request,env:AI.cleanEnv(env),allowed:Multi.allowed,skipped,deadline:Date.now()+25*60000,stopped:()=>stoppedTurns.has(j.id),limited:AI.limited,label:AI.LABEL[provider],
+   onChild:(p,first)=>{if(first){track(key,p);held=p}else{children.set(key,p);held=p}}}).then(r=>{
+   release();
+   const agent={rounds:r.rounds,report:r.check?Agent.report({...r.check,rounds:r.rounds,left:r.left}):[],summary:r.summary.slice(-1500),ignored:r.ignored||[],removed:r.removed||[]};
+   if(r.status==='fallback'){clean();implLog(j.stream,'作業フォルダで直接作る方法を始められなかったため、従来の方法（変更案を文章で受け取る）で続けます'+(r.tail?.trim()?'（'+r.tail.trim().split('\n').pop().slice(0,120)+'）':''));return runMulti(j,source,game)}
+   if(r.status!=='done'){clean();return save({...j,status:'failed',error:r.error==='limit'?AI.failureMessage(provider,r.tail,false):r.error==='timeout'?AI.failureMessage(provider,'',true):r.error,agent})}
+   try{const p2=Multi.catalog(sourceRepo,j.revision),c2=Multi.overlay(draftDir(),j.stream);
+    const next=Multi.propose(j,{files:r.files},f=>Multi.working(sourceRepo,j.revision,p2,c2,f),{max:Agent.MAX_FILES,size:6000000});clean();save({...next,tests:agent.report,agent})}
+   catch(e){clean();save({...j,status:'failed',error:String(e.message).slice(0,300),agent})}
+  });
+ }catch(e){release();clean();save({...j,status:'failed',error:'ソースの準備に失敗しました（'+String(e.message).slice(0,100)+'）'})}
+}
+function implLog(k,text){implNote(k,text,{phase:'info'})}
+
 // v0.6.0 chat implement: save an AI change without the old review screen, report in the chat, then start the next waiting one.
 function acceptMulti(game,j,b){const target=Projects.target(s,j.stream),sourceRepo=Projects.repo(dir,target),source=Projects.latest(dir,s,j.stream);const paths=Multi.catalog(sourceRepo,source.revision);const changes=Multi.overlay(draftDir(),j.stream);const next=Multi.confirm(j,b,p=>Multi.working(sourceRepo,source.revision,paths,changes,p));Multi.save(path.join(dir,'game-drafts'),next);game.set(next);const located=R.locate(s.registry,j.stream),existing=R.preview(located.p,located.t).path||located.t.savedPreviewPath||s.draftPages?.[j.stream],pages=next.changes.filter(c=>c.path.endsWith('.html'));const selected=existing?pages.find(c=>c.path===existing)?.path:pages.length===1?pages[0].path:null;if(selected){s.draftPages??={};s.draftPages[j.stream]=selected;save()}}
 function implNote(k,reply,extra={}){const list=s.streams[k]?.turns;if(!list)return;list.push({id:crypto.randomUUID(),kind:'impl',ai:'impl',user:'',status:'done',reply,at:new Date().toISOString(),...extra});s.streams[k].unread=true;try{save()}catch(_){broken=true}}
 const bullet=a=>(a||[]).map(x=>'- '+x).join('\n');
+// v0.8.0: what the studio checked and what the AI said, shown under the implementation result.
+const agentText=x=>{const a=x?.agent;if(!a)return '';return (a.report?.length?'\n\n検査：\n'+a.report.join('\n'):'')+(a.ignored?.length?'\n\n対象外で保存しなかったファイル：'+a.ignored.slice(0,8).join('、'):'')+(a.removed?.length?'\n\n消されていたが元のまま残したファイル：'+a.removed.slice(0,8).join('、'):'')+(a.summary?.trim()?'\n\nAIのまとめ：\n'+a.summary.trim().slice(-800):'')};
 function startNext(k){
  if(!games||!implQ||broken||updating||publishing||!Object.hasOwn(s.streams,k)||!implQ.list(k).length)return;
  const game=games.get(k);let j=game.get();
@@ -175,15 +209,15 @@ function startNext(k){
   if(!Multi.applies(s,k))throw Error('このタブは実装に対応していません');
   planned=game.set({...Multi.plan(s,{stream:k,message:next.request},Projects.latest(dir,s,k)),ai:next.ai,auto:true,items:next.items,chatTurn:next.turn,attachments:[],status:'queued'});
   implNote(k,'実装を始めました（担当：'+who+'）\n'+bullet(next.items),{job:planned.id,phase:'start'});
-  enqueue(k+'|impl',planned.id,()=>{if(!ready(next.ai))throw Error(readyError(next.ai));const source=Projects.latest(dir,s,k);if(source.revision!==planned.revision)throw Error('基準版が変わりました。もう一度「実装」を押してください');runMulti(game.set({...planned,status:'running'}),source,game)},error=>{game.set({...planned,status:'failed',error});implDone(k)});
+  enqueue(k+'|impl',planned.id,()=>{if(!ready(next.ai))throw Error(readyError(next.ai));const source=Projects.latest(dir,s,k);if(source.revision!==planned.revision)throw Error('基準版が変わりました。もう一度「実装」を押してください');runAgent(game.set({...planned,status:'running'}),source,game)},error=>{game.set({...planned,status:'failed',error});implDone(k)});
  }catch(e){if(planned&&game.get()?.id===planned.id)game.set({...planned,status:'failed',error:String(e.message).slice(0,120),reported:true});implNote(k,'実装を始められませんでした：'+String(e.message).slice(0,120)+'\n'+bullet(next.items),{phase:'failed'});setImmediate(()=>startNext(k))}
 }
 function implDone(k){
  const game=games?.get(k),j=game?.get();if(!j||!j.auto||j.reported)return;
  if(j.status==='review'){try{acceptMulti(game,j,{id:j.id,hash:j.resultHash})}catch(e){game.set({...j,status:'failed',error:'保存前の確認で止めました：'+String(e.message).slice(0,80)})}}
  const x=game.get();stoppedTurns.delete(x.id);
- if(x.status==='accepted')implNote(k,'実装が終わりました（非公開に保存・まだ公開していません）\n'+bullet(x.items)+'\n\n変更したファイル：\n'+bullet((x.changes||[]).map(c=>c.path+(c.before===null?'（新規）':'（修正）'))),{job:x.id,phase:'done',preview:true});
- else implNote(k,(x.error==='停止しました'||x.status==='cancelled'?'実装を止めました':'実装できませんでした：'+(x.error||x.status))+'\n'+bullet(x.items),{job:x.id,phase:'failed'});
+ if(x.status==='accepted')implNote(k,'実装が終わりました（非公開に保存・まだ公開していません）\n'+bullet(x.items)+'\n\n変更したファイル：\n'+bullet((x.changes||[]).map(c=>c.path+(c.before===null?'（新規）':'（修正）')))+agentText(x),{job:x.id,phase:'done',preview:true});
+ else implNote(k,(x.error==='停止しました'||x.status==='cancelled'?'実装を止めました':'実装できませんでした：'+(x.error||x.status))+'\n'+bullet(x.items)+agentText(x),{job:x.id,phase:'failed'});
  game.set({...game.get(),reported:true});
  setImmediate(()=>startNext(k));
 }
