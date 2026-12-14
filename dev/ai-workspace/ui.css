@@ -110,3 +110,5 @@ header #close-chat{display:none!important}#chat{transition:opacity .18s}
 #att-view.att-frames figure{margin:0;text-align:center}
 #att-view.att-frames img{max-height:60vh}
 #att-view.att-frames figcaption{color:#ccc;font-size:12px;margin-top:2px}
+#astra-setting:not([hidden]){display:flex;align-items:center;gap:6px;font-size:13px;min-height:44px}
+#astra-setting input{width:18px;height:18px;margin:0;flex:none}

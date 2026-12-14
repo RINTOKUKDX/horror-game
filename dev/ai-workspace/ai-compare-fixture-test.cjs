@@ -8,7 +8,7 @@ for(const m of ['api_key','apiKey','console','none',''])assert.equal(AI.planLogi
 assert.equal(AI.planLogin('claude',{code:0,text:'{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"bedrock"}'}),false);
 assert.deepEqual(Object.keys(AI.cleanEnv({PATH:'x',ANTHROPIC_API_KEY:'k',ANTHROPIC_AUTH_TOKEN:'t',OPENAI_API_KEY:'o',CLAUDE_CODE_USE_BEDROCK:'1',HOME:'h'})).sort(),['HOME','PATH']);
 const c=AI.command('claude');assert(c.args.includes('--restricted')&&c.args.includes('-p'));assert.equal(c.args[c.args.indexOf('--tools')+1],'');
-assert.equal(AI.command('claude',['/tmp/x/a.png']).args[AI.command('claude',['/tmp/x/a.png']).args.indexOf('--tools')+1],'Read');
+assert.equal(AI.command('claude',['/tmp/x/a.png']).args[AI.command('claude',['/tmp/x/a.png']).args.indexOf('--tools')+1],'');
 assert.match(AI.failureMessage('claude','Claude AI usage limit reached|123',false),/利用上限.*追加課金には切り替えていません/);
 assert.equal(Cmp.summarizer([],{chatgpt:{status:'done'},claude:{status:'failed'}}),'chatgpt');
 assert.equal(Cmp.summarizer([{ai:'both'}],{chatgpt:{status:'done'},claude:{status:'done'}}),'claude');
@@ -16,7 +16,7 @@ console.log('PASS: plan-only sign-in, key-free environment, restricted Claude co
 
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'studio-ai-test-')),bin=path.join(dir,'bin');fs.mkdirSync(bin);
 fs.writeFileSync(path.join(bin,'codex'),'#!/bin/sh\ncase " $* " in\n*" login status "*) echo "Logged in using ChatGPT"; exit 0;;\nesac\nin=$(cat)\nsleep 1\ncase "$in" in\n*"同じ相談に ChatGPT と Claude"*) printf "compare by chatgpt";;\n*"改めた案から最も良い案"*) printf "decided by chatgpt";;\n*"改めた案を示して"*) printf "revised by chatgpt";;\n*) printf "chatgpt reply";;\nesac\n',{mode:0o700});
-fs.writeFileSync(path.join(bin,'claude'),'#!/bin/sh\ncase " $* " in\n*" auth status "*) printf \'{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty"}\' "$(cat "$HOME/claude-method" 2>/dev/null || echo claude.ai)"; exit 0;;\nesac\ncase " $* " in *" --restricted "*) ;; *) printf "not restricted"; exit 3;; esac\nif [ -n "$ANTHROPIC_API_KEY$ANTHROPIC_AUTH_TOKEN" ]; then printf "KEY LEAK"; exit 4; fi\nin=$(cat)\nsleep 1\ncase "$in" in\n*LIMITTEST*) echo "Claude AI usage limit reached" >&2; exit 1;;\n*"同じ相談に ChatGPT と Claude"*) printf "compare by claude";;\n*"改めた案から最も良い案"*) printf "decided by claude";;\n*"改めた案を示して"*) printf "revised by claude";;\n*) printf "claude reply";;\nesac\n',{mode:0o700});
+fs.writeFileSync(path.join(bin,'claude'),'#!/bin/sh\ncase " $* " in\n*" auth status "*) printf \'{"loggedIn":true,"authMethod":"%s","apiProvider":"firstParty"}\' "$(cat "$HOME/claude-method" 2>/dev/null || echo claude.ai)"; exit 0;;\nesac\ncase " $* " in *" --restricted "*) ;; *) printf "not restricted"; exit 3;; esac\nif [ -n "$ANTHROPIC_API_KEY$ANTHROPIC_AUTH_TOKEN" ]; then printf "KEY LEAK"; exit 4; fi\nin=$(cat)\nsleep 1\ncase "$in" in\n*iVBORw0KGgo*) echo \'{"type":"result","subtype":"success","result":"inline bytes"}\';;\n*LIMITTEST*) echo "Claude AI usage limit reached" >&2; exit 1;;\n*"同じ相談に ChatGPT と Claude"*) printf "compare by claude";;\n*"改めた案から最も良い案"*) printf "decided by claude";;\n*"改めた案を示して"*) printf "revised by claude";;\n*) printf "claude reply";;\nesac\n',{mode:0o700});
 // AI_FIXTURE_MODE=vps runs the VPS runtime (two slots, parallel answers; must not run as root).
 const vpsMode=process.env.AI_FIXTURE_MODE==='vps';
 const origin=vpsMode?'https://example.tail123.ts.net':'https://example-8765.app.github.dev',base='http://127.0.0.1:8765';
@@ -60,6 +60,22 @@ async function main(){
  // Claude limit alone: failed with the limit message.
  assert.equal((await request('/api/send',{stream:N,id:'fixture-ai-000006',message:'LIMITTEST',ai:'claude'})).status,202);
  t=await until(async()=>{const x=await last(N);return x?.id==='fixture-ai-000006'&&x.status==='failed'&&x});assert.match(t.reply,/Claudeの利用上限.*追加課金には切り替えていません/);
+ if(vpsMode){
+  const a=await request('/api/attachment',{stream:E,name:'ref.png',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='});
+  assert.equal(a.status,200);
+  const sendImage=(stream,id,message,attachments)=>request('/api/send',{stream,id,message,attachments,ai:'claude'});
+  assert.equal((await sendImage(B,'fixture-img-000000', '別タブ',[a.data.id])).status,400);
+  for(const [i,message] of ['画像です','さっきの画像を確認','こんにちは'].entries()){
+   const id='fixture-img-00000'+i;
+   assert.equal((await sendImage(E,id,message,i?[]:[a.data.id])).status,202);
+   const x=await until(async()=>{const y=await last(E);return y?.id===id&&y.status==='done'&&y});
+   assert.equal(x.reply,i===2?'claude reply':'inline bytes');
+  }
+  for(const enabled of [true,false]){
+   assert.equal((await request('/api/astra',{enabled})).status,200);
+   assert.equal((await state()).astra,enabled);
+  }
+ }
  // API-key sign-in is refused: Claude disabled, sends rejected.
  fs.writeFileSync(path.join(dir,'claude-method'),'api_key');
  assert.equal((await request('/api/send',{stream:E,id:'fixture-ai-000007',message:'q',ai:'claude'})).status,403);

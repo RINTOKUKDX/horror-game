@@ -65,7 +65,7 @@ function loop(o){return new Promise(resolve=>{
  const result=()=>{const d=collect(o.folder,o.before,o.allowed,o.skipped||[]);if(!d.files.length)return end({status:'failed',error:'AIが変更を作りませんでした'+(summary.trim()?'（AIの答え：'+summary.trim().slice(-300)+'）':'')});end({status:'done',...d})};
  function step(text,images){
   if(o.stopped())return end({status:'failed',error:'停止しました'});if(Date.now()>o.deadline)return result();
-  round++;const c=command(o.provider,images);let out='',tail='',over=false,timedOut=false,closed=false;
+  round++;const c=require('./astra.cjs').wrap(command(o.provider,images),o.astra);let out='',tail='',over=false,timedOut=false,closed=false;
   const p=spawn(c.cmd,c.args,{env:{...o.env,...c.env},cwd:o.folder,stdio:['pipe','pipe','pipe'],detached:true});o.onChild(p,round===1);
   const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
   const timer=setTimeout(()=>{timedOut=true;stop()},Math.max(60000,Math.min(15*60000,o.deadline-Date.now())));
@@ -76,6 +76,7 @@ function loop(o){return new Promise(resolve=>{
    if(o.stopped())return end({status:'failed',error:'停止しました'});
    if(out.trim()&&!/^確認OK/.test(out.trim()))summary=out.trim();
    const d=collect(o.folder,o.before,o.allowed,o.skipped||[]),changed=d.files.map(f=>f.path);
+   if(!ok&&o.astra&&o.provider==='chatgpt')return end({status:'failed',error:require('./ai-runner.cjs').failureMessage(o.provider,out+'\n'+tail,timedOut)});
    if(!ok&&!changed.length){
     if(o.limited(out+'\n'+tail))return end({status:'failed',error:'limit',tail});
     if(round===1&&!timedOut)return end({status:'fallback',tail});

@@ -18,7 +18,14 @@
   bar.append(wrap);
   paint();
  }
- function sync(data,stream){const next=!!data?.providers?.claude;const j=stream?data?.gameDraft?.jobs?.[stream]:null;const busy=j&&['queued','running'].includes(j.status)?(j.ai==='claude'?'claude':'chatgpt'):null;if(next!==claudeReady||busy!==busyAI){claudeReady=next;busyAI=busy;paint()}}
+ function sync(data,stream){
+  const a=$('astra');
+  if(a&&!a.disabled){
+   $('astra-setting').hidden=typeof data?.astra!=='boolean';
+   a.checked=!!data?.astra;
+   a.onchange=async()=>{a.disabled=true;try{await api('/api/astra',{enabled:a.checked})}catch(e){a.checked=!a.checked;note(e.message)}finally{a.disabled=false}};
+  }
+  const next=!!data?.providers?.claude;const j=stream?data?.gameDraft?.jobs?.[stream]:null;const busy=j&&['queued','running'].includes(j.status)?(j.ai==='claude'?'claude':'chatgpt'):null;if(next!==claudeReady||busy!==busyAI){claudeReady=next;busyAI=busy;paint()}}
  // The AI chosen for the chat when 実装 is pressed does the implementation.
  function implementer(){return value()}
  function block(title,text){const d=document.createElement('details');d.className='ai-answer';d.dataset.ai=title.startsWith('Claude')?'claude':'chatgpt';const s=document.createElement('summary');s.textContent=title;const p=document.createElement('div');if(window.ChatFormat&&!/回答中…$/.test(text))window.ChatFormat.fill(p,text);else p.textContent=text;d.append(s,p);return d}

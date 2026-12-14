@@ -33,3 +33,35 @@ let ff=true;try{execFileSync('ffmpeg',['-version'],{stdio:'ignore'})}catch(_){ff
  A.remove('tab',meta.id);assert(!fs.readdirSync(A.dir).some(n=>n.startsWith(meta.id)));
  console.log('PASS: video upload to frames with times, frames passed to the AI as pictures, wrong type and broken file refused, removal');
 })().catch(e=>{console.error(e);process.exit(1)});
+
+// No provider requests. Exercise the bytes and the decision to send them separately.
+{
+ const A=Store.store(path.join(d,'refs'));
+ const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+ const image=A.put('tab',{name:'sample.png',data});
+ const turns=[{status:'done',image}];
+ assert.deepEqual(Store.references(turns,'別の相談です'),[]);
+ assert.deepEqual(Store.references(turns,'前の画像は使わない'),[]);
+ const ids=Store.references(turns,'生成した画像に合わせて');
+ assert.deepEqual(ids,[image.id]);
+ assert.throws(()=>A.resolve('other',ids),/不一致/);
+ const {images}=A.input('tab',ids,d);
+ const msg=JSON.parse(AI.payload('claude','質問',images));
+ assert.equal(msg.message.content[0].source.data,data);
+ assert.equal(msg.message.content[1].text,'質問');
+ assert(AI.command('chatgpt',images).args.includes(images[0]));
+ assert.equal(AI.payload('claude','質問',[]),'質問');
+ assert.deepEqual(Store.references([{status:'done',attachments:[image,{kind:'text'}]}],'さっきの画像'),ids);
+ assert.match(Store.reason({code:'ENOENT'}),/再添付/);
+ const Astra=require('./astra.cjs');
+ const account={type:'chatgpt',planType:'plus'};
+ const catalog={data:[{model:'gpt-6.3-astra',hidden:false,supportedReasoningEfforts:[{reasoningEffort:'medium'}]}]};
+ const usage={ordinaryUsageAllowed:true,rateLimits:{credits:{hasCredits:false,unlimited:false}}};
+ assert.equal(Astra.check(account,usage,catalog),'');
+ assert(Astra.check(account,usage,{data:[]}));
+ assert(Astra.check({type:'apiKey'},usage,catalog));
+ assert(Astra.check(account,{...usage,ordinaryUsageAllowed:null},catalog));
+ usage.rateLimits.credits.hasCredits=true;
+ assert(Astra.check(account,usage,catalog));
+ console.log('PASS: isolated image references, provider payloads and Astra plan checks (fixtures)');
+}

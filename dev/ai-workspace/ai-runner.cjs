@@ -19,12 +19,13 @@ function cleanEnv(env){
 // Returns {cmd,args,stdinSuffix}. images: absolute paths inside the request folder.
 // opt.read (v0.6.8, implementation only): Claude may Read/Grep/Glob inside the request folder (cwd), still no commands, edits, web or MCP.
 function command(provider,images=[],opt={}){
- if(provider==='chatgpt')return {cmd:'codex',args:[...CODEX_PREFIX,'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral',...images.flatMap(p=>['--image',p]),'-'],stdinSuffix:'',env:{}};
+ if(provider==='chatgpt')return {cmd:'codex',args:[...CODEX_PREFIX,...(opt.read?[]:['--disable','shell_tool','-c','web_search="disabled"']),'exec','--sandbox','read-only','--skip-git-repo-check','--ephemeral',...images.flatMap(p=>['--image',p]),'-'],stdinSuffix:'',env:{}};
  if(provider==='claude'){
-  // Read only when images are attached; it is confined to the request folder (cwd). No commands, edits, web or MCP.
-  const tools=opt.read?'Read,Grep,Glob':images.length?'Read':'';
-  const note=opt.read?'\nこのフォルダ（作業ディレクトリ）のファイルはRead・Grep・Globで読んでよい。フォルダの外は読まない。':images.length?'\n添付画像（このフォルダ内。Readで確認してよい。他のファイルは読まない）：'+JSON.stringify(images.map(p=>path.basename(p))):'';
-  return {cmd:'claude',args:['-p','--output-format','text','--restricted','--strict-mcp-config','--no-session-persistence','--tools',tools,'--permission-mode','default'],stdinSuffix:note,env:{DISABLE_AUTOUPDATER:'1'}};
+  // Chat images are inline. Only the implementation fallback needs file tools.
+  const tools=opt.read?'Read,Grep,Glob':'';
+  const inline=!opt.read&&images.length>0;
+  const note=opt.read?'\nこのフォルダ（作業ディレクトリ）のファイルはRead・Grep・Globで読んでよい。フォルダの外は読まない。'+(images.length?'\n添付画像（このフォルダ内。Readで確認してよい。他のファイルは読まない）：'+JSON.stringify(images.map(p=>path.basename(p))):''):'';
+  return {cmd:'claude',args:['-p',...(inline?['--input-format','stream-json','--verbose']:[]),'--output-format',inline?'stream-json':'text','--restricted','--strict-mcp-config','--no-session-persistence','--tools',tools,'--permission-mode','default'],stdinSuffix:note,env:{DISABLE_AUTOUPDATER:'1'}};
  }
  throw Error('AIの種類が不明です');
 }
@@ -60,4 +61,10 @@ function detail(text){
  const last=lines.slice(-3).find(x=>/error|fail|denied|not found|invalid|refused|unable|cannot|timeout|sandbox|エラー|失敗|できません/i.test(x))||lines.at(-1)||'';
  return last.replace(/(?:\/[\w.@-]+){2,}\/?/g,'…').replace(/\b[A-Za-z0-9_\-]{32,}\b/g,'***').replace(/(token|key|secret|password)\s*[=:]\s*\S+/gi,'$1=***').slice(0,200);
 }
-module.exports={PROVIDERS,LABEL,cleanEnv,command,planLogin,checkLogin,limited,failureMessage,detail};
+function payload(provider,text,images){
+ if(provider!=='claude'||!images.length)return text;
+ const content=images.map(file=>({type:'image',source:{type:'base64',media_type:file.endsWith('.png')?'image/png':'image/jpeg',data:require('node:fs').readFileSync(file).toString('base64')}}));
+ content.push({type:'text',text});
+ return JSON.stringify({type:'user',message:{role:'user',content}})+'\n';
+}
+module.exports={payload,PROVIDERS,LABEL,cleanEnv,command,planLogin,checkLogin,limited,failureMessage,detail};

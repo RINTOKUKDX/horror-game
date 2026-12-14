@@ -45,4 +45,19 @@ function store(dir){fs.mkdirSync(dir,{recursive:true,mode:0o700});
  }finally{fs.rmSync(tmp,{force:true})}}
  return {put,putVideo,get,resolve,input,list,remove,image,dir};
 }
-module.exports={store};
+function references(turns,message){
+ if(!/(?:この|その|あの|さっきの?|先ほどの?|前の?|直前の?|上の?|添付した|生成した|作った|参考の?)(?:参考|添付|生成)?(?:画像|写真|スクショ|イラスト)|添付画像|生成画像/.test(message)||/(?:画像|写真|スクショ).{0,10}(?:不要|なし|無し|無視|使わず|使わない|送らない|参照しない)/.test(message))return [];
+ for(const t of turns.slice(-16).reverse()){
+  if(t.status!=='done')continue;
+  const images=t.image?[t.image]:(t.attachments||[]).filter(a=>['png','jpeg'].includes(a.kind));
+  if(images.length)return images.map(a=>a.id);
+ }
+ return [];
+}
+function reason(e){
+ if(e.code==='ENOENT')return '添付データが見つかりません。再添付してください';
+ if(e.code==='EACCES')return '添付データの読み取り権限がありません';
+ if(e.code==='ENOSPC')return '添付を展開する空き容量がありません';
+ return /^(添付|資料|PDF|動画)/.test(e.message)?e.message:'添付を読み取れません';
+}
+module.exports={store,references,reason};
