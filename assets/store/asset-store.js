@@ -26,7 +26,7 @@
 (function(){
   'use strict';
   if (window.AssetStore) return;
-  var VERSION = '1.1.0';
+  var VERSION = '1.1.1';
   var DB = 'assetStore', STORE = 'files', CH = 'assetStore', RELOAD_KEY = 'assetStore:reloaded';
   var me = (document.currentScript && document.currentScript.src) || '';
   var ROOT = me ? me.replace(/assets\/store\/asset-store\.js.*$/, '') : new URL('./', location.href).href;
@@ -255,6 +255,16 @@
         var paths = plan(ents.map(function(e){ return e.name; }), opt && opt.folder);
         return runAll(ents.map(function(e, k){ return { path:paths[k], ent:e }; }), opt, function(it){ return Z.extract(file, it.ent, typeOf(it.path)); });
       }); });
+    },
+    // 選択したフォルダ直下だけを読み取り、元データを変更しない。
+    backupFolder:function(folder, onProgress){
+      return window.AssetStore.list().then(function(all){
+        var selected = all.filter(function(r){ var i = r.path.lastIndexOf('/'); return (i < 0 ? '' : r.path.slice(0, i)) === folder; });
+        if (!selected.length) throw new Error('対象の素材がありません');
+        return zip().then(function(Z){
+          return Z.build(selected.map(function(r){ return { name:'assets/' + r.path, get:function(){ return window.AssetStore.get(r.path).then(function(b){ if (!b || b.size !== r.size) throw new Error('素材を読み取れません：' + r.path); return b; }); } }; }), onProgress);
+        });
+      });
     },
     backup:function(onProgress){
       return Promise.all([zip(), window.AssetStore.list()]).then(function(a){
