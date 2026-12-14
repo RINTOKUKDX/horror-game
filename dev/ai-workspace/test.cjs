@@ -80,6 +80,7 @@ const proposal=JSON.stringify({files:[{path:'assets/a.js',edits:[{old:'n=1',new:
 const md=Multi.propose(mr,proposal,mread);
 assert.equal(md.changes.length,3);assert.throws(()=>Multi.confirm(md,{id:md.id,hash:'bad'},mread));assert.throws(()=>Multi.confirm(md,{id:md.id,hash:md.resultHash},p=>p==='assets/new.js'?'collision':mread(p)));
 assert.throws(()=>Multi.propose(mr,JSON.stringify({files:[{path:'assets/a.js',create:'var z=2;'}]}),mread));
+assert.throws(()=>Multi.propose(mr,JSON.stringify({files:[],reason:'画像は作れません'}),mread),/AIが変更を作りませんでした（理由：画像は作れません）/);assert.throws(()=>Multi.propose(mr,'not json',mread),/JSONではありません/);assert.equal(Multi.propose(mr,'```json\n'+proposal+'\n```',mread).status,'review');
 assert.throws(()=>Multi.propose(mr,JSON.stringify({files:[{path:'assets/new.js',create:'var ='}]}),mread));
 const mt=fsTrial.mkdtempSync(pathTrial.join(osTrial.tmpdir(),'multi-test-'));try{const accepted=Multi.confirm(md,{id:md.id,hash:md.resultHash},mread);Multi.save(mt,accepted);assert.equal(JSON.parse(fsTrial.readFileSync(pathTrial.join(mt,'multi-snapshots',md.id+'.json'),'utf8')).changes.length,3);assert.deepEqual(Multi.save(mt,accepted),accepted)}finally{fsTrial.rmSync(mt,{recursive:true,force:true})}
 console.log('PASS: multi-file create/edit, scope, conflict, approval, snapshot');
