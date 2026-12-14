@@ -10,7 +10,7 @@
 //   ・「一覧をコピー」で、倉庫の素材の場所の一覧と使い方をコピー（ChatGPT などに渡す用）
 (function(){
   'use strict';
-  var VERSION = '1.3.0';
+  var VERSION = '1.3.1';
   var KEY = 'assetStorePanel';
   var FOLDERS = ['sfx', 'se', 'bg', 'bgm', 'model3d', 'chara', 'tachie', 'event', 'fx', 'nakoto', 'scenario'];
   var FOLDER_NAMES = { sfx:'効果音', se:'効果音（se）', bg:'背景', bgm:'BGM', model3d:'3Dモデル', chara:'キャラ', tachie:'立ち絵', event:'イベント絵', fx:'演出', nakoto:'机メニュー', scenario:'シナリオ', dice:'ダイス' };
@@ -157,6 +157,23 @@
           fb.appendChild(h('span', 'asp-stat', g.length + '件・' + mb(size)));
           fb.onclick = function(){ openFold[f] = !openFold[f]; render(); };
           list.appendChild(fb);
+          if (typeof S.backupFolder === 'function'){
+            var zb = h('button', '', 'このフォルダをZIP出力');
+            zb.style.cssText = 'margin:2px 0 6px 18px;font-size:12px;min-height:32px';
+            zb.onclick = function(){
+              if (busy) return;
+              busy = true; msg('ZIPを作っています…'); showProg(true);
+              var folder = f === '（いちばん上）' ? '' : f;
+              var name = 'asset-backup_' + (folder || 'root').replace(/[^a-zA-Z0-9_.-]/g, '_') + '.zip';
+              S.backupFolder(folder, prog).then(function(blob){
+                var a = h('a'), url = URL.createObjectURL(blob);
+                a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(function(){ URL.revokeObjectURL(url); }, 60000);
+                msg('「' + name + '」（' + mb(blob.size) + '）のダウンロードを開始しました');
+              }).catch(function(e){ msg('バックアップできませんでした：' + (e && e.message || e)); }).then(function(){ busy = false; showProg(false); });
+            };
+            list.appendChild(zb);
+          }
           if (f !== '（いちばん上）' && (f.indexOf('/') > 0 || (FOLDERS.indexOf(f) < 0 && !FOLDER_NAMES[f]))){   // ゲームの素材フォルダ以外・フォルダの中のフォルダ
             var to = O.folder, mv = h('button', '', '↳ この' + g.length + '件を「' + (FOLDER_NAMES[to] || to) + '（' + to + '）」へ移す');
             mv.style.cssText = 'margin:2px 0 6px 18px;font-size:12px;min-height:32px';
