@@ -8,8 +8,9 @@ const Multi=require('./multi-draft.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
+const ImageGen=require('./image-generation.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs'),CI=require('./chat-implement.cjs');
-const VERSION='0.6.3',PORT=8765;
+const VERSION='0.6.4',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -84,6 +85,20 @@ function run(k,t,source){
  const release=()=>{const p=children.get(k);if(p)untrack(k,p)};
  const ai=t.ai||'chatgpt',images=input.images||[];
  try{
+ if(t.kind==='image'){
+  const c=ImageGen.command(images);let tail='',timedOut=false,done=false;
+  const p=spawn(c.cmd,c.args,{env:AI.cleanEnv(env),cwd:folder,stdio:['pipe','pipe','pipe'],detached:true});track(k,p);
+  const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
+  const timer=setTimeout(()=>{timedOut=true;stop()},300000);
+  function complete(ok){if(done)return;done=true;clearTimeout(timer);untrack(k,p);
+   if(stoppedTurns.has(t.id))return fin('failed','画像生成を停止しました。');
+   if(!ok||timedOut||AI.limited(tail))return fin('failed',AI.failureMessage('chatgpt',tail,timedOut));
+   try{const buf=ImageGen.result(folder);t.image=attachments.put(k,{name:'image-'+t.id+'.png',data:buf.toString('base64')});fin('done','画像を生成し、保存済み資料に追加しました。ゲームには反映していません。')}catch(_){fin('failed','PNG画像を取得できませんでした。内蔵画像生成の対応状況または4MBの保存上限を確認してください。APIには切り替えていません。')}
+  }
+  for(const pipe of [p.stdout,p.stderr]){pipe.setEncoding('utf8');pipe.on('data',x=>{tail=(tail+x).slice(-4000)})}
+  p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));p.stdin.on('error',()=>{});p.stdin.end(ImageGen.prompt(t.user,input.context));return
+ }
+
  if(ai==='chatgpt'||ai==='claude'){ask({key:k,provider:ai,text:M.prompt(s,k,t,source)+input.context,images,folder},r=>{
   // v0.6.0: the reply sounds like a build request but has no 実装一覧 -> ask the same AI once for the list only.
   if(r.ok&&CI.WANT.test(t.user)&&!CI.hasList(r.reply)&&!stoppedTurns.has(t.id)){try{return ask({key:k,provider:ai,text:CI.fallbackPrompt(t.user,r.reply),folder},r2=>fin('done',r.reply+(r2.ok&&CI.hasList(r2.reply)?'\n\n'+CI.extract(r2.reply):'')))}catch(_){}}
@@ -181,8 +196,10 @@ const srv=http.createServer(async(req,res)=>{
  if(req.method==='POST'&&(!validPost(req.headers)||(vps&&req.headers.origin!==origin)))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
  if(route==='/api/pair'&&req.method==='POST'){if(session.paired||Date.now()>deadline||session.attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});session.attempts++;saveSession();const b=await body(req);if(session.paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});session.paired=true;saveSession();res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000');return send(res,200,{ok:true})}
  if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
+ if(req.method==='GET'&&route==='/api/generated-image'){const k=u.searchParams.get('stream'),id=u.searchParams.get('id');if(!Object.hasOwn(s.streams,k))return send(res,404,{error:'対象外'});const t=s.streams[k].turns.find(t=>t.kind==='image'&&t.status==='done'&&t.image?.id===id);if(!t)return send(res,404,{error:'画像なし'});try{const m=attachments.get(k,id);const buf=fs.readFileSync(path.join(dir,'attachments',m.id+'.bin'));if(m.kind!=='png'||buf.length!==m.size)return send(res,404,{error:'画像なし'});res.writeHead(200,{'Content-Type':'image/png'});return res.end(buf)}catch(_){return send(res,404,{error:'画像なし'})}}
+
  if(req.method==='GET'&&/^\/draft-view\/[a-f0-9]{48}$/.test(route)){const html=tickets.get(route.slice(12));if(html===null)return send(res,404,{error:'試遊期限切れ'});res.removeHeader('X-Frame-Options');res.setHeader('Content-Security-Policy',Preview.policy);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
- if(route==='/api/attachment-manage'&&req.method==='POST'){const b=await body(req);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'対象外'});try{const usedIds=new Set(s.streams[b.stream].turns.flatMap(t=>(t.attachments||[]).map(a=>a.id)));const gd=games?.get(b.stream);for(const a of gd?.get()?.attachments||[])usedIds.add(a.id);for(const id of gd?.usedAttachments(b.stream)||[])usedIds.add(id);if(b.op==='list')return send(res,200,{items:attachments.list(b.stream).map(a=>({...a,used:usedIds.has(a.id)}))});if(b.op==='delete'){if(occupied(b.stream)||usedIds.has(b.id))return send(res,409,{error:'使用済み資料は削除できません'});attachments.remove(b.stream,b.id);return send(res,200,{ok:true})}return send(res,400,{error:'対象外'})}catch(e){return send(res,400,{error:'資料管理に失敗しました'})}}
+ if(route==='/api/attachment-manage'&&req.method==='POST'){const b=await body(req);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'対象外'});try{const usedIds=new Set(s.streams[b.stream].turns.flatMap(t=>[...(t.attachments||[]).map(a=>a.id),...(t.image?[t.image.id]:[])]));const gd=games?.get(b.stream);for(const a of gd?.get()?.attachments||[])usedIds.add(a.id);for(const id of gd?.usedAttachments(b.stream)||[])usedIds.add(id);if(b.op==='list')return send(res,200,{items:attachments.list(b.stream).map(a=>({...a,used:usedIds.has(a.id)}))});if(b.op==='delete'){if(occupied(b.stream)||usedIds.has(b.id))return send(res,409,{error:'使用済み資料は削除できません'});attachments.remove(b.stream,b.id);return send(res,200,{ok:true})}return send(res,400,{error:'対象外'})}catch(e){return send(res,400,{error:'資料管理に失敗しました'})}}
  if(route==='/api/attachment'&&req.method==='POST'){const b=await body(req,5700000);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'添付対象外'});try{return send(res,200,attachments.put(b.stream,b))}catch(e){return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/diagnostics'&&req.method==='POST'){const b=await body(req);const authentication=children.size||queue.size||publishing||updating?'not-checked':loggedIn()?'verified':'failed';const claude=children.size||queue.size||publishing||updating?null:claudeLogin(true);return send(res,200,{...require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication,broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase}),claude:claude?{installed:claude.installed,ok:claude.ok,method:claude.method}:'not-checked'})}
  if(route==='/api/state'&&req.method==='GET')return send(res,200,{version:VERSION,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});
@@ -276,12 +293,12 @@ const srv=http.createServer(async(req,res)=>{
  if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});
  const old=s.streams[b.stream].turns.find(t=>t.id===b.id);if(old)return send(res,200,{ok:true,duplicate:true});
  if(!vps&&used>=M.MAX)return send(res,429,{error:'今回の検証上限に到達しました'});
- const ai=b.ai===undefined?'chatgpt':b.ai;if(!['chatgpt','claude','both'].includes(ai))return send(res,400,{error:'AIの種類が不明です'});
+ const ai=b.ai===undefined?'chatgpt':b.ai;if(b.kind==='image'&&(!vps||ai!=='chatgpt'))return send(res,400,{error:'画像生成はChatGPTのみ対応です'});if(!['chatgpt','claude','both'].includes(ai))return send(res,400,{error:'AIの種類が不明です'});
  for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))return send(res,403,{error:readyError(pv)});
  if(occupied(b.stream)||publishing)return send(res,409,{error:'同じタブで処理中、または公開中です'});if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});
  let source=null;
  if(vps&&Projects.target(s,b.stream)){try{source=Projects.latest(dir,s,b.stream)}catch(_){return send(res,400,{error:'最新の正式資料を取得できませんでした。古い資料で回答せず停止しました。再試行してください'})}}
- let refs;try{refs=attachments.resolve(b.stream,b.attachments)}catch(e){return send(res,400,{error:'添付を確認してください'})}const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;r.turn.status='queued';if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;r.turn.ai=ai;try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
+ let refs;try{refs=attachments.resolve(b.stream,b.attachments)}catch(e){return send(res,400,{error:'添付を確認してください'})}const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;r.turn.status='queued';if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;r.turn.ai=ai;if(b.kind==='image')r.turn.kind='image';try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
  used++;enqueue(b.stream,r.turn.id,()=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))throw Error(readyError(pv));turn.status='running';save();run(b.stream,turn,source)},error=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;s.streams[b.stream].unread=true;save()}},ai==='both'?Math.min(2,maxWorkers):1);return send(res,202,{ok:true})
  }
  if(route==='/api/debate'&&req.method==='POST'){
