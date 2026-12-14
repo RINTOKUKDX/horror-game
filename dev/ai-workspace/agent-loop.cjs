@@ -41,7 +41,7 @@ function syntax(folder,paths){const out=[];for(const p of paths){let c;try{c=fs.
 function screen(folder,page,mode,timeout=60000){return new Promise(resolve=>{
  if(!page)return resolve({status:'skipped',reason:'確かめる画面がありません'});
  const out=path.join(folder,CHECK_DIR);fs.mkdirSync(out,{recursive:true,mode:0o700});const result=path.join(out,'result.json');try{fs.rmSync(result,{force:true})}catch(_){}
- let done=false;const p=spawn(process.execPath,[path.join(__dirname,'agent-check.cjs'),folder,page,mode||'portrait',result],{stdio:['ignore','ignore','pipe'],detached:true,env:{PATH:process.env.PATH,HOME:process.env.HOME,PLAYWRIGHT_BROWSERS_PATH:process.env.PLAYWRIGHT_BROWSERS_PATH||'/opt/pw-browsers',NODE_PATH:process.env.NODE_PATH||''}});
+ let done=false;const p=spawn(process.execPath,[path.join(__dirname,'agent-check.cjs'),folder,page,mode||'portrait',result],{stdio:['ignore','ignore','pipe'],detached:true,env:{PATH:process.env.PATH,HOME:process.env.HOME,NODE_PATH:process.env.NODE_PATH||'',...(process.env.PLAYWRIGHT_BROWSERS_PATH||fs.existsSync('/opt/pw-browsers')?{PLAYWRIGHT_BROWSERS_PATH:process.env.PLAYWRIGHT_BROWSERS_PATH||'/opt/pw-browsers'}:{})}});
  let err='';p.stderr.setEncoding('utf8');p.stderr.on('data',x=>{err=(err+x).slice(-2000)});
  const timer=setTimeout(()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}finish('timeout')},timeout);
  function finish(why){if(done)return;done=true;clearTimeout(timer);let r=null;try{r=JSON.parse(fs.readFileSync(result,'utf8'))}catch(_){}
