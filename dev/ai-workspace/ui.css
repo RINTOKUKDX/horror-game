@@ -159,3 +159,5 @@ header #close-chat{display:none!important}#chat{transition:opacity .18s}
  outline:1px solid #edc56d62;outline-offset:3px;border-radius:8px;
  box-shadow:0 0 0 3px #edc56d21;animation:none;
 }
+
+#reload-studio{display:block;margin-top:4px;padding:10px 6px;border:1px solid #555;border-radius:10px;text-align:center;text-decoration:none;color:#eee;background:#262626;font-size:13px}

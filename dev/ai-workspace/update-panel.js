@@ -17,7 +17,7 @@ window.WorkspaceUpdate=(()=>{
   b.textContent=info.phase==='available'?'更新あり ↑':info.phase==='applying'||waiting?'更新中…':'更新確認';
   b.classList.toggle('available',info.phase==='available');
   b.disabled=inFlight||!!waiting||info.phase==='applying'||(blocked&&info.phase==='available');
-  msg.textContent=info.phase==='error'?info.message:info.phase==='applying'||waiting?'更新中…':'';
+  msg.textContent=info.phase==='error'?info.message:info.phase==='applying'||waiting?'更新中…':blocked&&info.phase==='available'?'送信・AI作業・保存の完了後に更新できます':'';
  }
  function connect(api,before){
   b.onclick=async()=>{
