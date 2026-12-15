@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.135.0"></script>
-<meta name="page-ver" content="1.135.1"><meta name="updated-at" content="2026-12-11 JST">
+<meta name="page-ver" content="1.135.2"><meta name="updated-at" content="2026-12-15 JST">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -100,7 +100,7 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
 <script src="../assets/board3d/unit-marks.js?v=1.101.1"></script>
 <script src="../assets/board3d/cam-switch.js?v=1.96.1"></script>
 <script src="../assets/fx/look-frame.js?v=1.96.1"></script>
-<script src="../assets/fx/turn-cutin.js?v=1.107.0"></script>
+<script src="../assets/fx/turn-cutin.js?v=1.135.2"></script>
 <script src="../assets/fx/load-curtain.js?v=1.120.0"></script>
 <script src="../assets/battle/target-cycle.js?v=1.101.1"></script>
 <script src="../assets/battle/hp-bars.js?v=1.95.0"></script>
@@ -110,7 +110,7 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
 <script src="../assets/store/asset-store-panel.js?v=1.135.0"></script>
 <script src="../assets/settings/settings-panel.js?v=1.73.0"></script>
 <script src="../assets/board3d/camera-tuner.js?v=1.95.0"></script>
-<script src="../assets/battle/move-rules.js?v=1.77.0"></script>
+<script src="../assets/battle/move-rules.js?v=1.135.2"></script>
 <script src="../assets/battle/move-rules-panel.js?v=1.77.0"></script>
 <script src="../assets/battle/aim-trial.js?v=1.74.0"></script>   <!-- 試し打ち：この行と部品を消しても本体は変わらない -->
 <script src="../assets/battle/aim-tune-panel.js?v=1.75.0"></script>
@@ -214,6 +214,7 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
     return { cols:12, rows:10, cells:cells, obs:OBS, levels:levels };
   }
   var TACHIE_B = '../assets/tachie/trial_b.png';   // お試しの立ち絵（手番のカットイン）
+  var portraitPreload = new Image(); portraitPreload.src = TACHIE_B;
   var HERO = '../assets/model3d/investigator_purple.glb', FAN = '../assets/model3d/fanatic.glb', GHOUL = '../assets/model3d/ghoul.glb', DEEP = '../assets/model3d/deep_one.glb', STUDENT = '../assets/model3d/student_m.glb', STUDENT_F = '../assets/model3d/student_f.glb', STUDENT_SD = '../assets/model3d/student_m_sd.glb', CHINPIRA = '../assets/model3d/chinpira_sd.glb', MAN1 = '../assets/model3d/man1.glb';   // チンピラは動き入り（登る・乗り越えるも）   // 大学生は骨の種類が違うので探索者の動きを移す（motion）   // グールは動きが無いので狂信者の動きを借りる（clips）
   var MAPS = {
     dock:{ name:'物流の港', make:dock, amb:'港', view:{ tilt:56, yaw:0, dist:14 },   // 戦闘中ずっと同じ画角（寄ったり引いたりしない）
@@ -746,6 +747,7 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
   async function climbRoll(u, h){
     var rate = u.climb || CLIMB_RATE, ok;
     if (u.side!=='ally'){ ok = Math.random()*100 < rate; if (!ok) say(u.name+' は登れなかった'); return ok; }   // 敵はダイスを出さない
+    window.dispatchEvent(new CustomEvent('studio-climb',{detail:{height:h,threshold:MoveRules.get().climbRoll}}));
     var rr = await view.roll({ skill:'登攀（'+h+'段）', checks:[{ target:rate, hue:30 }] });
     ok = rr ? rr.results[0].success : Math.random()*100 < rate;
     await view.tell([ok ? u.name+' は'+h+'段の高さをよじ登った\n（登る分の行動Pが半分）' : u.name+' は'+h+'段の高さを登ろうとしたが、手が滑った\n登れなかった']);
@@ -1203,6 +1205,33 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
   $('bRing').onclick = function(e){ e.stopPropagation(); BT && BT.reopen(); };
   $('bCancel').onclick = function(e){ e.stopPropagation(); BT && BT.cancel(); };
   // 動けるマスを今の数値・降り方で光らせ直す
+  var trialValues=null;
+  function trialSettings(){
+    var panel=document.createElement('div'),v=LookSettings.get(),embedded=window!==window.parent;
+    panel.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#141414;color:white;overflow:auto;padding:20px;font:16px sans-serif';
+    panel.innerHTML='<p>登攀の段数 / ノイズ％ / 四隅％</p><input aria-label="比較用設定" style="font-size:18px;width:90%"><p></p><button>閉じる</button>';
+    var input=panel.querySelector('input'),msg=panel.querySelectorAll('p')[1];
+    input.value=[MoveRules.get().climbRoll,trialValues?trialValues[1]:Math.round(v.film*100),trialValues?trialValues[2]:Math.round(v.vignette*100)].join('/');
+    input.readOnly=!embedded;
+    input.onclick=function(){input.select()};
+    msg.textContent=embedded?'直接起動で確認した数字を入力。再読み込みで元に戻ります。':'この数字を制作AI内の同じ画面に入力できます。';
+    panel.querySelector('button').onclick=function(){panel.remove()};
+    if(embedded){
+      var apply=document.createElement('button');apply.textContent='今回のみ適用';
+      apply.onclick=function(){
+        var parts=input.value.trim().split('/').map(Number);
+        if(!/^\d+\/\d+\/\d+$/.test(input.value.trim())||!parts.every(Number.isSafeInteger)||parts[0]<2||parts[1]>100||parts[2]>100){msg.textContent='例 3/25/50 の形で入力してください';return}
+        if(!MoveRules.trialHeight||!FX){msg.textContent='移動ルールか演出の版を確認してください';return}
+        MoveRules.trialHeight(parts[0]);
+        trialValues=parts;
+        if(!parts[1]&&!parts[2])FX.off();else FX.on({film:parts[1]/100,vignette:parts[2]/100,grain:0,dust:0,flicker:0});
+        window.dispatchEvent(new CustomEvent('studio-trial-settings',{detail:parts[0]}));
+        panel.remove();refreshMove();say('今回の試遊に適用しました');
+      };
+      panel.appendChild(apply);
+    }
+    document.body.appendChild(panel);
+  }
   function refreshMove(){ var st = BT && BT.state(); if (st && st.mode==='move' && st.cur) B.markCells(reach(st.cur, st.pts)); }
   bgmLabel();
   function openShelf(){
@@ -1293,7 +1322,7 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
           { type:'button', key:'camReset', label:'このマップのカメラの調整を消す' } ] },
         { id:'battle', title:'戦闘', items:[ { type:'button', key:'aimStyle', label:aimLabel() },
           { key:'shootSens', label:'狙う感度（左手でなぞる速さ）', min:.3, max:2.5, step:.05, value:.9 }, { type:'button', key:'aimTune', label:'照準・反動の調整' },
-          { type:'button', key:'moveRules', label:'移動時のダメージ計算' } ] },
+          { type:'button', key:'trialSettings', label:'試遊設定の比較' }, { type:'button', key:'moveRules', label:'移動時のダメージ計算' } ] },
         { id:'look', title:'見た目', items:[ { type:'button', key:'curtain', label:curtainLabel() }, { type:'button', key:'curtainTry', label:'始まりの幕を試す（最初から）' }, { type:'button', key:'look', label:'見た目を変える（見た目の見本へ）' },
           { key:'lookFrame', label:'🎥見渡す画面の濃さ（監視カメラ風・0でなし）', min:0, max:1, step:.05, value:.7 } ] },
         { id:'chara', title:'キャラ', items:[ { type:'button', key:'motionLab', label:'モーション確認（動きを見る・追加する）' } ] },
@@ -1308,6 +1337,7 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
           MotionLab.open({ parent:stage, models:ms }); return true; }
         if (k==='aimTune'){ AimTunePanel.open({ parent:stage, trial:{ opt:SHOOTOPT, onFire:function(i, gap, kind){ shotGap = gap || 0; shotKind = kind || 'hand'; shotSE(); }, onReload:function(on, info, sh){ trT.forEach(clearTimeout); trT = []; if (on) reloadSound({ kind:sh.kind, load:sh.load, perRound:sh.perRound, closeSec:sh.closeSec, reloadSec:sh.reloadSec, ammo:sh.mag }, info, trT); } } }); return true; }
         if (k==='assetStore'){ AssetStorePanel.open({ parent:stage }); return true; }
+        if(k==='trialSettings'){trialSettings();return true;}
         if (k==='moveRules'){ MoveRulesPanel.open({ parent:stage, onChange:refreshMove }); return true; }
         if (k==='again'){ loadMap(mapId); return true; }
         if (k==='aimStyle'){ try{ localStorage.setItem('battle3dAimStyle', aimStyle() === 'dark' ? 'shoulder' : 'dark'); }catch(_){} SP.setLabel('aimStyle', aimLabel()); return; }

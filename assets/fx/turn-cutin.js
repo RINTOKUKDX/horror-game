@@ -61,6 +61,12 @@
       }
       root.innerHTML = html;
       var im = root.querySelector('img'), nm = root.querySelector('.tcName'), sb = root.querySelector('.tcSub'), ln = root.querySelector('.tcLine');
+      if(im) im.onerror=function(){
+        im.onerror=null;
+        var retry=new URL(o.img,document.baseURI);
+        retry.searchParams.set('portrait-retry','1');
+        im.src=retry.href;
+      };
       nm.textContent = o.name; sb.textContent = sub; sb.style.color = col;
       [nm, sb].forEach(function(e){ if (e.classList.contains('tcV')){ e.style.whiteSpace = 'pre'; e.style.textAlign = 'center'; e.textContent = e.textContent.replace(/\s+/g, '').split('').join('\n'); } });   // 縦書きは1文字ずつ改行（端末の字形に左右されない）
       if (st === 'sepia'){
@@ -83,6 +89,11 @@
       }
     }
 
+    // Recompute pixel layout after rotating the device, without advancing the turn.
+    var observer = typeof ResizeObserver==='function' ? new ResizeObserver(function(){
+      if(cur && cur.options) build(cur.options);
+    }) : null;
+    if(observer) observer.observe(root);
     function setK(k){ root.style.opacity = String(k); }
     function onTap(e){
       if (!cur || cur.hold || paused) return;
@@ -109,7 +120,7 @@
       build(o);
       sceneFilter(o.style === 'sepia' ? 'sepia(.5) brightness(.6)' : null);
       return new Promise(function(done){
-        cur = { t:0, last:performance.now(), t0:performance.now(), phase:'in', hold:!!o.hold, wait:!!o.wait, stay:o.img ? D.hold : D.holdNoImg, done:done, onOut:o.onOut, onKeep:o.onKeep };
+        cur = { options:o, t:0, last:performance.now(), t0:performance.now(), phase:'in', hold:!!o.hold, wait:!!o.wait, stay:o.img ? D.hold : D.holdNoImg, done:done, onOut:o.onOut, onKeep:o.onKeep };
         requestAnimationFrame(function(){ root.classList.add('on'); });
         if (!raf) raf = requestAnimationFrame(loop);
       });
@@ -121,7 +132,7 @@
       pause:function(on){ paused = !!on; },
       keep:function(){ if (!cur) return false; cur.hold = true; if (cur.phase === 'out'){ var k = parseFloat(root.style.opacity) || 0; cur.phase = 'in'; cur.t = k*D.fadeIn; if (cur.onKeep) cur.onKeep(); } if (!raf) raf = requestAnimationFrame(loop); return true; },   // 消さずに出したままにする（カメラの調整）
       active:function(){ return !!cur; },
-      dispose:function(){ document.removeEventListener('pointerdown', onTap, true); if (raf) cancelAnimationFrame(raf); sceneFilter(null); root.remove(); }
+      dispose:function(){ if(observer)observer.disconnect(); document.removeEventListener('pointerdown', onTap, true); if (raf) cancelAnimationFrame(raf); sceneFilter(null); root.remove(); }
     };
   }
   window.TurnCutin = { create:create, DEFAULTS:DEFAULTS, VERSION:VERSION };

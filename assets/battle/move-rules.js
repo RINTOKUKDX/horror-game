@@ -28,7 +28,7 @@
   };
   var DICE = ['1', '2', '1D2', '1D3', '1D4', '1D6', '1D8', '1D10', '2D6', '3D6', '4D6'];   // 設定で選べるダメージの式
 
-  var over = {};
+  var over = {}, previewHeight = null;
   try { var raw = localStorage.getItem(KEY); if (raw == null){ var o1 = JSON.parse(localStorage.getItem('moveRulesV1') || '{}') || {}; delete o1.upN; over = o1; } else over = JSON.parse(raw) || {}; } catch(_){ over = {}; }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(over)); } catch(_){} }
   function get(){
@@ -37,10 +37,11 @@
       if (k.indexOf('fall.') === 0){ var p = k.split('.'); R.fall[p[1]] = R.fall[p[1]] || {}; R.fall[p[1]][p[2]] = over[k]; }
       else R[k] = over[k];
     });
+    if(previewHeight!==null)R.climbRoll=previewHeight;
     return R;
   }
-  function set(k, v){ over[k] = v; save(); }
-  function reset(){ over = {}; save(); }
+  function set(k, v){ if(k==="climbRoll")previewHeight=null; over[k] = v; save(); }
+  function reset(){ previewHeight=null; over = {}; save(); }
 
   // よじ登る・よじ降りるのP
   function upCost(R, d){ return d <= 0 ? 0 : R.up1 + R.upN*(d-1); }
@@ -69,7 +70,8 @@
     return { hit:hit, dmg:hit ? roll(F.dmg) : 0, chance:F.chance, formula:F.dmg };
   }
 
-  window.MoveRules = { VERSION:VERSION, DEFAULTS:DEFAULTS, DICE:DICE, get:get, set:set, reset:reset,
+  window.MoveRules = { VERSION:VERSION, DEFAULTS:DEFAULTS, DICE:DICE,
+    trialHeight:function(v){if(window!==window.parent&&(v===null||Number.isSafeInteger(v)&&v>=2))previewHeight=v;}, get:get, set:set, reset:reset,
     stepCost:stepCost, upCost:function(d){ return upCost(get(), d); }, downCost:function(d){ return downCost(get(), d); },
     fallOf:fallOf, fallRoll:fallRoll, roll:roll };
 })();
