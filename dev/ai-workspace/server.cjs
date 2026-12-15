@@ -15,7 +15,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.20.0',PORT=8765;
+const VERSION='0.22.0',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -464,10 +464,10 @@ const srv=http.createServer(async(req,res)=>{
    }
    if(!Multi.applies(s,k))throw Error('このタブは試遊に対応していません');
    const j=games.get(k).get();
-   if(b.op==='save'&&(occupied(k+'|impl')||implQ.list(k).length||['planned','review','running','queued','waiting'].includes(j?.status)))return send(res,409,{error:'実装の完了後に調整を確定してください'});
+   if(['part-save','save'].includes(b.op)&&(occupied(k+'|impl')||implQ.list(k).length||['planned','review','running','queued','waiting'].includes(j?.status)))return send(res,409,{error:'実装の完了後に調整を確定してください'});
    const target=Projects.target(s,k),source=Projects.latest(dir,s,k),repo=Projects.repo(dir,target);
    const result=require('./tune.cjs').handle({b,s,dir:draftDir(),repo,source,target,tickets,save});
-   if(b.op==='save'&&!result.same)implNote(k,'画面の調整を非公開で保存しました',{phase:'info',preview:true});
+   if(['part-save','save'].includes(b.op)&&!result.same)implNote(k,'画面の調整を非公開で保存しました',{phase:'info',preview:true});
    return send(res,200,result);
   }catch(e){return send(res,400,{error:/^(調整|画面|この|正式版|素材|画像|ファイル内容|変更量)/.test(e.message)?e.message:'画面や資料を準備できません。接続と保存状態を確認してください'})}
  }
@@ -547,7 +547,13 @@ const srv=http.createServer(async(req,res)=>{
    if(!b.path)return send(res,200,{pages,changed:changes.filter(c=>c.path.endsWith('.html')).map(c=>c.path),selected:s.draftPages?.[b.stream]||null});
    if(b.op==='pin'){if(!pages.includes(b.path))return send(res,400,{error:'画面が見つかりません'});s.draftPages??={};s.draftPages[b.stream]=b.path;save();return send(res,200,{ok:true})}
    return send(res,200,{url:tickets.issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,b.path,target.root)),revision:source.revision});
-  }catch(e){return send(res,400,{error:'未公開試遊の準備に失敗しました。正式版との競合・対象ファイルを確認してください'})}
+  }catch(e){
+   const why=/正式版との競合|継続編集の履歴競合/.test(e.message)?'未公開変更と正式版が競合しています。変更は保持しています。':
+    /保存データ不一致|公開履歴不正/.test(e.message)?'未公開の履歴を照合できません。上書きせず停止しました。':
+    /試遊サイズ上限|文字制限/.test(e.message)?'未公開の画面が試遊サイズの上限を超えています。':
+    '未公開の画面を準備できません。対象のページと基準版を確認してください。';
+   return send(res,400,{error:why})
+  }
  }
 
  if(route==='/api/game-draft'&&req.method==='POST'){

@@ -9,18 +9,104 @@ window.StudioLayout=(()=>{
  function swap(id,src){
   const old=$(id),frame=old.cloneNode(false);
   if(id==='preview'){
+   frame.setAttribute('sandbox',integrated?'allow-scripts':'allow-scripts allow-same-origin allow-storage-access-by-user-activation allow-forms allow-pointer-lock');
+   frame.title=integrated?'ゲームの部品と調整':'公開版プレビュー';
    frame.addEventListener('load',sendLayout);
    frame.addEventListener('error',()=>{if(!retried&&!playing){retryPending=true;retry()}});
   }
   if(src)frame.src=src;else frame.removeAttribute('src');
   old.replaceWith(frame);return frame;
  }
- function navigate(){if(!url)return;navigationAt=Date.now();swap('preview',url+'?'+(integrated?'studio_embed=1&':'')+'t='+navigationAt);if(!connected||navigator.onLine===false)retryPending=true}
+ let partSession=null,navigation=0,room=null,lastAccepted='',lastRestore='';
+ function current(s){return s&&s===partSession&&integrated&&!inlineUrl&&s.stream===key&&s.win===$('preview').contentWindow}
+ function post(s,msg){if(current(s))s.win.postMessage({...msg,token:s.token},'*')}
+ function reply(s,data){post(s,{type:'studio-part-result',...data})}
+ function localKey(s){return 'studio-local:'+s.stream+':'+(s.digest||s.revision)}
+ function localRows(s){
+  try{return cleanRows(JSON.parse(localStorage.getItem(localKey(s))))}catch{return null}
+ }
+ function cleanRows(rows){
+  if(!Array.isArray(rows)||rows.length>60)return null;
+  const result=[];
+  for(const row of rows){
+   if(!Array.isArray(row)||row.length!==2)return null;
+   const [key,values]=row;
+   if(typeof key!=='string'||!/^(?:#[A-Za-z][\w-]{0,63}|canvas\.hd-cv|\.paper\.(onboard|thumb)\[data-id="e\d{1,3}"\])$/.test(key))return null;
+   const item={};
+   for(const [k,[lo,hi]] of Object.entries({x:[-100,100],y:[-100,100],angle:[-180,180],opacity:[0,100],scale:[10,500]})){
+    const n=values?.[k];if(!Number.isFinite(n)||n<lo||n>hi)return null;
+    item[k]=n;
+   }
+   result.push([key,item]);
+  }
+  return result;
+ }
+ // Only a file selected in the trusted Studio window can reach this store.
+ function localRoom(blob){
+  return new Promise((resolve,reject)=>{
+   const request=indexedDB.open('studio-art-v1',1);
+   request.onupgradeneeded=()=>request.result.createObjectStore('images');
+   request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>{
+    const db=request.result;
+    const tx=db.transaction('images',blob?'readwrite':'readonly'),images=tx.objectStore('images');
+    const op=blob?images.put(blob,'evidence-room'):images.get('evidence-room');
+    tx.oncomplete=()=>{db.close();resolve(blob||op.result)};
+    tx.onabort=()=>{db.close();reject(tx.error)};
+   };
+  });
+ }
+ async function showRoom(s){
+  if(!current(s)||s.stream!=='evidence')return;
+  try{room??=await localRoom()}catch{}
+  if(room instanceof Blob)post(s,{type:'studio-room',room});
+ }
+ function chooseRoom(s){
+  if(s.stream!=='evidence'||!navigator.userActivation?.isActive)return;
+  const input=document.createElement('input');input.type='file';input.accept='image/webp,image/png,image/jpeg';
+  input.onchange=async()=>{
+   const f=input.files?.[0];
+   if(!f||!current(s))return;
+   if(f.size>12*1024*1024||!['image/webp','image/png','image/jpeg'].includes(f.type))return reply(s,{error:'12MB以内のPNG、JPEG、WebPを選んでください'});
+   const image=f.slice(0,f.size,f.type);
+   const probe=new Image(),url=URL.createObjectURL(image);probe.src=url;
+   try{await probe.decode()}catch{return reply(s,{error:'背景画像を開けません。保存済みの背景は変えていません'})}
+   finally{URL.revokeObjectURL(url)}
+   if(!current(s))return;
+   if(room&&!confirm('制作AIで使う背景をこの画像に変えますか？ ゲーム本体の素材はそのまま残ります。'))return;
+   room=image;post(s,{type:'studio-room',room});
+   try{await localRoom(image)}catch{reply(s,{error:'背景を開きましたが、端末には保存できませんでした'})}
+  };
+  input.click();
+ }
+ async function navigate(){
+  if(!url)return;
+  const request=++navigation,owner=key,base=url;
+  partSession=null;navigationAt=Date.now();
+  if(!connected||navigator.onLine===false)retryPending=true;
+  if(!integrated){swap('preview',url+'?t='+navigationAt);return}
+  swap('preview',null);
+  const page=new URL(base).pathname.slice('/horror-game/'.length);
+  const caption=$('preview-caption');
+  caption.textContent='ゲームの部品を読み込んでいます…';
+  try{
+   const r=await api('/api/tune',{op:'part-open',stream:owner,page});
+   if(request!==navigation||key!==owner||base!==url||!integrated)return;
+   if(!/^\/draft-view\/[a-f0-9]{48}$/.test(r.url)||!/^[a-f0-9]{32}$/.test(r.token))throw Error('部品の表示先を確認できません');
+   const frame=swap('preview',r.url);
+   partSession={win:frame.contentWindow,page,stream:owner,version:r.version,token:r.token,digest:r.digest,revision:r.revision,legacy:r.legacy,hasDraft:r.hasDraft};
+   caption.textContent=(r.hasDraft?'非公開の変更を表示':'ゲーム本体の設定')+' · '+r.revision.slice(0,7);
+  }catch(e){
+   if(request!==navigation||key!==owner||base!==url)return;
+   caption.textContent='読み込み失敗 · 「その他」から再読み込み';
+   notify('プレビューを準備できません。'+e.message);
+  }
+ }
  function retry(){if(!retryPending||retried||!connected||navigator.onLine===false||playing||currentMode!=='overview'||document.hidden||!url)return;retryPending=false;retried=true;navigate()}
  function connection(ok){connected=ok;if(!ok){if(url&&!playing&&!retried&&Date.now()-navigationAt<15000)retryPending=true;return}retry()}
  function manualRetry(){if(!url||playing||currentMode!=='overview')return;$('tools-menu').open=false;retryPending=false;retried=false;navigate()}
  const integratedPaths=new Set(['tools/evidence-board-lab.html','tools/dice-sample.html','tools/battle3d-sample.html']);
- function sendLayout(){if(integrated&&url)$('preview').contentWindow?.postMessage({type:'studio-layout-v1',playing},new URL(url).origin)}
+ function sendLayout(){if(integrated)post(partSession,{type:'studio-layout-v1',playing})}
  const landscape=matchMedia('(orientation: landscape)');
  function isLandscape(){const type=screen.orientation?.type;if(type?.startsWith('landscape'))return true;if(type?.startsWith('portrait'))return false;return landscape.matches}
  function orient(){const wide=isLandscape();if(playing&&['landscape','both'].includes(inlineUrl?inlineKind:kind)){if(wide)seenLandscape=true;else if(seenLandscape||auto){lastWide=false;stop();return}}if(currentMode!=='overview'||document.activeElement?.matches('input,textarea,select')||!$('report-box').hidden||$('tools-menu').open)return;if(wide&&['landscape','both'].includes(inlineUrl?inlineKind:kind)&&!playing&&!closing&&lastWide===false)start(true);lastWide=wide}
@@ -29,7 +115,17 @@ window.StudioLayout=(()=>{
  function stop(){if(!playing||closing)return;const back=history.state?.studioPlay===true;finish();if(back){closing=true;history.back();closeTimer=setTimeout(()=>{closing=false;if(history.state?.studioPlay===true)history.replaceState({...history.state,studioPlay:false},'')},500)}}
  function start(byRotation=false){if((!url&&!inlineUrl)||currentMode!=='overview'||playing||closing)return;if(!save()){notify('状態を保存できません');return}try{history.pushState({...history.state,studioPlay:true},'')}catch(_){notify('試遊を開始できません');return}playing=true;auto=byRotation;seenLandscape=isLandscape();document.body.classList.add('playing');sendLayout();if(!window.StudioPWA.installed()&&!document.fullscreenElement&&!byRotation){document.documentElement.requestFullscreen?.().then(()=>{if(playing)ownsFullscreen=true;else document.exitFullscreen?.().catch(()=>{})}).catch(()=>{})}}
  function inline(next,orientation='landscape'){if(next===inlineUrl&&orientation===inlineKind)return;inlineUrl=next;inlineKind=orientation;$('preview-caption').textContent=next?'非公開版・端末の倉庫と保存設定は使用不可':'公開版・端末設定が異なる場合は「その他」から直接開けます';const frame=swap('inline-preview',next);if(next){frame.hidden=false;$('preview').hidden=true;$('preview-frame').hidden=false;$('adjustment-frame').hidden=true;document.body.dataset.previewKind=orientation;$('play').hidden=currentMode!=='overview'||!['portrait','both'].includes(orientation);document.body.classList.remove('integrated-adjustment')}else{frame.hidden=true;frame.removeAttribute('src');$('preview').hidden=false;$('preview-frame').hidden=!url;$('adjustment-frame').hidden=!url||integrated;document.body.dataset.previewKind=kind;document.body.classList.toggle('integrated-adjustment',integrated)}}
- function show(k,p){const t=p?.tabs.find(t=>t.id===k),v=t?.preview??defaults[k]??{mode:'none',path:''};const root=roots[p?.id],next=root&&v.mode!=='none'&&/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(v.path)?root+v.path:null;if(key!==k||url!==next||kind!==v.mode){inline(null);stop();key=k;url=next;kind=v.mode;integrated=!!next&&p?.id==='horror'&&integratedPaths.has(v.path);document.body.classList.toggle('integrated-adjustment',integrated);document.body.dataset.previewKind=kind;const frame=$('preview');retryPending=false;retried=false;if(url){if(frame.getAttribute('src')?.split('?')[0]!==url)navigate()}else if(frame.hasAttribute('src'))swap('preview',null)} $('preview-retry').hidden=!url||playing||currentMode!=='overview';$('preview-frame').hidden=!url&&!inlineUrl;$('adjustment-frame').hidden=!!inlineUrl||!url||integrated;$('play').hidden=(!url&&!inlineUrl)||currentMode!=='overview'||!['portrait','both'].includes(inlineUrl?inlineKind:kind);$('play').textContent='全画面表示';$('live').hidden=!(url&&currentMode==='overview')}
+ function show(k,p,job,restored){const t=p?.tabs.find(t=>t.id===k),v=t?.preview??defaults[k]??{mode:'none',path:''};const root=roots[p?.id],next=root&&v.mode!=='none'&&/^(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_-]+\.html$/.test(v.path)?root+v.path:null;if(key!==k||url!==next||kind!==v.mode){inline(null);stop();lastAccepted=job?.status==='accepted'?job.id:'';lastRestore=restored||'';key=k;url=next;kind=v.mode;integrated=!!next&&p?.id==='horror'&&integratedPaths.has(v.path);document.body.classList.toggle('integrated-adjustment',integrated);document.body.dataset.previewKind=kind;const frame=$('preview');retryPending=false;retried=false;if(url){navigate()}else if(frame.hasAttribute('src'))swap('preview',null)}
+ if(integrated&&((job?.status==='accepted'&&job.id!==lastAccepted)||(restored&&restored!==lastRestore))){
+  if(job?.status==='accepted')lastAccepted=job.id;
+  lastRestore=restored||'';
+  // Never discard in-progress gestures, a paused frame or unsaved slider edits on polling.
+  const btn=document.createElement('button');
+  btn.textContent='新しい下書きを表示';
+  btn.onclick=manualRetry;
+  $('preview-caption').replaceChildren(btn);
+ }
+ $('preview-retry').hidden=!url||playing||currentMode!=='overview';$('preview-frame').hidden=!url&&!inlineUrl;$('adjustment-frame').hidden=!!inlineUrl||!url||integrated;$('play').hidden=(!url&&!inlineUrl)||currentMode!=='overview'||!['portrait','both'].includes(inlineUrl?inlineKind:kind);$('play').textContent='全画面表示';$('live').hidden=!(url&&currentMode==='overview')}
  function mode(m){currentMode=m;if(m!=='overview')stop()}
  window.addEventListener('message',e=>{
   const d=e.data;
@@ -40,5 +136,42 @@ window.StudioLayout=(()=>{
   $('preview-caption').textContent='非公開版'+v+'・端末の倉庫と保存設定は使用不可'+h+pic+(Number.isInteger(d.errors)?' ／ エラー '+d.errors+'件':'');
  });
  function connect(fn,n){save=fn;notify=n;$('preview').addEventListener('load',sendLayout);$('preview').addEventListener('error',()=>{if(!retried&&!playing){retryPending=true;retry()}});$('preview-retry').onclick=manualRetry;window.addEventListener('offline',()=>connection(false));window.addEventListener('online',()=>connection(true));if(history.state?.studioPlay===true)history.replaceState({...history.state,studioPlay:false},'');$('play').onclick=()=>start();$('return-play').onclick=stop;$('live').onclick=()=>{$('tools-menu').open=false;if(!url||!save()){notify('状態を保存できません');return}window.open(url+'?t='+Date.now(),'_blank','noopener,noreferrer')};window.addEventListener('popstate',()=>{closing=false;finish()});document.addEventListener('fullscreenchange',()=>{if(playing&&ownsFullscreen&&!document.fullscreenElement)stop()});landscape.addEventListener('change',orient);screen.orientation?.addEventListener('change',orient);window.addEventListener('resize',orient);window.addEventListener('orientationchange',()=>{orient();setTimeout(orient,250)});document.addEventListener('visibilitychange',()=>{if(!document.hidden)orient()})}
- return {show,mode,connect,connection,inline};
+ async function partMessage(s,d){
+  if(d.type==='studio-review-ready'){
+   if(d.id!==s.stream)return;
+   post(s,{type:'studio-review-connect'});sendLayout();
+   reply(s,{ready:true,legacy:s.legacy,hasDraft:s.hasDraft,rows:localRows(s)});
+   showRoom(s);
+   return;
+  }
+  if(currentMode!=='overview')return;
+  if(d.type==='studio-choose-room')return chooseRoom(s);
+  if(d.type==='studio-local-save'){
+   const rows=cleanRows(d.rows);if(!rows)return;
+   try{localStorage.setItem(localKey(s),JSON.stringify(rows));reply(s,{local:true})}
+   catch{reply(s,{error:'この端末に保存できません'})}
+   return;
+  }
+  if(d.type==='studio-review-selection'){
+   if(playing){finish();if(history.state?.studioPlay)history.replaceState({...history.state,studioPlay:false},'')}
+   return window.TuneUI.receive(key,s.page,d);
+  }
+  if(d.type!=='studio-part-save'||!s.digest||s.busy)return;
+  if(!confirm('この部品の調整値を制作AIの下書きに保存しますか？ 画像や会話は含みません。ゲーム本体はまだ更新されません。'))return reply(s,{cancel:true});
+  s.busy=true;
+  try{
+   const r=await api('/api/tune',{op:'part-save',page:s.page,stream:s.stream,version:s.version,digest:s.digest,part:d.part});
+   if(!current(s))return;
+   s.digest=r.digest;s.hasDraft=true;
+   $('preview-caption').textContent='非公開の変更を表示 · '+s.revision.slice(0,7);
+   reply(s,{saved:true,same:!!r.same});refresh().catch(()=>{});
+  }catch(err){reply(s,{error:err.message})}
+  finally{s.busy=false}
+ }
+ window.addEventListener('message',e=>{
+  const s=partSession;
+  if(!current(s)||e.source!==s.win||e.origin!=='null'||e.data?.token!==s.token)return;
+  partMessage(s,e.data);
+ });
+ return {show,mode,connect,connection,inline,integrated:()=>integrated};
 })();

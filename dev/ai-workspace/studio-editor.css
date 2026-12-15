@@ -1,0 +1,41 @@
+/* Loaded only by the on-page studio editor. Leave #stage and game artwork alone. */
+html.sr-active{--sr-height:54px;--sr-accent:#92ddc4;--sr-bg:#17191d;--sr-edge:#43474f}
+#sr-panel,#sr-panel *,#sr-overlay *,#sr-float{box-sizing:border-box}
+#sr-panel,#sr-float,#sr-overlay{font:14px/1.35 system-ui,sans-serif;color:#eee}
+#sr-panel{position:fixed;left:0;right:0;top:var(--studio-preview);z-index:2147483630;padding:6px 8px;background:var(--sr-bg);border-top:1px solid var(--sr-edge);max-height:calc(100dvh - var(--studio-preview) - 64px);overflow:auto;touch-action:pan-y}
+#sr-panel [hidden],#sr-overlay[hidden],#sr-float[hidden],#sr-history[hidden]{display:none!important}
+#sr-panel .sr-row{display:flex;align-items:center;gap:5px;min-height:42px;overflow-x:auto;scrollbar-width:none}
+#sr-panel button,#sr-float{flex:1 0 auto;color:#f1f2f4;background:#262930;border:1px solid var(--sr-edge);border-radius:10px;min-height:40px;font:inherit;padding:6px 10px;white-space:nowrap;cursor:pointer;touch-action:manipulation}
+#sr-panel button[aria-pressed=true],#sr-panel button.sr-action,#sr-float{color:#edfff9;background:#205545;border-color:#519b83}
+#sr-art{font-size:12px;line-height:1.55;color:#e5ca93;margin-top:5px}
+#sr-art button{margin-left:6px;font-size:12px;min-height:32px}
+#sr-panel .sr-extras #sr-part{width:100%;margin-top:4px}
+#sr-panel button:disabled{opacity:.32;cursor:default}
+#sr-panel button:focus-visible{outline:2px solid var(--sr-accent);outline-offset:-3px}
+#sr-panel .sr-note{display:block;color:#bbc5cc;font-size:12px;padding:5px 2px 2px;overflow-wrap:anywhere}
+#sr-panel label{display:grid;grid-template-columns:70px minmax(0,1fr) 44px;align-items:center;min-height:38px;gap:8px}
+#sr-panel output{text-align:right;font-variant-numeric:tabular-nums}
+#sr-panel input[type=range]{min-width:0;width:100%;height:34px;margin:0;accent-color:var(--sr-accent)}
+#sr-overlay,#sr-history{position:fixed;top:0;left:0;width:100%;height:var(--studio-preview);touch-action:none;overflow:hidden;user-select:none;-webkit-user-select:none;z-index:2147483628;pointer-events:auto}
+#sr-history{z-index:2147483627;background:#090706;pointer-events:none}
+#sr-history *,#sr-history *::before,#sr-history *::after{animation:none!important;transition:none!important;pointer-events:none!important}
+#sr-overlay i{position:absolute;pointer-events:none;border:2px solid #91f6d3;background:#91f6d32b;border-radius:4px}
+#sr-overlay i.sr-circle{border:3px solid #ffe09d;background:transparent;border-radius:50%;box-shadow:0 0 0 1px #161313,inset 0 0 0 1px #161313}
+html.sr-active:not(.studio-playing) :is(#panel.sr-evidence,#tool,.spWrap){top:calc(var(--studio-preview) + var(--sr-height))!important}
+html.sr-active:not(.studio-playing) :is(#panel.sr-evidence,#tool #panel,.spBox){background:var(--sr-bg)!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:#f1f2f4!important;font-family:system-ui,sans-serif!important;accent-color:var(--sr-accent)}
+html.sr-active:not(.studio-playing) #panel.sr-evidence{overflow:auto!important;display:block!important;touch-action:pan-y}
+html.sr-active:not(.studio-playing) #panel.sr-evidence #controls{overflow:visible}
+html.sr-active:not(.studio-playing) #panel.sr-evidence #tabs{position:sticky;top:-7px;z-index:2;background:var(--sr-bg);padding-block:6px}
+html.sr-active:not(.studio-playing) #panel.sr-evidence .bar{gap:5px;margin-bottom:5px}
+html.sr-active:not(.studio-playing) :is(#panel,#tool,.spBox) :is(button,select){background:#262930;color:#f3f5f7;border:1px solid var(--sr-edge);border-radius:9px;min-height:36px}
+html.sr-active:not(.studio-playing) :is(#panel,#tool,.spBox) :is(.chosen,button.on,button.active){background:#205545;color:#fff;border-color:#519b83}
+html.sr-active:not(.studio-playing) :is(#panel,#tool,.spBox) input[type=range]{accent-color:var(--sr-accent);min-width:0}
+html.sr-active:not(.studio-playing) #controls label{grid-template-columns:minmax(88px,28%) minmax(0,1fr) 44px;min-height:39px;font-size:14px;gap:6px}
+html.sr-active:not(.studio-playing) #controls output{text-align:right}
+#sr-float{display:none;position:fixed;z-index:2147483631;top:calc(50% - 22px);right:8px;touch-action:none;width:72px;user-select:none}
+html.studio-playing #sr-float:not([hidden]){display:block}
+#sr-panel dialog{background:var(--sr-bg);border:1px solid var(--sr-edge);color:#eee;max-width:90%;overflow-wrap:anywhere;border-radius:12px}#sr-panel dialog button{margin:4px}#sr-panel dialog::backdrop{background:#000a}
+html.studio-playing :is(#sr-overlay,#sr-history){height:100%}
+html.studio-playing #sr-panel{display:none}
+html.studio-playing #sr-panel.sr-paused{display:block;top:auto;bottom:0;max-height:42vh;padding-bottom:max(6px,env(safe-area-inset-bottom));background:#14171bed}
+@media(max-width:380px){#sr-panel button{padding:5px 7px;font-size:13px}#sr-panel .sr-row{gap:4px}}

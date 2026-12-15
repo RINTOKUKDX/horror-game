@@ -1,0 +1,63 @@
+
+/* battle */
+/* Studio-only layout: keep controls in their original document, with native input activation. */
+html[data-part="battle"].studio-embedded{--studio-preview:min(56.25vw,100vh)}
+html[data-part="battle"].studio-embedded:not(.studio-playing) #stage{inset:0 0 auto!important;height:var(--studio-preview)!important}
+html[data-part="battle"].studio-embedded.studio-playing #stage{inset:0!important;height:100%!important}
+html[data-part="battle"].studio-embedded:not(.studio-playing) #panel,html[data-part="battle"].studio-embedded:not(.studio-playing) #tool,html[data-part="battle"].studio-embedded:not(.studio-playing) .spWrap{box-sizing:border-box}
+html[data-part="battle"].studio-embedded.studio-playing #panel,html[data-part="battle"].studio-embedded.studio-playing #tool,html[data-part="battle"].studio-embedded.studio-playing .spWrap,html[data-part="battle"].studio-embedded .spBtn{display:none!important}
+html[data-part="battle"].studio-embedded #show,html[data-part="battle"].studio-embedded #playTools,html[data-part="battle"].studio-embedded #rot{display:none!important}
+html[data-part="battle"].studio-embedded #start{inset:0 0 auto;height:var(--studio-preview)}
+html[data-part="battle"].studio-embedded.studio-playing #start{height:100%}
+html[data-part="battle"].studio-embedded:not(.studio-playing) .spWrap{position:absolute;inset:var(--studio-preview) 0 0;opacity:1;pointer-events:auto}
+html[data-part="battle"].studio-embedded:not(.studio-playing) .spBack,html[data-part="battle"].studio-embedded:not(.studio-playing) .spHead{display:none}
+html[data-part="battle"].studio-embedded:not(.studio-playing) .spBox{inset:0;width:100%!important;transform:none;border-radius:8px}
+html[data-part="battle"].studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
+
+/* dice */
+/* Studio-only layout: keep controls in their original document, with native input activation. */
+html[data-part="dice"].studio-embedded{--studio-preview:min(56.25vw,100vh)}
+html[data-part="dice"].studio-embedded:not(.studio-playing) #stage{inset:0 0 auto!important;height:var(--studio-preview)!important}
+html[data-part="dice"].studio-embedded.studio-playing #stage{inset:0!important;height:100%!important}
+html[data-part="dice"].studio-embedded:not(.studio-playing) #panel,html[data-part="dice"].studio-embedded:not(.studio-playing) #tool,html[data-part="dice"].studio-embedded:not(.studio-playing) .spWrap{box-sizing:border-box}
+html[data-part="dice"].studio-embedded.studio-playing #panel,html[data-part="dice"].studio-embedded.studio-playing #tool,html[data-part="dice"].studio-embedded.studio-playing .spWrap,html[data-part="dice"].studio-embedded .spBtn{display:none!important}
+html[data-part="dice"].studio-embedded #show,html[data-part="dice"].studio-embedded #playTools,html[data-part="dice"].studio-embedded #rot{display:none!important}
+html[data-part="dice"].studio-embedded #start{inset:0 0 auto;height:var(--studio-preview)}
+/* Size the start screen from the preview, not the full iframe including the adjustment panel. */
+html[data-part="dice"].studio-embedded:not(.studio-playing) #start{box-sizing:border-box;overflow:hidden;gap:calc(var(--studio-preview) * .06);padding:0 3vw;text-align:center}
+html[data-part="dice"].studio-embedded:not(.studio-playing) #start b{font-size:min(5.2vw,calc(var(--studio-preview) * .1));line-height:1.3;letter-spacing:.12em;white-space:nowrap}
+html[data-part="dice"].studio-embedded:not(.studio-playing) #start span:not(.start-orientation){font-size:min(3.2vw,calc(var(--studio-preview) * .065));line-height:1.4;max-width:100%}
+html[data-part="dice"].studio-embedded:not(.studio-playing) #start span:last-child{font-size:min(2.6vw,calc(var(--studio-preview) * .05))!important}
+html[data-part="dice"].studio-embedded.studio-playing #start{height:100%}
+html[data-part="dice"].studio-embedded:not(.studio-playing) #bg{inset:0 0 auto;height:var(--studio-preview)}
+html[data-part="dice"].studio-embedded:not(.studio-playing) #tool{position:absolute;inset:var(--studio-preview) 0 0;display:flex;align-items:stretch;gap:0;overflow:hidden;touch-action:pan-y}
+html[data-part="dice"].studio-embedded:not(.studio-playing) #panel{display:block!important;flex:1;width:100%;max-height:none;min-height:0;overflow:auto;padding:8px;touch-action:pan-y}
+html[data-part="dice"].studio-embedded .start-orientation,html[data-part="dice"].studio-embedded #toggle,html[data-part="dice"].studio-embedded .ver,html[data-part="dice"].studio-embedded #panel p:not(#seNow){display:none}
+html[data-part="dice"].studio-embedded #panel label,html[data-part="dice"].studio-embedded #panel label .n,html[data-part="dice"].studio-embedded #panel h4,html[data-part="dice"].studio-embedded #panel button,html[data-part="dice"].studio-embedded #seQ{font-size:12px!important}
+html[data-part="dice"].studio-embedded #panel label .n{flex-basis:8em}
+html[data-part="dice"].studio-embedded #panel label{min-height:30px;gap:5px}
+html[data-part="dice"].studio-embedded #panel .tabs{top:-8px;flex-wrap:wrap}
+html[data-part="dice"].studio-embedded #panel button{min-height:32px}
+/* A standalone portrait browser cannot always lock orientation. Keep the actual play field landscape even then. */
+@media (orientation:portrait){
+ html[data-part="dice"]:not(.studio-embedded),html[data-part="dice"].studio-embedded.studio-playing{--dice-landscape-height:min(56.25vw,100dvh)}
+ html[data-part="dice"]:not(.studio-embedded) #stage,html[data-part="dice"]:not(.studio-embedded) #bg,html[data-part="dice"]:not(.studio-embedded) #start,html[data-part="dice"].studio-embedded.studio-playing #stage,html[data-part="dice"].studio-embedded.studio-playing #bg,html[data-part="dice"].studio-embedded.studio-playing #start{inset:50% 0 auto!important;height:var(--dice-landscape-height)!important;transform:translateY(-50%)}
+ html[data-part="dice"]:not(.studio-embedded) #start,html[data-part="dice"].studio-embedded.studio-playing #start{gap:calc(var(--dice-landscape-height) * .04);padding:0 3vw;text-align:center;overflow:hidden}
+ html[data-part="dice"]:not(.studio-embedded) #start b,html[data-part="dice"].studio-embedded.studio-playing #start b{font-size:5.2vw;white-space:nowrap;letter-spacing:.12em}
+ html[data-part="dice"]:not(.studio-embedded) #start span,html[data-part="dice"].studio-embedded.studio-playing #start span{font-size:3.2vw;line-height:1.4}
+ html[data-part="dice"]:not(.studio-embedded) #start span:last-child,html[data-part="dice"].studio-embedded.studio-playing #start span:last-child{font-size:2.6vw!important}
+}
+
+/* evidence */
+/* Studio-only layout: keep controls in their original document, with native input activation. */
+html[data-part="evidence"].studio-embedded{--studio-preview:min(56.25vw,100vh)}
+html[data-part="evidence"].studio-embedded:not(.studio-playing) #stage{inset:0 0 auto!important;height:var(--studio-preview)!important}
+html[data-part="evidence"].studio-embedded.studio-playing #stage{inset:0!important;height:100%!important}
+html[data-part="evidence"].studio-embedded:not(.studio-playing) #panel,html[data-part="evidence"].studio-embedded:not(.studio-playing) #tool,html[data-part="evidence"].studio-embedded:not(.studio-playing) .spWrap{box-sizing:border-box}
+html[data-part="evidence"].studio-embedded.studio-playing #panel,html[data-part="evidence"].studio-embedded.studio-playing #tool,html[data-part="evidence"].studio-embedded.studio-playing .spWrap,html[data-part="evidence"].studio-embedded .spBtn{display:none!important}
+html[data-part="evidence"].studio-embedded #show,html[data-part="evidence"].studio-embedded #playTools,html[data-part="evidence"].studio-embedded #rot{display:none!important}
+html[data-part="evidence"].studio-embedded #start{inset:0 0 auto;height:var(--studio-preview)}
+html[data-part="evidence"].studio-embedded.studio-playing #start{height:100%}
+html[data-part="evidence"].studio-embedded:not(.studio-playing) #panel{display:flex!important;position:absolute;inset:var(--studio-preview) 0 0;width:auto;overflow:hidden;border:1px solid #8a6a44;border-radius:8px;box-shadow:none}
+html[data-part="evidence"].studio-embedded #panel>.bar:first-child,html[data-part="evidence"].studio-embedded #panel>small:not(.adjust-only),html[data-part="evidence"].studio-embedded #requestBox{display:none!important}
+html[data-part="evidence"].studio-embedded #panel .adjust-only,html[data-part="evidence"].studio-embedded #panel #tabs,html[data-part="evidence"].studio-embedded #panel #controls{visibility:visible}

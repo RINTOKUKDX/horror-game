@@ -162,16 +162,37 @@ window.TuneUI=(()=>{
   }catch(e){info(e.message)}finally{$('tune-save').disabled=false}
  };
  function sync(){
-  const linked=data?.gameDraft?.files?.[stream]?.length&&data?.tunable?.includes(stream);
+  const linked=!window.StudioLayout.integrated()&&data?.gameDraft?.files?.[stream]?.length&&data?.tunable?.includes(stream);
   $('tune-open').hidden=!linked||(document.body.dataset.mode||'overview')!=='overview';
   $('tune-menu').hidden=!linked||!$('tune-open').hidden;
   const selected=pending.get(stream);
   $('tune-target').hidden=!selected;
   const marked=selected?.parts?.[0]?.label?.startsWith('○ ');
-  document.body.classList.toggle('review-chat',!!marked);
+  document.body.classList.toggle('review-chat',!!selected);
   $('message').placeholder=marked?'○の位置をどう変えたいですか？':'メッセージを入力';
   $('tune-target').textContent=selected?'対象：'+(selected.parts.map(x=>x.label).join('、').slice(0,34)||'操作記録')+' ×':'';
  }
  $('tune-target').onclick=()=>{pending.delete(stream);sync()};
- return {sync,get:k=>pending.get(k),clear:k=>pending.delete(k)};
+ async function receive(owner,page,message){
+  if(handing||stream!==owner||!Array.isArray(message.parts)||!Array.isArray(message.events))return;
+  const parts=message.parts.slice(0,12).filter(x=>typeof x?.label==='string'&&typeof x.selector==='string'&&Number.isFinite(x.x)&&Number.isFinite(x.y))
+   .map(p=>({label:p.label.slice(0,72),selector:p.selector.slice(0,160),x:Math.min(100,Math.max(0,p.x)),y:Math.min(100,Math.max(0,p.y))}));
+  if(!parts.length)return;
+  const events=message.events.filter(x=>typeof x==='string').slice(0,10).map(x=>x.slice(0,120));
+  if(message.image){
+   if(typeof message.image!=='string'||message.image.length>1800000||!/^\/9j\/[A-Za-z0-9+/=]+$/.test(message.image))return;
+   if(window.Attachments.busy()||window.Attachments.ids(owner).length>=3)return note('添付は3件までです。位置だけでも相談できます');
+   if(!confirm('指定画面の画像をこのタブの下書きに添付しますか？'))return;
+   handing=true;
+   try{
+    const meta=await api('/api/attachment',{stream:owner,name:'review-circle.jpg',data:message.image});
+    if(stream!==owner||modeForPage()!=='overview')return;
+    window.Attachments.pick(owner,meta);
+   }catch{return note('画像を添付できませんでした。位置だけでも相談できます')}
+   finally{handing=false}
+  }
+  pending.set(owner,{page,parts,events});view('chat');sync();$('message').focus();
+ }
+ function modeForPage(){return document.body.dataset.mode||'overview'}
+ return {sync,receive,get:k=>pending.get(k),clear:k=>pending.delete(k)};
 })();

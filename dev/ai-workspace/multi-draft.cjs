@@ -82,9 +82,11 @@ function battleImports(repo,rev,paths,changes,root){
  }
  return '<script>('+install.toString()+')('+JSON.stringify(sources).replaceAll('<','\\u003c')+')</script>';
 }
-function previewPage(repo,rev,paths,changes,p,root='https://rintokukdx.github.io/horror-game/'){if(!allowed(p)||!p.endsWith('.html'))throw Error('HTMLを選択してください');let html=working(repo,rev,paths,changes,p);if(html===null)throw Error('画面が見つかりません');if(!['https://rintokukdx.github.io/horror-game/','https://rintokukdx.github.io/bakusoku/'].includes(root))throw Error('対象外');const resolve=u=>{if(!u||/^(?:[a-z]+:|\/\/|#)/i.test(u))return null;const v=new URL(u,root+p);if(!v.href.startsWith(root))return null;return decodeURIComponent(v.pathname.slice(new URL(root).pathname.length))};
+function previewPage(repo,rev,paths,changes,p,root='https://rintokukdx.github.io/horror-game/',options={}){if(!allowed(p)||!p.endsWith('.html'))throw Error('HTMLを選択してください');let html=working(repo,rev,paths,changes,p);if(html===null)throw Error('画面が見つかりません');if(!['https://rintokukdx.github.io/horror-game/','https://rintokukdx.github.io/bakusoku/'].includes(root))throw Error('対象外');const resolve=u=>{if(!u||/^(?:[a-z]+:|\/\/|#)/i.test(u))return null;const v=new URL(u,root+p);if(!v.href.startsWith(root))return null;return decodeURIComponent(v.pathname.slice(new URL(root).pathname.length))};
  // Inline local classic scripts and styles from the saved tree. External modules/assets use public fallback; no privileged origin.
- html=html.replace(/<script\b([^>]*?)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!allowed(q))return all;const mod=/\btype\s*=\s*["']module/i.test(a+b);
+ html=html.replace(/<script\b([^>]*?)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!allowed(q))return all;
+ if(options.editor&&['assets/update/auto-update.js','assets/dev/studio-embed.js'].includes(q))return '';
+ const mod=/\btype\s*=\s*["']module/i.test(a+b);
  if(mod&&!['assets/board3d/board3d.js','assets/model3d/chara3d.js','assets/model3d/weapon-hold.js'].includes(q))return all;
  const c=working(repo,rev,paths,changes,q);return c===null?all:'<script'+a+b+'>'+previewScript(q,c,root,mod).replace(/<\/script/gi,'<\\/script')+'</script>'});
  html=html.replace(/<link\b([^>]*?)\bhref\s*=\s*["']([^"']+)["']([^>]*)>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!q.endsWith('.css')||!allowed(q)||!/\brel\s*=\s*["']stylesheet/i.test(a+b))return all;const c=working(repo,rev,paths,changes,q);return c===null?all:'<style>'+c.replace(/<\/style/gi,'<\\/style')+'</style>'});

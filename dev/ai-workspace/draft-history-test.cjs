@@ -15,6 +15,52 @@ try{
  git('init','-q');fs.mkdirSync(path.join(root,'tools'));fs.writeFileSync(path.join(root,p),'base');
  const commit=()=>{git('add',p);git('-c','user.name=test','-c','user.email=test@example.invalid','commit','-qm','fixture');return git('rev-parse','HEAD')};
  const revision=commit(),source={repo:root,revision,paths:M.catalog(root,revision)};
+ // A component save changes only its typed settings, never its host or game rules.
+ {
+  const T=require('./tune.cjs'),dir=path.join(root,'parts'),file='assets/settings/battle-production.js';
+  fs.mkdirSync(dir);fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});
+  fs.writeFileSync(path.join(root,file),'GameParts.define("battle",{"version":"","values":{},"objects":[]});\n');
+  git('add',file);const rev=git('write-tree');
+  const call=b=>T.handle({b:{stream:'battle',page:'tools/battle3d-sample.html',version:'',...b},s:state,dir,repo:root,source:{revision:rev},save(){}});
+  const read=()=>call({op:'part-read'}),{digest,draft}=read();assert.equal(draft,null);
+  const values={moveSpeed:1,lookFrame:.35,ringSpin:6,introWide:1,shootSens:.9,film:.67,vignette:.4,sky:'clear',floor:'none',wall:'none',bright:1,haze:1,mist:1,mistH:1,wind:1};
+  const req={op:'part-save',digest,part:{values,objects:[]}};
+  assert.throws(()=>call({...req,page:'tools/dice-sample.html'}));
+  assert.throws(()=>call({...req,version:'outdated'}));
+  assert.throws(()=>call({...req,part:{values:{...values,film:2},objects:[]}}));
+  assert.throws(()=>call({...req,part:{values,objects:[['#other',{}]]}}));
+  const saved=call(req);assert(saved.ok);assert.equal(read().digest,saved.digest);
+  assert.throws(()=>call(req));assert(call({...req,digest:saved.digest}).same);
+  assert.deepEqual(read().draft.values,values);
+  assert.deepEqual(M.overlay(dir,tab).map(c=>c.path),[file]);
+  assert.deepEqual(M.overlay(dir,'dice'),[]);
+  console.log('PASS: typed component settings, same-save guard, stale edit and tab isolation');
+ }
+ // An editor view must contain the tab's private overlay without writing to its source.
+ {
+  const page='tools/evidence-board-lab.html',file='assets/settings/evidence-production.js',dir=path.join(root,'view');
+  fs.mkdirSync(dir);
+  const original='<html><head><title>base</title></head><body><main id="stage"></main></body></html>';
+  fs.writeFileSync(path.join(root,page),original);
+  fs.writeFileSync(path.join(root,file),'GameParts.define("evidence",{"version":"","values":{},"objects":[]});\n');
+  git('add',file,page);const rev=git('write-tree');
+  const tickets=require('./draft-view.cjs').tickets();
+  const load=()=>require('./tune.cjs').handle({b:{stream:'evidence',op:'part-open',page},s:state,repo:root,source:{revision:rev},dir,target:{root:'https://rintokukdx.github.io/horror-game/'},tickets,save(){throw Error('unexpected write')}});
+  const a=load();
+  assert(!a.hasDraft);assert.equal(M.overlay(dir,'evidence').length,0);
+  assert.match(tickets.get(a.url.slice(12)),/sr-panel/);
+  const updated=original.replace('base','changed');
+  M.save(dir,{id:crypto.randomUUID(),stream:'evidence',status:'accepted',accepted:new Date().toISOString(),...(()=>{
+    const changes=[{path:page,before:original,after:updated,baseHash:hash(original),resultHash:hash(updated)}];
+    return {changes,resultHash:hash(changes)};
+  })()});
+  const b=load();
+  assert(b.hasDraft);assert.notEqual(a.digest,b.digest);assert.notEqual(a.token,b.token);
+  assert.match(tickets.get(b.url.slice(12)),/<title>changed<\/title>/);
+  assert.equal(fs.readFileSync(path.join(root,page),'utf8'),original);
+  assert.equal(M.overlay(dir,'evidence')[0].after,updated);
+  console.log('PASS: Studio injects controls only in the private view, never in the game or draft');
+ }
  const a=snapshot(tab,5,[[p,'base','first'],[q,null,'a{}']]);
  const b=snapshot(tab,10,[[p,'first','second']]);
  snapshot('dice',20,[[p,'base','other']]);
