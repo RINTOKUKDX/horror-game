@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>3D戦闘 見本</title>
 <script src="../assets/store/asset-store.js?v=1.135.0"></script>
-<meta name="page-ver" content="1.135.2"><meta name="updated-at" content="2026-12-15 JST">
+<meta name="page-ver" content="1.135.3"><meta name="updated-at" content="2026-12-15 JST">
 <script src="../assets/update/auto-update.js"></script>
 <style>
   :root { --bg:#050407; --gold:#c7b07c; --text:#e8e2da; --dim:#928b82; }
@@ -68,7 +68,8 @@ html.studio-embedded:not(.studio-playing) .spWrap{position:absolute;inset:var(--
 html.studio-embedded:not(.studio-playing) .spBack,html.studio-embedded:not(.studio-playing) .spHead{display:none}
 html.studio-embedded:not(.studio-playing) .spBox{inset:0;width:100%!important;transform:none;border-radius:8px}
 html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
-</style></head>
+</style><script src="../assets/store/battle-device-assets.js?v=1.135.3"></script>
+</head>
 <body>
 <div id="stage">
   <canvas id="cv"></canvas>
@@ -1257,7 +1258,7 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
     all:'全体', above:'真上', look:'見渡す', turn:'手番', aside:'技能表', show:'攻撃・敵の動き', aim:'肩越しの狙い' };
   // 手番のカットイン（部品 TurnCutin）：型は ⚙カメラで切り替え・端末に覚える
   var CI_ST = { off:'なし', name:'名前を大きく', sepia:'セピア・縦書き', face:'顔を大きく' }, CI_ORDER = ['name', 'sepia', 'face', 'off'], CIN = null, ciHud = [], ciTick = 0;
-  function cutinStyle(){ try{ var v = localStorage.getItem('battle3dCutin'); return CI_ST[v] ? v : 'name'; }catch(_){ return 'name'; } }
+  function cutinStyle(){ if(deviceStyle)return deviceStyle; try{ var v = localStorage.getItem('battle3dCutin'); return CI_ST[v] ? v : 'name'; }catch(_){ return 'name'; } }
   function cutinLabel(){ return '手番のカットイン：' + CI_ST[cutinStyle()] + '（押すと切り替え）'; }
   function ciFade(op){   // 盤の上の飾り（HP・ボタン・頭上のバーなど）を薄く／消す。null で戻す
     var keep = [$('cv'), CIN && CIN.el, $('diceBox')];
@@ -1351,7 +1352,7 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
         if (k==='curtain'){ var cs = Object.keys(LoadCurtain.STYLES), nx = cs[(cs.indexOf(curtainStyle()) + 1) % cs.length]; try{ localStorage.setItem('battle3dCurtain', nx); }catch(_){} SP.setLabel('curtain', curtainLabel()); return; }
         if (k==='curtainTry'){ loadMap(mapId); return true; }
         if (k==='camAdjust'){ setTimeout(adjustCam, 300); return true; }
-        if (k==='cutin'){ var n2 = CI_ORDER[(CI_ORDER.indexOf(cutinStyle()) + 1) % CI_ORDER.length]; try{ localStorage.setItem('battle3dCutin', n2); }catch(_){} SP.setLabel('cutin', cutinLabel()); return; }
+        if (k==='cutin'){ var n2 = CI_ORDER[(CI_ORDER.indexOf(cutinStyle()) + 1) % CI_ORDER.length]; try{ deviceStyle=null; localStorage.setItem('battle3dCutin', n2); }catch(_){} SP.setLabel('cutin', cutinLabel()); return; }
       } });
     SP.setLabel('map', 'マップ：' + MAPS[mapId].name + '（押すと切り替え）'); bgmLabel();
     INTRO.wide = SP.get('introWide') || 1;   // 覚えている広さ
@@ -1366,7 +1367,53 @@ html.studio-embedded:not(.studio-playing) .spWrap.hide{opacity:1}
   }
   // 曲を選ぶ画面などで全画面が外れたら、次に画面を触った時に全画面・横向きへ戻す（スマホは触った時しか全画面にできない）
   document.addEventListener('pointerup', function(){ if (started && !isFull()) goFull(); }, true);
-  $('start').onclick = async function(){
+  var deviceStyle=null,readingDevice=false;
+  if(window.BattleDeviceAssets){
+    var deviceButton=document.createElement('button');
+    deviceButton.textContent='端末の立ち絵・モデル・設定を読み込む';
+    deviceButton.style.cssText='padding:9px;font-size:14px;max-width:95%';
+    $('start').appendChild(deviceButton);
+    deviceButton.onclick=async function(event){
+      event.stopPropagation();
+      if(started||readingDevice||!event.isTrusted)return;
+      readingDevice=true; deviceButton.disabled=true;
+      deviceButton.textContent='端末の保存内容を確認中…';
+      try{
+        var paths=new Set(),slots=[];
+        function collect(obj,key){
+          var value=obj&&obj[key];
+          if(typeof value!=='string'||!/^\.\.\/assets\/(tachie|model3d)\/[\w-]+\.(png|glb)$/.test(value))return;
+          var path=value.slice('../assets/'.length);
+          paths.add(path);slots.push([obj,key,path]);
+        }
+        Object.values(MAPS).forEach(function(map){
+          collect(map.prop,'url');
+          map.units.forEach(function(u){['tachie','model','motion','clips'].forEach(function(key){collect(u,key)})});
+        });
+        var timer;
+        var result=await Promise.race([BattleDeviceAssets.read(paths),new Promise(function(_,reject){
+          timer=setTimeout(function(){reject(Error('timeout'))},20000);
+        })]);
+        if(!B||!FX||started)throw Error('not ready');
+        var urls=new Map(result.files.map(function(pair){return [pair[0],URL.createObjectURL(pair[1])]}));
+        slots.forEach(function(slot){if(urls.has(slot[2]))slot[0][slot[1]]=urls.get(slot[2])});
+        if(window.MotionLibrary)MotionLibrary.SOURCES.forEach(function(m){m.file=urls.get('model3d/'+m.file)||m.file});
+        deviceStyle=result.style;
+        MoveRules.trialHeight(result.height);
+        var intensity=function(x,d){return Number.isFinite(x)&&x>=0&&x<=1?x:d};
+        var film=intensity(result.look?.film,.25),vig=intensity(result.look?.vignette,.5);
+        trialValues=[result.height,Math.round(film*100),Math.round(vig*100)];
+        if(film||vig)FX.on({film:film,vignette:vig,grain:0,dust:0,flicker:0});else FX.off();
+        if(urls.size)loadMap(mapId);
+        deviceButton.textContent='倉庫から '+urls.size+' 件 ／ 登攀 '+result.height+'段 ／ ノイズ '+trialValues[1]+'%';
+      }catch(_){
+        deviceButton.textContent='取得できません。「その他」から公開版を直接開けます';
+        deviceButton.disabled=false;
+      }finally{clearTimeout(timer);readingDevice=false}
+    };
+  }
+  $('start').onclick = async function(event){
+    if(readingDevice||event.target===deviceButton||started)return;
     var el = document.documentElement;
     try { if (!isFull()){ if (el.requestFullscreen) await el.requestFullscreen(); else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen(); } } catch(_){}
     try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('landscape'); } catch(_){}
