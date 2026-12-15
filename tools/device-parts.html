@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>深淵の胎動・端末の素材</title>
+<style>
+body{margin:0 auto;max-width:30rem;padding:8vh 1.3rem;font:16px/1.7 system-ui,sans-serif;color:#f2ece0;background:#131417}
+h1{font-size:1.3rem}p{overflow-wrap:anywhere}strong{color:#ffdc94}button{font:inherit;min-height:48px;border-radius:10px;color:white;background:#195d50;border:1px solid #438d7a;padding:8px 16px}button+button{background:#292b30;border-color:#525459}label{display:block;margin:24px 0}input{width:18px;height:18px;vertical-align:middle}small{color:#bbc3c4}
+html.inline body{padding:0;background:transparent}
+html.inline button{display:block;width:100%;padding:3px;border-radius:9px;background:#263531;border:1px solid #568572;font-size:13px;min-height:36px;line-height:1.25}
+</style>
+</head>
+<body>
+<button id="grant" hidden>自動読込を許可</button>
+<main hidden>
+<small>深淵の胎動　/　この端末のデータ</small>
+<h1 id="part"></h1>
+<p id="scope"></p>
+<p>読み込み先がご自身の制作AIか確認してください。<br><strong id="site"></strong></p>
+<p>プレビューを開き直すため、未保存の調整は引き継がれません。ゲームの保存内容は変わりません。画像やモデルはこの端末内で渡します。</p>
+<label><input type="checkbox" id="remember"> 次回からこの部品を自動で読み込む</label>
+<button id="allow">読み込む</button> <button id="cancel">やめる</button>
+</main>
+<p role="status" id="status">制作AIの部品画面から開いてください。</p>
+<script src="../assets/store/device-parts.js"></script>
+<script src="../assets/settings/evidence-production.js"></script>
+<script src="../assets/settings/dice-production.js"></script>
+<script src="../assets/settings/battle-production.js"></script>
+</body></html>

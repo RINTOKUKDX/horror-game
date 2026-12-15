@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const VERSION='0.1.0';
+const VERSION='0.2.0',C=EvidenceBoardCore;
 const CSS=`
 .eb-root{position:absolute;inset:0;z-index:60;background:#080605;display:grid;place-items:center;overflow:hidden;isolation:isolate;touch-action:manipulation;opacity:0;transition:opacity .28s ease}
 .eb-root[hidden],.eb-root [hidden]{display:none!important}.eb-root.eb-visible{opacity:1}
@@ -10,14 +10,8 @@ const CSS=`
 .eb-scene .eb-close{right:.6%;top:1.3%;width:4.8%;height:9%;font-size:clamp(20px,3.4cqw,48px);padding:0;background:#16110c;line-height:1}
 .eb-scene.eb-art .eb-close{background:transparent;border:0;color:transparent}.eb-scene.eb-art .eb-close:focus-visible{outline:2px solid #ffe3a0}
 .eb-import{right:6%;top:1.6%}.eb-thread-toggle{left:12%;top:1.6%}.eb-thread-toggle[aria-pressed=true]{background:#632521;color:#fff0da}
-.eb-cards{position:absolute;inset:11% 11% 26% 14%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:6% 5%;align-items:center;justify-items:center}
-.eb-card{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:stretch;min-width:0;width:100%;height:90%;padding:6% 5%;border:0;border-radius:1px;box-shadow:3px 5px 8px #120900a0;background:#c1a174 url('journal-paper.webp') center/100% 100% no-repeat;color:#362619;transform:rotate(var(--tilt,0deg));text-align:left;overflow:visible;z-index:2}
-.eb-card:after{content:'';position:absolute;left:48%;top:-3%;width:5%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 30% 25%,#fff0b0,#bc883d 42%,#69401a 82%);box-shadow:2px 3px 3px #211000b8}
-.eb-card:focus-visible,.eb-card.eb-selected{outline:2px solid #d1af62;outline-offset:3px;filter:brightness(1.13)}
-.eb-card-title{font-size:clamp(10px,1.35cqw,18px);font-weight:bold;line-height:1.2;margin:0 0 5%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.eb-card-copy{font-size:clamp(9px,1.15cqw,15px);line-height:1.45;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;white-space:pre-line;word-break:break-all}
-.eb-card.eb-photo{background:#dbcaab;padding:4%;height:96%;box-shadow:4px 6px 9px #100800cf}
-.eb-card.eb-photo img{width:100%;min-height:0;flex:1;object-fit:contain;filter:sepia(.12)}.eb-photo .eb-card-title{margin:4% 1% 0}
+.eb-cards{position:absolute;z-index:2;pointer-events:none}
+.eb-scene .paper.eb-selected,.eb-scene .paper:focus-visible{outline:2px solid #d1af62;outline-offset:3px}
 .eb-threads{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
 .eb-desk{position:absolute;inset:81% 40% 4% 35%;display:flex;justify-content:center;align-items:end;gap:4%;z-index:3}
 .eb-object{width:30%;height:100%;border:0;background:transparent;padding:0;color:#f2dbb5;filter:drop-shadow(2px 4px 3px #000);font:inherit;font-size:1.2cqw}
@@ -43,18 +37,37 @@ function mount(parent){
  let entries=[],links=[],page=0,linking=false,selected=null,closing=0,notice=0,paperUrl='',roomUrl='',previousFocus=null;
  function say(message){clearTimeout(notice);status.textContent=message;status.hidden=false;notice=setTimeout(()=>status.hidden=true,2600)}
  async function loadArt(){
-  if(!window.AssetStore)return;
-  try{const [room,paper]=await Promise.all([AssetStore.get('evidence-board/room.webp'),AssetStore.get('evidence-board/paper.webp')]);
-   if(room){if(roomUrl)URL.revokeObjectURL(roomUrl);roomUrl=URL.createObjectURL(room);scene.style.backgroundImage='url("'+roomUrl+'")';scene.classList.add('eb-art');$('.eb-import').hidden=true;}
-   if(paper){if(paperUrl)URL.revokeObjectURL(paperUrl);paperUrl=URL.createObjectURL(paper);}if(!root.hidden)render();
-  }catch(e){console.warn('evidence artwork',e)}
+  [roomUrl,paperUrl]=await C.artwork(scene,roomUrl,paperUrl);
+  if(roomUrl){scene.classList.add('eb-art');$('.eb-import').hidden=true}
+  if(!root.hidden)render();
  }
  function details(e){modal.hidden=false;$('.eb-detail h2').textContent=e.title;$('.eb-detail p').textContent=e.text||'';const image=$('.eb-detail img');image.hidden=!e.image;if(e.image){image.src=e.image;image.alt=e.title}else image.removeAttribute('src');$('.eb-detail').focus()}
  function closeDetail(){modal.hidden=true;$('.eb-detail img').removeAttribute('src')}
  function changeLink(e){if(!selected){selected=e.id;say('結びたいもう一つの証拠を選んでください。')}else if(selected===e.id){selected=null}else{const a=selected,b=e.id,i=links.findIndex(l=>(l[0]===a&&l[1]===b)||(l[0]===b&&l[1]===a));if(i>=0){links.splice(i,1);say('糸を外しました。')}else{links.push([a,b]);say('糸を結びました。')}selected=null}render()}
- function make(e,i){const b=document.createElement('button');b.type='button';b.dataset.evidence=e.id;b.setAttribute('aria-label',e.title);b.className=e.kind==='object'?'eb-object':'eb-card'+(e.kind==='photo'?' eb-photo':'');if(selected===e.id)b.classList.add('eb-selected');b.style.setProperty('--tilt',[-5,3,-2,5,2,-4,4,-3][i%8]+'deg');if(paperUrl&&e.kind==='paper')b.style.backgroundImage='url("'+paperUrl+'")';const title=document.createElement('span');title.className='eb-card-title';title.textContent=e.title;if(e.image&&(e.kind==='photo'||e.kind==='object')){const img=document.createElement('img');img.src=e.image;img.alt='';b.append(img,title)}else{const copy=document.createElement('span');copy.className='eb-card-copy';copy.textContent=e.face||e.text;b.append(title,copy)}b.onclick=()=>linking&&e.kind!=='object'?changeLink(e):details(e);return b}
+ function object(e){
+  const b=document.createElement('button');b.type='button';b.className='eb-object';
+  if(e.image){const img=document.createElement('img');img.src=e.image;img.alt='';b.append(img)}
+  b.append(document.createTextNode(e.title));b.onclick=()=>details(e);return b;
+ }
  function drawLinks(){svg.replaceChildren();if(root.hidden)return;const rr=scene.getBoundingClientRect();if(!rr.width||!rr.height)return;const map=new Map([...cards.querySelectorAll('[data-evidence]')].map(b=>{const r=b.getBoundingClientRect();return[b.dataset.evidence,[(r.left+r.width/2-rr.left)*1000/rr.width,(r.top-rr.top+4)*500/rr.height]]}));for(const [a,b] of links){if(!map.has(a)||!map.has(b))continue;const p=map.get(a),q=map.get(b),l=document.createElementNS('http://www.w3.org/2000/svg','line');l.setAttribute('x1',p[0]);l.setAttribute('y1',p[1]);l.setAttribute('x2',q[0]);l.setAttribute('y2',q[1]);l.setAttribute('stroke','#9c2521');l.setAttribute('stroke-width','1.5');svg.append(l)}}
- function render(){cards.replaceChildren();desk.replaceChildren();const list=entries.filter(e=>e.kind!=='object'),objects=entries.filter(e=>e.kind==='object'),count=Math.max(1,Math.ceil(Math.max(list.length/8,objects.length/3)));page=Math.min(page,count-1);list.slice(page*8,page*8+8).forEach((e,i)=>cards.append(make(e,i)));objects.slice(page*3,page*3+3).forEach((e,i)=>desk.append(make(e,i)));$('.eb-empty').hidden=entries.length>0;$('.eb-pages').hidden=count<=1;$('.eb-pages span').textContent=(page+1)+' / '+count;$('.eb-prev').disabled=page===0;$('.eb-next').disabled=page>=count-1;requestAnimationFrame(drawLinks)}
+ function render(){
+  const settings=C.settings(),objects=entries.filter(e=>e.kind==='object');
+  // Pack only the discovered notes. If a card does not fit, keep it reachable on the next page.
+  const pages=[[]];
+  for(const note of entries.filter(e=>e.kind!=='object')){
+   let group=pages.at(-1);
+   const e={...note,kind:note.kind==='photo'?'photo':'memo',order:group.length};
+   let p=group.length<settings.limit&&C.place(e,group,settings);
+   if(!p&&group.length){pages.push(group=[]);e.order=0;p=C.place(e,group,settings)}
+   group.push({...e,...(p||{x:settings.bx,y:settings.by}),angle:C.angle(e.order,settings)});
+  }
+  const count=Math.max(pages.length,Math.ceil(objects.length/3));page=Math.min(page,count-1);
+  C.draw(cards,pages[page]||[],settings,paperUrl,(b,e)=>{
+   b.dataset.evidence=e.id;b.classList.toggle('eb-selected',selected===e.id);
+   b.onclick=()=>linking?changeLink(e):details(e);
+  });
+  desk.replaceChildren(...objects.slice(page*3,page*3+3).map(object));
+  $('.eb-empty').hidden=entries.length>0;$('.eb-pages').hidden=count<=1;$('.eb-pages span').textContent=(page+1)+' / '+count;$('.eb-prev').disabled=page===0;$('.eb-next').disabled=page>=count-1;requestAnimationFrame(drawLinks)}
  function open(data){clearTimeout(closing);entries=data.filter(e=>e&&e.id&&e.title&&e.text);previousFocus=document.activeElement;root.hidden=false;closeDetail();linking=false;selected=null;toggle.setAttribute('aria-pressed','false');render();requestAnimationFrame(()=>{if(!root.hidden){root.classList.add('eb-visible');$('.eb-close').focus()}});loadArt()}
  function close(immediate=false){clearTimeout(closing);closeDetail();root.classList.remove('eb-visible');selected=null;linking=false;if(immediate){root.hidden=true;return}closing=setTimeout(()=>{root.hidden=true;previousFocus?.focus?.()},290)}
  $('.eb-close').onclick=()=>close();$('.eb-detail-close').onclick=closeDetail;modal.addEventListener('click',e=>{if(e.target===modal)closeDetail()});$('.eb-prev').onclick=()=>{page--;selected=null;render()};$('.eb-next').onclick=()=>{page++;selected=null;render()};toggle.onclick=()=>{linking=!linking;selected=null;toggle.setAttribute('aria-pressed',String(linking));say(linking?'二つの証拠を選んでください。':'糸の操作を終了しました。');render()};
@@ -63,7 +76,7 @@ function mount(parent){
  for(const ev of ['click','pointerdown','pointerup','pointermove','touchstart','touchend','touchmove','mousedown','mouseup','wheel'])root.addEventListener(ev,e=>e.stopPropagation());
  root.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();modal.hidden?close():closeDetail()}});
  if(window.ResizeObserver)new ResizeObserver(drawLinks).observe(scene);
- loadArt();return {open,close,isOpen:()=>!root.hidden,reset:()=>{close(true);entries=[];links=[];page=0}};
+ GameParts.decorate("evidence",scene,".eb-scene");loadArt();return {open,close,isOpen:()=>!root.hidden,reset:()=>{close(true);entries=[];links=[];page=0}};
 }
 window.PreviewEvidenceBoard={VERSION,mount};
 })();

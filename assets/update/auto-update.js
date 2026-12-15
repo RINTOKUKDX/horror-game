@@ -9,7 +9,7 @@
 //   ・ほかのアプリから戻ってきた時：新しい版があれば、上に「新しい版があります（タップで更新）」を出す（遊んでいる途中で勝手に読み直さない）
 //   window.AutoUpdate.ver で今の版がわかる
 (function(){
-  var VERSION = '1.0.0';
+  var VERSION = '1.0.1';
   var meta = document.querySelector('meta[name="page-ver"]');
   var cur = meta ? meta.content : '';
   window.AutoUpdate = { VERSION:VERSION, ver:cur };
@@ -22,7 +22,11 @@
       .then(function(t){ var m = t.match(/<meta name="page-ver" content="([^"]+)"/); return m ? m[1] : ''; })
       .catch(function(){ return ''; });
   }
-  function go(v){ location.replace(location.pathname + '?v=' + encodeURIComponent(v) + '&r=' + Date.now() + location.hash); }
+  function go(v){
+    var url=new URL(location.href);
+    url.searchParams.set('v',v);url.searchParams.set('r',Date.now());
+    location.replace(url.href);
+  }
 
   // 開いた時：新しければすぐ読み直す（同じ版へ2回は読み直さない＝止まらなくなるのを防ぐ）
   latest().then(function(v){

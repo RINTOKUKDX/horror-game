@@ -47,8 +47,11 @@
   function create(opt){
     if (!document.getElementById('spCss')){ var st = document.createElement('style'); st.id = 'spCss'; st.textContent = css; document.head.appendChild(st); }
     var saved = {}; try { saved = JSON.parse(localStorage.getItem(opt.key) || '{}') || {}; } catch(_){ saved = {}; }
+    if(opt.part&&window.GameParts)saved=Object.assign({},GameParts.data(opt.part).values,saved);
     var vals = {}, inputs = {}, items = {}, acts = {}, onChange = opt.onChange || function(){}, onAction = opt.onAction || function(){};
-    function save(){ try { localStorage.setItem(opt.key, JSON.stringify(vals)); } catch(_){} }
+    function save(){
+      if(opt.part==='battle'&&window.LookSettings)LookSettings.set({film:vals.film,vignette:vals.vignette});
+      try { localStorage.setItem(opt.key, JSON.stringify(vals)); } catch(_){} }
     function fmt(it, v){ return it.fmt ? it.fmt(v) : (Math.round(v*100)/100).toString(); }
 
     var btn = document.createElement('button'); btn.className = 'spBtn'; btn.textContent = '⚙ 設定';
@@ -79,7 +82,7 @@
         }
         hasRange = true;
         items[it.key] = it;
-        var v = saved[it.key] != null ? +saved[it.key] : it.value; vals[it.key] = v;
+        var v = it.source ?? (saved[it.key] != null ? +saved[it.key] : it.value); vals[it.key] = v;
         var row = document.createElement('div'); row.className = 'spRow';
         row.innerHTML = '<div class="l"><span></span><b></b></div><input type="range">';
         row.querySelector('span').textContent = it.label;
@@ -104,7 +107,7 @@
     function close(){ var was = wrap.classList.contains('on'); wrap.classList.remove('on'); if (was && opt.onClose) opt.onClose(); }
     btn.onclick = open; wrap.querySelector('.spBack').onclick = close; wrap.querySelector('.spHead button').onclick = close;
     Object.keys(vals).forEach(function(k){ onChange(k, vals[k]); });   // 覚えていた値をページへ伝える
-    return { open:open, close:close, get:function(k){ return vals[k]; }, set:function(k, v){ set(k, v); save(); },
+    return { open:open, close:close,      get:function(k){ return vals[k]; }, set:function(k, v){ set(k, v); save(); },
       reset:function(){ Object.keys(items).forEach(function(k){ set(k, items[k].value); }); save(); }, button:btn,
       setLabel:function(k, t){ if (acts[k]) acts[k].textContent = t; } };
   }

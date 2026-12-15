@@ -46,6 +46,7 @@
   'use strict';
   var VERSION='1.25.2';
   // この部品と同じフォルダの画像を使う（どの画面から読み込んでも場所がずれない）
+  function asset(src){return window.AssetStore?.cachedURL?.(src)||src}
   var BASE=(function(){ var s=document.currentScript&&document.currentScript.src; return s?s.replace(/[^\/]*$/,''):'assets/dice/'; })();
 
   // ===== 決まった設定（初期値）。ここを直すと全部の画面のダイスが変わる =====
@@ -68,7 +69,7 @@
     host.innerHTML='<canvas class="hd-cv"></canvas><div class="hd-flash"></div>'+
       '<div class="hd-band"><div class="t hd-bandT"></div><div class="c hd-bandC"></div><div class="hd-scale"><i class="hd-fill"></i><i class="hd-mark"></i></div></div>'+
       '<div class="hd-res"><b></b><span></span><small></small></div><div class="hd-list"></div><div class="hd-hint">ダイスをつかんで<br>投げる ➚</div>'+
-      '<div class="hd-cut"><img alt="Dice Roll" src="'+BASE+'cutin-diceroll.webp"><div class="hd-cap"></div><div class="hd-tapc">タップで進む</div></div>'+
+      '<div class="hd-cut"><img alt="Dice Roll" src="'+asset(BASE+'cutin-diceroll.webp')+'"><div class="hd-cap"></div><div class="hd-tapc">タップで進む</div></div>'+
       '<div class="hd-luck"><button type="button" class="hd-luckBtn">命運を削る</button><small></small></div>'+
       '<div class="hd-conf"><div class="box"><p></p><div class="row"><button type="button" class="no">やめる</button><button type="button" class="yes">削る</button></div></div></div>';
     // 背景ぼかし：ダイスの後ろ（盤やゲーム画面）をフェードでぼかす。host の外に置く（host が消える時の透明化でぼかしが切れないように）
@@ -85,6 +86,13 @@
     var $=function(id){ return host.querySelector('.hd-'+id); };
     var PI=Math.PI, DEF=DEFAULTS, SK=opts.storageKey||null, EXTVOL=opts.volume==null?1:opts.volume;
     var CFG={}; Object.keys(DEF).forEach(function(k){ CFG[k]=DEF[k]; });
+    var shared=window.GameParts;
+    if(shared){
+      var preset=shared.read('dice','diceCfg1');
+      Object.keys(DEF).forEach(function(k){if(typeof preset[k]===typeof DEF[k])CFG[k]=preset[k]});
+      if(SK==='diceCfg1')SK=shared.key('dice',SK);
+      shared.decorate('dice',host,'.hdice');
+    }
     if(opts.config) Object.keys(opts.config).forEach(function(k){ if(k in DEF) CFG[k]=opts.config[k]; });
     if(SK){ try{ var sv=JSON.parse(localStorage.getItem(SK)||'{}'); Object.keys(DEF).forEach(function(k){ if(sv[k]!==undefined && typeof sv[k]===typeof DEF[k]) CFG[k]=sv[k]; }); }catch(_){ } }
     function saveCfg(){ if(!SK) return; try{ localStorage.setItem(SK,JSON.stringify(CFG)); }catch(_){ } }
@@ -152,7 +160,7 @@
     function playCutin(done,kind,snd){
       blurOn(true);   // 「Dice Roll」が出た時点から背景をぼかす
       var el=$('cut'); cutTimers.forEach(clearTimeout); cutTimers=[];
-      var img=el.querySelector('img'), want=BASE+(CUTS[kind]||CUTS.dice); if(img && img.src!==want) img.src=want;
+      var img=el.querySelector('img'), want=asset(BASE+(CUTS[kind]||CUTS.dice)); if(img && img.src!==want) img.src=want;
       var cap=el.querySelector('.hd-cap'); if(cap){ if(cutShots && dmg) cap.innerHTML=shotsCap(); else cap.textContent=cutCap(); }
       var tp=el.querySelector('.hd-tapc'); if(tp){ tp.classList.remove('on'); tp.textContent=cutNote||'タップで進む'; tp.classList.toggle('nt',!!cutNote); }   // roll({ capNote }) があれば「タップで進む」の代わりに出す（補正の内訳など）
       host.style.setProperty('--cin',CUT_IN+'ms'); host.style.setProperty('--cout',CUT_OUT+'ms'); host.style.setProperty('--ca',String(CFG.cutinAlpha));
@@ -330,7 +338,7 @@
     // 画像がそろうまでは何も描かない（読み込み途中の別の見た目を出さない）
     var TEX_KEYS=['tray','t2a','t2b','t2d4','sq2','kite2','pent2'];
     function texReady(){ for(var i=0;i<TEX_KEYS.length;i++) if(!TEX[TEX_KEYS[i]]) return false; return true; }
-    function loadTex(key,src){ var im=new Image(); im.onload=function(){ TEX[key]=im; if(VIEW && W) buildLayers(); }; im.src=src; }
+    function loadTex(key,src){ var im=new Image(); im.onload=function(){ TEX[key]=im; if(VIEW && W) buildLayers(); }; im.src=asset(src); }
     loadTex('tray',BASE+'tray-bronze.webp');
     ['t2a','t2b','t2d4','sq2','kite2','pent2'].forEach(function(k){ loadTex(k,BASE+'face2-'+k+'.webp'); });
     // 画像の3点(u,v)を画面の3点に合わせて貼る
