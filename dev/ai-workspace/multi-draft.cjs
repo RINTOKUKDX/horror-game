@@ -54,13 +54,46 @@ function monitorDraft(){
   report();
  });
 }
+// The battle scene has a fixed dependency graph. Each URL maps to one module
+// from this revision, including the locally vendored three build.
+function battleImports(repo,rev,paths,changes,root){
+ const modules=['lib/three/build/three.module.min.js','lib/three/jsm/loaders/GLTFLoader.js',
+ 'lib/three/jsm/utils/BufferGeometryUtils.js','lib/three/jsm/utils/SkeletonUtils.js',
+ 'model3d/retarget.js','board3d/scenery.js','board3d/mist-fog.js','board3d/xray-outline.js'];
+ const sources={};
+ for(const file of modules){
+  const q='assets/'+file;
+  let code;
+  if(file===modules[0]&&!changes.some(x=>x.path===q)){
+   if(!sha(rev)||!paths.includes(q))throw Error('3Dライブラリがありません');
+   code=git(repo,['show',rev+':'+q],1500000);
+  }else code=working(repo,rev,paths,changes,q);
+  if(!code)throw Error('3D部品がありません：'+file);
+  sources[root+q]=previewScript(q,code,root,true);
+ }
+ function install(sources){
+  const imports={};
+  for(const [url,code] of Object.entries(sources)){
+   imports[url]=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));
+   if(url.endsWith('/three.module.min.js'))imports.three=imports[url];
+  }
+  const map=document.createElement('script');
+  map.type='importmap';map.textContent=JSON.stringify({imports});document.head.appendChild(map);
+ }
+ return '<script>('+install.toString()+')('+JSON.stringify(sources).replaceAll('<','\\u003c')+')</script>';
+}
 function previewPage(repo,rev,paths,changes,p,root='https://rintokukdx.github.io/horror-game/'){if(!allowed(p)||!p.endsWith('.html'))throw Error('HTMLを選択してください');let html=working(repo,rev,paths,changes,p);if(html===null)throw Error('画面が見つかりません');if(!['https://rintokukdx.github.io/horror-game/','https://rintokukdx.github.io/bakusoku/'].includes(root))throw Error('対象外');const resolve=u=>{if(!u||/^(?:[a-z]+:|\/\/|#)/i.test(u))return null;const v=new URL(u,root+p);if(!v.href.startsWith(root))return null;return decodeURIComponent(v.pathname.slice(new URL(root).pathname.length))};
  // Inline local classic scripts and styles from the saved tree. External modules/assets use public fallback; no privileged origin.
  html=html.replace(/<script\b([^>]*?)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!allowed(q))return all;const mod=/\btype\s*=\s*["']module/i.test(a+b);
  if(mod&&!['assets/board3d/board3d.js','assets/model3d/chara3d.js','assets/model3d/weapon-hold.js'].includes(q))return all;
  const c=working(repo,rev,paths,changes,q);return c===null?all:'<script'+a+b+'>'+previewScript(q,c,root,mod).replace(/<\/script/gi,'<\\/script')+'</script>'});
  html=html.replace(/<link\b([^>]*?)\bhref\s*=\s*["']([^"']+)["']([^>]*)>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!q.endsWith('.css')||!allowed(q)||!/\brel\s*=\s*["']stylesheet/i.test(a+b))return all;const c=working(repo,rev,paths,changes,q);return c===null?all:'<style>'+c.replace(/<\/style/gi,'<\\/style')+'</style>'});
- const policy="default-src 'none'; script-src 'unsafe-inline' https://rintokukdx.github.io https://cdn.jsdelivr.net https://unpkg.com; style-src 'unsafe-inline' https://rintokukdx.github.io; img-src data: blob: https://rintokukdx.github.io; font-src https://rintokukdx.github.io data:; media-src https://rintokukdx.github.io blob:; connect-src https://rintokukdx.github.io; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri https://rintokukdx.github.io";
+ if(p==='tools/battle3d-sample.html'&&root.endsWith('/horror-game/')){
+  const tag=/<script\s+type=["']importmap["']>\s*\{"imports":\{"three":"\.\.\/assets\/lib\/three\/build\/three\.module\.min\.js"\}\}\s*<\/script>/;
+  if(!tag.test(html))throw Error('戦闘の3D参照先が変わったため版を固定できません');
+  html=html.replace(tag,()=>battleImports(repo,rev,paths,changes,root));
+ }
+ const policy="default-src 'none'; script-src 'unsafe-inline' blob: https://rintokukdx.github.io https://cdn.jsdelivr.net https://unpkg.com; style-src 'unsafe-inline' https://rintokukdx.github.io; img-src data: blob: https://rintokukdx.github.io; font-src https://rintokukdx.github.io data:; media-src https://rintokukdx.github.io blob:; connect-src blob: https://rintokukdx.github.io; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri https://rintokukdx.github.io";
  const prefix='<meta http-equiv="Content-Security-Policy" content="'+policy+'"><base href="'+root+p+'"><script>('+monitorDraft.toString()+')()</script>';
  return /<head\b[^>]*>/i.test(html)?html.replace(/<head\b[^>]*>/i,x=>x+prefix):prefix+html;
 }
