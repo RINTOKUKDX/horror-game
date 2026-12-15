@@ -26,3 +26,27 @@ body.integrated-adjustment:not(.playing) #preview-caption{display:block}
 #progress summary{padding:13px 0;cursor:pointer;color:#ebd09a}
 #progress [hidden]{display:none!important}
 #progress p{overflow-wrap:anywhere}
+#review-tools:not([hidden]){display:flex;gap:4px;align-items:center;justify-content:space-around}
+#review-tools button,#review-stop{min-height:42px;font-size:13px;padding:6px;white-space:nowrap}
+#review-stop,#review-chat{background:#235946;color:white}
+#review-photo:enabled{background:#e1c89a;color:#211c13}
+#tune-dialog[data-review=mark] #tune-save,#tune-dialog[data-review=mark] #tune-controls,#tune-dialog[data-review=mark] #tune-tray>.studio-row,#tune-dialog[data-review=mark] .tune-bar{display:none}
+#tune-dialog[data-review=mark] #tune-tray,#tune-dialog[data-review=play] #tune-tray{flex:0 0 48px}
+#tune-dialog[data-review=play] #tune-controls,#tune-dialog[data-review=play] #tune-tray>.studio-row{display:none}
+#tune-dialog[data-review=mark]>.studio-row,#tune-dialog[data-review=play]>.studio-row{height:46px}
+#tune-dialog:is([data-review=play],[data-review=mark]) .tune-body{flex-direction:column}
+#tune-dialog:is([data-review=play],[data-review=mark]) #tune-tray{width:100%;max-height:none}
+.tune-bar button{white-space:nowrap;min-width:38px;font-size:13px}
+.tune-bar{overflow-x:auto;min-height:44px}
+
+body.review-chat[data-mode="chat"] header #close-chat{display:inline-block!important}
+#review-wide,#review-float,#tune-dialog[data-review=play] #tune-save{display:none}
+#tune-dialog[data-review=play] #review-wide,#tune-dialog.review-wide[data-review=mark] #review-wide{display:block}
+#tune-dialog.review-wide[open]{padding:0;gap:0}
+#tune-dialog.review-wide .tune-body{position:absolute;inset:0}
+#tune-dialog.review-wide #tune-screen{border-radius:0}
+#tune-dialog.review-wide[data-review=play]>.studio-row,#tune-dialog.review-wide[data-review=play] #tune-tray{display:none}
+#tune-dialog.review-wide[data-review=play] #review-float{display:block;position:fixed;z-index:5;top:calc(50% - 22px);right:max(8px,env(safe-area-inset-right));width:72px;height:44px;padding:0;touch-action:none;user-select:none;background:#11221edd;border:1px solid #83bfaa;border-radius:24px;color:#edfff9}
+#tune-dialog.review-wide[data-review=mark]>.studio-row,#tune-dialog.review-wide[data-review=mark] #tune-tray{position:absolute;left:0;right:0;z-index:3;background:#121a19ee;padding:4px;box-sizing:border-box}
+#tune-dialog.review-wide[data-review=mark]>.studio-row{top:0}
+#tune-dialog.review-wide[data-review=mark] #tune-tray{bottom:0}

@@ -63,7 +63,9 @@ function handle({b,s,dir,repo,source,target,tickets,save}){
  const digest=Core.hash([k,page,html,source.revision,changes.map(x=>x.resultHash)]);
  if(b.op==='open'){
   const rows=read(html);
-  const preview=Multi.previewPage(repo,source.revision,paths,changes,page,target.root).replace(block,'');
+  const clock=fs.readFileSync(path.join(__dirname,'review-clock.js'),'utf8');
+  const preview=Multi.previewPage(repo,source.revision,paths,changes,page,target.root).replace(block,'')
+   .replace(/<script>/i,()=>'<script>'+clock+'</script><script>');
   const runtime=fs.readFileSync(path.join(__dirname,'tune-frame.js'),'utf8');
   const script='<script>('+runtime+')('+apply.toString()+','+JSON.stringify(rows)+')</script>';
   return {page,rows,digest,orientation:loc.t.preferredOrientation||pv.mode,url:tickets.issue(preview+script)};

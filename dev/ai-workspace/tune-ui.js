@@ -1,12 +1,59 @@
 'use strict';
 window.TuneUI=(()=>{
- const $=id=>document.getElementById(id),box=$('tune-dialog'),frame=$('tune-screen'),controls=$('tune-controls');
+ const $=id=>document.getElementById(id),box=$('tune-dialog'),controls=$('tune-controls');
+ let frame=$('tune-screen');
+ function newFrame(src){
+  const fresh=frame.cloneNode(false);
+  if(src)fresh.src=src;else fresh.removeAttribute('src');
+  frame.replaceWith(fresh);frame=fresh;
+ }
  let current,port,k,rows,parts=[],ranges=[],events=[],mode='pick',last='',watch=0;
  const pending=new Map();
+ let photo='',handing=false;
+ function markState(m){
+  if(!m.ready)return;
+  photo=typeof m.image==='string'&&m.image.length<1800000&&/^\x2f9j\x2f[A-Za-z0-9+/=]+$/.test(m.image)?m.image:'';
+  const marked=parts.length>0;
+  $('review-chat').disabled=!marked;$('review-photo').disabled=!marked||!photo;
+  info(!marked?'止めた画面をタップ。中心からドラッグで丸を広げます':photo?'画像付きはゲームの描画部分と○を添付します':'○の位置と操作記録を渡せます。画像は取得できません');
+ }
  const info=t=>$('tune-state').textContent=t;
+ const floating=$('review-float');
+ let drag=null,dragged=false;
+ function wide(on){
+  box.classList.toggle('review-wide',on);
+  $('review-wide').textContent=on?'縮小':'拡大';
+  floating.style.left='';floating.style.top='';drag=null;
+ }
+ $('review-wide').onclick=()=>{
+  if(mode==='mark')choose('play');
+  wide(!box.classList.contains('review-wide'));
+ };
+ floating.onpointerdown=e=>{
+  if(!e.isPrimary)return;
+  const r=floating.getBoundingClientRect();drag={x:e.clientX,y:e.clientY,l:r.left,t:r.top};
+  dragged=false;floating.setPointerCapture(e.pointerId);
+ };
+ floating.onpointermove=e=>{
+  if(!drag||!e.isPrimary)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(!dragged&&Math.hypot(dx,dy)<5)return;
+  dragged=true;
+  floating.style.left=Math.max(4,Math.min(innerWidth-floating.offsetWidth-4,drag.l+dx))+'px';
+  floating.style.top=Math.max(4,Math.min(innerHeight-floating.offsetHeight-4,drag.t+dy))+'px';
+ };
+ floating.onpointerup=floating.onpointercancel=()=>{drag=null};
+ floating.onclick=e=>{if(!dragged||e.detail===0)choose('mark')};
+ window.addEventListener('resize',()=>{floating.style.left='';floating.style.top=''});
  function post(data){port?.postMessage(data)}
  function choose(v){
-  mode=v;last='';controls.replaceChildren();parts=[];
+  if(handing)return;
+  mode=v;last='';photo='';
+  box.dataset.review=v==='mark'?'mark':v==='play'?'play':'';
+  $('review-tools').hidden=v!=='mark';
+  $('review-chat').disabled=$('review-photo').disabled=true;
+  if(v==='mark')info('停止中…');
+  controls.replaceChildren();parts=[];
   for(const b of box.querySelectorAll('[data-tool]'))b.setAttribute('aria-pressed',String(b.dataset.tool===mode));
   post({mode});
  }
@@ -47,6 +94,7 @@ window.TuneUI=(()=>{
   for(const v of ranges)slider(v.label,'value',v.min,v.max,v.step,v.value,[v.selector]);
  }
  async function open(){
+  wide(false);box.dataset.review='';
   k=stream;current=null;rows=[];parts=[];events=[];ranges=[];last='';
   $('tools-menu').open=false;
   controls.replaceChildren();info('画面を準備中…');box.showModal();$('tune-save').disabled=true;
@@ -55,6 +103,7 @@ window.TuneUI=(()=>{
    const r=await api('/api/tune',{stream:k,op:'open'});
    if(request!==watch||!box.open)return;
    current=r;rows=structuredClone(r.rows);box.dataset.wide=r.orientation==='landscape'?'yes':'no';
+   newFrame(r.url);
    frame.onload=()=>{
     if(!box.open||request!==watch)return;
     const channel=new MessageChannel();port?.close();port=channel.port1;
@@ -63,20 +112,42 @@ window.TuneUI=(()=>{
      if(m.ranges)ranges=m.ranges;
      if(m.mode!==mode)return;
      if(m.parts){rows=m.rows;parts=m.parts;events=m.events}
+     if(mode==='mark'){markState(m);return}
      $('tune-save').disabled=false;refreshControls();
     };
     frame.contentWindow.postMessage('studio-tune','*',[channel.port2]);choose('pick');
     setTimeout(()=>{if(request===watch&&$('tune-save').disabled)info('画面に接続できません。開き直してください')},5000);
    };
-   frame.src=r.url;
+
   }catch(e){info(e.message)}
  }
  $('tune-open').onclick=open;$('tune-menu').onclick=open;
  $('tune-close').onclick=()=>box.close();
- box.onclose=()=>{watch++;frame.onload=null;frame.removeAttribute('src');port?.close();port=null};
+ box.onclose=()=>{photo='';watch++;frame.onload=null;newFrame(null);port?.close();port=null};
  $('tune-reset').onclick=()=>{if(!current)return;rows=structuredClone(current.rows);post({rows});refreshControls(true)};
  $('tune-clear').onclick=()=>{rows=[];post({rows});refreshControls(true)};
+ $('review-resume').onclick=()=>choose('play');
+ async function chatWithMark(includeImage){
+  if(handing||mode!=='mark'||!current||!parts.length||k!==stream||!box.open)return;
+  const selected={page:current.page,parts,events},owner=k,id=watch;
+  if(includeImage){
+   if(!photo||window.Attachments.busy()||window.Attachments.ids(k).length>=3)return info('画像を添付できません。位置だけでも相談できます');
+   handing=true;info('画像を添付中…');
+   try{
+    const meta=await api('/api/attachment',{stream:owner,name:'review-circle.jpg',data:photo});
+    if(id!==watch||!box.open||owner!==stream)return;
+    window.Attachments.pick(owner,meta);
+   }catch{info('画像を添付できません。位置だけでも相談できます');return}
+   finally{handing=false}
+  }
+  pending.set(owner,selected);box.close();view('chat');sync();
+  $('message').placeholder='○の位置をどう変えたいですか？';
+  $('message').focus();
+ }
+ $('review-chat').onclick=()=>chatWithMark(false);
+ $('review-photo').onclick=()=>chatWithMark(true);
  $('tune-ask').onclick=()=>{
+  if(mode==='mark')return chatWithMark(false);
   if(!current||!parts.length&&!events.length)return info('画面をタップするか、試遊してください');
   pending.set(k,{page:current.page,parts,events});
   box.close();view('chat');sync();$('message').focus();
@@ -96,6 +167,9 @@ window.TuneUI=(()=>{
   $('tune-menu').hidden=!linked||!$('tune-open').hidden;
   const selected=pending.get(stream);
   $('tune-target').hidden=!selected;
+  const marked=selected?.parts?.[0]?.label?.startsWith('○ ');
+  document.body.classList.toggle('review-chat',!!marked);
+  $('message').placeholder=marked?'○の位置をどう変えたいですか？':'メッセージを入力';
   $('tune-target').textContent=selected?'対象：'+(selected.parts.map(x=>x.label).join('、').slice(0,34)||'操作記録')+' ×':'';
  }
  $('tune-target').onclick=()=>{pending.delete(stream);sync()};

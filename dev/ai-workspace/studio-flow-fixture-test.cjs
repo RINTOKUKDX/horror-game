@@ -218,6 +218,29 @@ async function run(){
  await page.locator('#tune-open').click();
  await page.locator('#tune-save:enabled').waitFor();
  const embedded=page.frameLocator('#tune-screen');
+ await page.locator('[data-tool=play]').click();
+ const frame=await (await page.locator('#tune-screen').elementHandle()).contentFrame();
+ await frame.evaluate(()=>{
+  const canvas=document.createElement('canvas');canvas.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none';
+  document.body.append(canvas);const c=canvas.getContext('2d');window.ticks=0;
+  function draw(){window.ticks++;c.fillStyle='gold';c.fillRect(0,0,canvas.width,canvas.height);requestAnimationFrame(draw)}
+  draw();
+ });
+ await page.locator('#review-wide').click();
+ await page.locator('#review-float').click();
+ await page.waitForFunction(()=>document.querySelector('#tune-state').textContent.includes('タップ'));
+ const beforeFreeze=await frame.evaluate(()=>window.ticks);
+ const screenRect=await page.locator('#tune-screen').boundingBox();
+ await page.touchscreen.tap(screenRect.x+screenRect.width/2,screenRect.y+screenRect.height/2);
+ await page.locator('#review-photo:enabled').waitFor();
+ assert.equal(await frame.evaluate(()=>window.ticks),beforeFreeze);
+ await page.locator('#review-resume').click();
+ await frame.waitForFunction(n=>window.ticks>n,beforeFreeze);
+ await frame.evaluate(()=>document.querySelector('canvas').remove());
+ await page.locator('#review-float').click();
+ await page.locator('#review-wide').click();
+ await page.locator('[data-tool=pick]').click();
+ console.log('PASS: pause, screen position, photo readiness and resume');
  const btn=await embedded.locator('#start').boundingBox();assert(btn);
  await page.mouse.move(btn.x+8,btn.y+8);await page.mouse.down();await page.mouse.move(btn.x+28,btn.y+8,{steps:4});await page.mouse.up();
  await page.locator('[data-prop=x]').waitFor();
@@ -229,7 +252,14 @@ async function run(){
  await page.locator('#tune-dialog').waitFor({state:'hidden'});
  assert.equal((await ok('tune',{stream,op:'open'})).rows.find(x=>x.sel==='body').light,75);
  await page.locator('#tools-menu summary').click();
- await page.locator('#history-open').click();
+ const openHistory=async()=>{
+  await page.locator('#tools-menu[open] #history-open').waitFor();
+  // Let the embedded game finish compositing below the menu before tapping.
+  await page.waitForTimeout(250);
+  await page.locator('#history-open').tap();
+  await page.locator('#progress[open]').waitFor();
+ };
+ await openHistory();
  await page.locator('#progress article').first().waitFor();
  const history=()=>ok('draft-history',{stream,op:'list'});
  const initial=await history(), undo={stream,id:initial.entries[0].id,head:initial.head,side:'before'};
@@ -247,7 +277,7 @@ async function run(){
  };
  await restore('変更前を見る');
  assert.equal((await ok('tune',{stream,op:'open'})).rows[0].x,15);
- await page.locator('#history-open').click();
+ await openHistory();
  await restore('この復元を取り消す');
  assert.equal((await ok('tune',{stream,op:'open'})).rows.find(x=>x.sel==='body').light,75);
  assert.equal((await history()).entries.length,initial.entries.length+2);

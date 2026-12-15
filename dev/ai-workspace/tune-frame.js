@@ -4,11 +4,14 @@
  const events=[],points=new Map(),ranges=new Map();
  const record=x=>{events.push(x.slice(0,130));if(events.length>10)events.shift()};
  const send=x=>port?.postMessage(x);
- const emit=()=>send({parts,rows,events,mode});
+ let image='',ready=false;
+ const emit=()=>send({parts,rows,events,mode,image,ready});
+ const circle=document.createElement('div');
+ circle.style.cssText='position:absolute;border:3px solid #ffdc69;box-shadow:0 0 0 2px #201916,inset 0 0 0 1px #201916;border-radius:50%;display:none;pointer-events:none;transform:translate(-50%,-50%)';
  const curtain=document.createElement('div'),rect=document.createElement('div'),ring=document.createElement('style');
  curtain.style.cssText='position:fixed;inset:0;z-index:2147483647;touch-action:none;background:transparent;display:none';
  rect.style.cssText='position:absolute;outline:2px solid #ffe1a5;background:#ffda7c30;display:none';
- curtain.append(rect);document.documentElement.append(curtain);document.head.append(ring);
+ curtain.append(rect,circle);document.documentElement.append(curtain);document.head.append(ring);
  function sel(el){
   let s='',depth=0;
   for(;el&&el!==document.body;el=el.parentElement){
@@ -46,8 +49,13 @@
   window.removeEventListener('message',connect);port=e.ports[0];
   port.onmessage=({data:m})=>{
    if(m.mode){
+    if(mode==='mark')window.studioReview.resume();
+    image='';circle.style.display='none';rect.style.display='none';ready=false;
     if(m.mode!==mode){parts=[];ring.textContent=''}
     mode=m.mode;curtain.style.display=mode==='play'?'none':'block';points.clear();start=null;
+    if(mode==='mark'){
+     window.studioReview.freeze(()=>{ready=true;emit()});return;
+    }
     if(mode==='screen'){parts=[detail(document.body)];pick()}
     if(mode==='play')ring.textContent='';
     send({ranges:rangeList(),mode,parts,rows,events});
@@ -62,10 +70,23 @@
  document.addEventListener('click',e=>{
   if(mode==='play'&&e.target instanceof Element){const target=detail(e.target,e.clientX,e.clientY);record('タップ '+target.selector+' ('+target.x+'%, '+target.y+'%)');emit()}
  },true);
+ function mark(x,y,radius){
+  if(!ready)return;
+  const r=Math.max(16,Math.min(Math.min(innerWidth,innerHeight)*.4,radius));
+  Object.assign(circle.style,{display:'block',left:x+'px',top:y+'px',width:2*r+'px',height:2*r+'px'});
+  const target=document.elementsFromPoint(x,y).find(el=>el!==curtain&&!curtain.contains(el))||document.body;
+  const p=detail(target,x,y);p.label='○ '+p.label.slice(0,36)+'（半径 '+Math.round(r)+'px）';
+  parts=[p];image='';
+  try{image=window.studioReview.photo(x,y,r)}catch{}
+  record('指定位置 左から'+p.x+'% 上から'+p.y+'% ／ '+innerWidth+'×'+innerHeight);
+  emit();
+ }
+ window.addEventListener('resize',()=>{if(mode==='mark'){parts=[];image='';circle.style.display='none';emit()}});
  function distance(){const [a,b]=points.values();return Math.hypot(a.x-b.x,a.y-b.y)}
  curtain.onpointerdown=e=>{
   curtain.setPointerCapture(e.pointerId);
   const x=e.clientX,y=e.clientY;points.set(e.pointerId,{x,y});
+  if(mode==='mark'){if(points.size===1)start={x,y};return}
   if(points.size===2&&start){start.distance=Math.max(1,distance());return}
   if(points.size!==1)return;
   if(mode==='pick'||mode==='multi'){
@@ -83,6 +104,10 @@
  curtain.onpointermove=e=>{
   if(!start||!points.has(e.pointerId))return;
   const x=e.clientX,y=e.clientY;points.set(e.pointerId,{x,y});
+  if(mode==='mark'){
+   const r=Math.max(16,Math.min(Math.min(innerWidth,innerHeight)*.4,Math.hypot(x-start.x,y-start.y)));
+   Object.assign(circle.style,{display:'block',left:start.x+'px',top:start.y+'px',width:r*2+'px',height:r*2+'px'});return;
+  }
   if(mode==='area'){
    Object.assign(rect.style,{display:'block',left:Math.min(x,start.x)+'px',top:Math.min(y,start.y)+'px',width:Math.abs(x-start.x)+'px',height:Math.abs(y-start.y)+'px'});return;
   }
@@ -97,6 +122,10 @@
   draw();
  };
  curtain.onpointerup=curtain.onpointercancel=e=>{
+  if(mode==='mark'&&start&&e.type==='pointerup'&&points.size===1){
+   const d=Math.hypot(e.clientX-start.x,e.clientY-start.y);
+   mark(start.x,start.y,d<8?26:d);
+  }
   if(mode==='area'&&start){
    const r=rect.getBoundingClientRect();rect.style.display='none';
    parts=[...document.body.querySelectorAll('button,img,canvas,svg,input,[role=button],p,span,[data-studio-part]')].filter(el=>{
