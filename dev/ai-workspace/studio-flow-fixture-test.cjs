@@ -37,14 +37,30 @@ if(a.includes('rev-parse'))console.log('a'.repeat(40));
 if(a.includes('show'))console.log('# 正式資料 テスト');
 if(a.includes('ls-tree'))console.log('');`);
 fake('claude',String.raw`const a=process.argv;if(a.includes('auth')){console.log(JSON.stringify({loggedIn:true,authMethod:'claude.ai',apiProvider:'firstParty'}));process.exit(0)}
-const t=require('fs').readFileSync(0,'utf8');console.log(t.includes('独立検査')?'確認OK':'相談');`);
+const t=require('fs').readFileSync(0,'utf8');
+if(a.includes('stream-json')){
+ const parts=JSON.parse(t).message.content;
+ const png=Buffer.from(parts[0].source.data,'base64');
+ if(parts[0].source.media_type!=='image/png'||!parts[1].text.includes('2行4列'))throw Error('missing image');
+ const pixels=require('node:zlib').inflateSync(png.subarray(41,41+png.readUInt32BE(33)));
+ let answer='';
+ for(const y of [56,168])for(const x of [56,168,280,392]){
+  const pos=y*(448*3+1)+1+x*3;
+  answer+=pixels[pos+2]>200?'B':pixels[pos]>200?pixels[pos+1]>200?'Y':'R':'G';
+ }
+ if(parts[1].text.includes(answer))throw Error('answer in prompt');
+ console.log(JSON.stringify({type:'result',subtype:'success',result:answer}));
+}else console.log(t.includes('独立検査')?'確認OK':'相談');`);
 fake('codex',String.raw`const fs=require('node:fs'),a=process.argv,h=process.env.HOME;
 if(a.includes('login')){console.log('Logged in using ChatGPT');process.exit(0)}
 if(a.includes('--version')){console.log('codex-cli 0.177.4');process.exit(0)}
 if(a.includes('app-server')){
  const denied=fs.existsSync(h+'/denied');
- const replies=[null,{}, {account:{type:'chatgpt',planType:'plus'}},{ordinaryUsageAllowed:!denied,rateLimits:{primary:{usedPercent:denied?100:20},credits:{hasCredits:false,unlimited:false}}},{data:[{model:'gpt-6.3-astra',hidden:false,supportedReasoningEfforts:[{reasoningEffort:'medium'}]}]}];
- require('readline').createInterface({input:process.stdin}).on('line',line=>{const {id}=JSON.parse(line);if(id)console.log(JSON.stringify({id,result:replies[id]}))});
+ const replies=[null,{}, {account:{type:'chatgpt',planType:'plus'}},{ordinaryUsageAllowed:!denied,rateLimits:{primary:{usedPercent:denied?100:20,windowDurationMins:300,resetsAt:2000000000},secondary:{usedPercent:31,windowDurationMins:10080},credits:{hasCredits:false,unlimited:false}}},{data:[{model:'gpt-6.3-astra',hidden:false,supportedReasoningEfforts:[{reasoningEffort:'medium'}]}]}];
+ require('readline').createInterface({input:process.stdin}).on('line',line=>{const {id,method,params}=JSON.parse(line);
+  if(!id)return;
+  const result=method==='model/list'?(params.cursor==='next'?replies[4]:{data:[],nextCursor:'next'}):replies[id];
+  console.log(JSON.stringify({id,result}))});
 }else{
  const t=fs.readFileSync(0,'utf8');
  if(t.includes('スマホ専用の制作AIの画面だけ'))console.log(JSON.stringify({edits:[{file:'ui.css',old:'color-scheme:dark',new:'color-scheme:dark;letter-spacing:1px'}]}));
@@ -125,7 +141,9 @@ async function run(){
  const stream='map',turn=crypto.randomUUID();
  const meta=await ok('attachment',{stream,name:'art.png',data:png.toString('base64')});
  await ok('astra',{enabled:true});
- assert((await ok('plan-check',{stream})).ok);
+ const plan=await ok('plan-check',{stream});
+ assert(plan.ok&&plan.enabled);assert.equal(plan.version,'0.177.4');
+ assert.deepEqual(plan.quota,[{slot:1,used:20,minutes:300,reset:2000000000000},{slot:2,used:31,minutes:10080}]);
  await ok('send',{stream,id:turn,ai:'chatgpt',message:'覚えて：光る森\n画面を作って',attachments:[meta.id],art:{id:meta.id}});
  const state=()=>ok('state'),job=async()=>(await state()).gameDraft.jobs.map;
  await until(async()=>{const x=(await state()).streams.map.turns.at(-1);if(x.status==='failed')throw Error(x.reply);return x.status==='done'});
@@ -147,6 +165,20 @@ async function run(){
  assert.equal((await fetch(host+'/api/check-image?stream=battle&id='+saved.image,{headers:{Cookie:cookie}})).status,404);
  assert.equal((await fetch(host+'/api/check-image?stream=map&id='+saved.image,{headers:{Cookie:cookie}})).status,200);
  assert.equal((await ok('vision-proof',{stream,ai:'chatgpt'})).matched,false);
+ async function follow(message,extra={}){
+  const id=crypto.randomUUID();
+  await ok('send',{id,message,stream,ai:'chatgpt',...extra});
+  return until(async()=>{const x=(await state()).streams.map.turns.find(t=>t.id===id);if(x?.status==='failed')throw Error(x.reply);return x?.status==='done'&&x});
+ }
+ const yes=await follow('それでお願いします');
+ assert.deepEqual(yes.forImplementation,[meta.id]);assert.equal(yes.art.id,meta.id);
+ const no=await follow('それで、その画像はいらない');
+ assert(!no.forImplementation&&!no.attachments&&!no.art);
+ const yesAgain=await follow('その画像を参考にして');
+ assert.equal(yesAgain.attachments[0].id,meta.id);
+ const off=await follow('それでお願いします',{reuse:false});
+ assert(!off.forImplementation&&!off.attachments);
+ console.log('PASS: scoped image handoff and explicit refusal for both chat and implementation');
  const current=await ok('tune',{stream,op:'open'});
  assert.equal((await request('tune',{stream,op:'save',digest:'stale',rows:[]})).status,400);
  await ok('tune',{stream,op:'save',digest:current.digest,rows:[{sel:'#start',x:15}]});
@@ -189,7 +221,16 @@ async function run(){
  await page.locator('#tools-menu summary').click();
  await page.locator('#tools-menu[open] #studio-open').waitFor();
  // Wait for Chromium to composite the menu above the sandboxed game frame.
- await page.waitForTimeout(250);await page.locator('#studio-open').click();await page.locator('#lab-open').click();
+ await page.waitForTimeout(250);await page.locator('#studio-open').click();
+ await page.locator('#plan-probe').click();
+ await page.waitForFunction(()=>document.querySelector('#plan-result').textContent.includes('使用済み 20%'));
+ assert.match(await page.locator('#plan-result').textContent(),/7日枠.*31%/);
+ await page.locator('#studio-tools summary').filter({hasText:'画像の読み取り検査'}).click();
+ await page.locator('#vision-claude').click();
+ await page.waitForFunction(()=>document.querySelector('#vision-result').textContent.includes('8マスの色と順番が一致'));
+ assert.match(await page.locator('#vision-result').textContent(),/Astra.*正解と一致しません/);
+ console.log('PASS: two quota windows and simultaneous results for mock GPT failure and mock Claude PNG decoding');
+ await page.locator('#lab-open').click();
  await page.frameLocator('#lab-screen').locator('#workspace').waitFor({state:'visible'});
  assert.deepEqual(errors,[]);
  console.log('PASS: stale save blocked, actual mobile editor save, opaque lab with mock data only');

@@ -42,8 +42,12 @@ let ff=true;try{execFileSync('ffmpeg',['-version'],{stdio:'ignore'})}catch(_){ff
  const turns=[{status:'done',image}];
  assert.deepEqual(Store.references(turns,'別の相談です'),[]);
  assert.deepEqual(Store.references(turns,'前の画像は使わない'),[]);
+ for(const q of ['その画像はいらない','さっきの画像は使わなくていい','そのイラストはなしで','前の写真は参照しないで','この画像を送らないで','その画像を外して']){
+  assert.deepEqual(Store.references(turns,q),[],q);
+ }
  const ids=Store.references(turns,'生成した画像に合わせて');
  assert.deepEqual(ids,[image.id]);
+ assert.deepEqual(Store.references(turns,'その画像の背景を抜きたい'),ids);
  assert.throws(()=>A.resolve('other',ids),/不一致/);
  const {images}=A.input('tab',ids,d);
  const msg=JSON.parse(AI.payload('claude','質問',images));
@@ -61,6 +65,9 @@ let ff=true;try{execFileSync('ffmpeg',['-version'],{stdio:'ignore'})}catch(_){ff
  assert(Astra.check(account,usage,{data:[]}));
  assert(Astra.check({type:'apiKey'},usage,catalog));
  assert(Astra.check(account,{...usage,ordinaryUsageAllowed:null},catalog));
+ assert(Astra.check(account,{...usage,rateLimits:{...usage.rateLimits,spendControlReached:true}},catalog));
+ assert.deepEqual(Astra.windows({primary:{usedPercent:120},secondary:{usedPercent:null}}),[]);
+ assert.deepEqual(Astra.windows({primary:{usedPercent:0,resetsAt:null,secret:'hidden'}}),[{slot:1,used:0}]);
  usage.rateLimits.credits.hasCredits=true;
  assert(Astra.check(account,usage,catalog));
  console.log('PASS: isolated image references, provider payloads and Astra plan checks (fixtures)');

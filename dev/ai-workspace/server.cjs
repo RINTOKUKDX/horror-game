@@ -15,7 +15,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.19.0',PORT=8765;
+const VERSION='0.19.1',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -446,7 +446,7 @@ const srv=http.createServer(async(req,res)=>{
     const v=spawnSync('codex',['--version'],{env,cwd:work,encoding:'utf8',timeout:4000});
     const version=v.stdout?.match(/\d+\.\d+\.\d+/)?.[0]||'不明';
     const response=await Astra.probe(env,work);
-    return send(res,200,{...response,version});
+    return send(res,200,{...response,version,enabled:!!s.astra});
    }
    if(route==='/api/concept'){
     const t=s.streams[k].turns.find(x=>x.id===b.turn&&x.concept&&x.status==='done'&&x.image);
@@ -582,7 +582,7 @@ const srv=http.createServer(async(req,res)=>{
  if(!refs.length&&b.kind!=='image'&&b.reuse!==false)refs=attachments.resolve(b.stream,Attachments.references(s.streams[b.stream].turns,b.message))
  }catch(e){return send(res,400,{error:Attachments.reason(e)})}if(b.art&&!refs.some(a=>a.id===b.art.id&&['png','jpeg'].includes(a.kind)))return send(res,400,{error:'素材にする画像を添付してください'});
  const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;r.turn.status='queued';if(typeof b.page==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(b.page))r.turn.page=b.page;if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;r.turn.ai=ai;
- if(!refs.length&&!b.kind&&/^(それで|そのまま|それを|その案で|その方向で|引き続き|続き|さっきの案|実装して|お願いします)/.test(r.turn.user)&&!/画像なし|画像不要|画像は使わ|別の/.test(r.turn.user)){
+ if(!refs.length&&b.reuse!==false&&!b.kind&&!Attachments.declines(r.turn.user)&&/^(それで|そのまま|それを|その案で|その方向で|引き続き|続き|さっきの案|実装して|お願いします)/.test(r.turn.user)&&!/別の/.test(r.turn.user)){
   const last=s.streams[b.stream].turns.slice(0,-1).findLast(x=>!x.kind&&x.status==='done');
   if(last){r.turn.forImplementation=last.attachments?.filter(a=>['png','jpeg','video'].includes(a.kind)).map(a=>a.id)??last.forImplementation;
    if(last.target)r.turn.target=last.target;

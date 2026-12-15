@@ -11,6 +11,7 @@ window.StudioTools=(()=>{
   const a=choices.get(stream);
   if(a&&!a.concept&&!a.sprite&&!window.Attachments.ids(stream).includes(a.art?.id))choices.delete(stream);
   const v=choices.get(stream);
+  $('image-options').value=v?.concept?'concept':v?.sprite?'sprite':'normal';
   $('art-target').hidden=!v?.art;
   $('art-target').textContent=v?.art?'ゲーム素材に使う'+(v.art.transparent?'（緑を透過）':'')+' ×':'';
  }
@@ -75,7 +76,16 @@ window.StudioTools=(()=>{
  $('plan-probe').onclick=async e=>{
   const b=e.currentTarget;b.disabled=true;
   const el=$('plan-result');el.textContent='契約枠を確認中…';
-  try{const x=await api('/api/plan-check',{stream});el.textContent='Codex '+x.version+'　'+(x.ok?'Astraの標準推論が契約枠で利用できます':x.reason)}
+  try{
+   const x=await api('/api/plan-check',{stream});
+   const lines=['Codex '+x.version+'　Astra '+(x.enabled?'オン':'オフ'),x.ok?'Astraの標準推論が契約枠で利用できます':x.reason];
+   for(const q of x.quota||[]){
+    const n=q.minutes,label=!n?'枠'+q.slot:n%1440===0?n/1440+'日枠':n%60===0?n/60+'時間枠':n+'分枠';
+    const date=q.reset>Date.now()?new Date(q.reset).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+    lines.push(label+'　使用済み '+q.used+'%'+(date?'　更新予定 '+date:''));
+   }
+   el.textContent=lines.join('\n');
+  }
   catch(e){el.textContent=e.message}finally{b.disabled=false}
  };
  $('art-target').onclick=()=>{choices.delete(stream);sync()};
@@ -84,15 +94,26 @@ window.StudioTools=(()=>{
   else if(e.target.value==='sprite')choices.set(stream,{sprite:true});
   else choices.delete(stream);
  };
+ let visionResults={},visionBusy=false;
  function showVision(results={}){
-  $('vision-result').textContent=Object.entries(results).map(([p,x])=>(x.astra?'Astra':p==='claude'?'Claude':'GPT')+' '+new Date(x.at).toLocaleString('ja-JP')+' '+x.message).join('\n');
+  for(const [key,x] of Object.entries(results))if(!visionResults[key]||visionResults[key].at<=x.at)visionResults[key]=x;
+  if(visionBusy)return;
+  $('vision-result').textContent=Object.entries(visionResults).map(([p,x])=>(x.astra?'Astra':p==='claude'?'Claude':'GPT')+' '+new Date(x.at).toLocaleString('ja-JP')+' '+x.message).join('\n');
  }
  for(const ai of ['chatgpt','claude'])$('vision-'+ai).onclick=async e=>{
-  const b=e.currentTarget;b.disabled=true;$('vision-result').textContent='画像を照合中…';
+  if(visionBusy)return;
+  const buttons=[$('vision-chatgpt'),$('vision-claude')];
+  visionBusy=true;buttons.forEach(b=>b.disabled=true);
+  $('vision-result').textContent='画像を照合中…';
+  let error='';
   try{const r=await api('/api/vision-proof',{stream,ai});showVision({[ai]:r})}
-  catch(e){$('vision-result').textContent=e.message}finally{b.disabled=false}
+  catch(e){error=e.message}
+  finally{
+   visionBusy=false;buttons.forEach(b=>b.disabled=false);showVision();
+   if(error)$('vision-result').textContent=error+'\n'+$('vision-result').textContent;
+  }
  };
- function clear(k){choices.delete(k);$('image-options').value='normal';window.TuneUI.clear(k)}
+ function clear(k){choices.delete(k);if(k===stream)$('image-options').value='normal';window.TuneUI.clear(k)}
  function options(k,isImage){
   return isImage?{concept:$('image-options').value==='concept',sprite:$('image-options').value==='sprite'}:{target:window.TuneUI.get(k),art:choices.get(k)?.art};
  }
