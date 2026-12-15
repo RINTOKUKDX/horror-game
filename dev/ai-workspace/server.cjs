@@ -15,7 +15,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.19.1',PORT=8765;
+const VERSION='0.19.2',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -243,7 +243,7 @@ function implLog(k,text){implNote(k,text,{phase:'info'})}
 
 // v0.6.0 chat implement: save an AI change without the old review screen, report in the chat, then start the next waiting one.
 function acceptMulti(game,j,b){const target=Projects.target(s,j.stream),sourceRepo=Projects.repo(dir,target),source=Projects.latest(dir,s,j.stream);const paths=Multi.catalog(sourceRepo,source.revision);const changes=Multi.overlay(draftDir(),j.stream);const next=Multi.confirm(j,b,p=>Multi.working(sourceRepo,source.revision,paths,changes,p));Multi.save(path.join(dir,'game-drafts'),next);game.set(next);if(j.baseline){screens.retire(s.streams[j.stream]);s.streams[j.stream].baseline=j.baseline;}const located=R.locate(s.registry,j.stream),existing=R.preview(located.p,located.t).path||located.t.savedPreviewPath||s.draftPages?.[j.stream],pages=next.changes.filter(c=>c.path.endsWith('.html'));const selected=existing?pages.find(c=>c.path===existing)?.path:pages.length===1?pages[0].path:null;if(selected){s.draftPages??={};s.draftPages[j.stream]=selected}if(selected||j.baseline)save()}
-function implNote(k,reply,extra={}){const list=s.streams[k]?.turns;if(!list||extra.job&&list.some(t=>t.job===extra.job&&t.phase===extra.phase))return;list.push({id:crypto.randomUUID(),kind:'impl',ai:'impl',user:'',status:'done',reply,at:new Date().toISOString(),...extra});s.streams[k].unread=true;try{save()}catch(_){broken=true}}
+function implNote(k,reply,extra={}){const list=s.streams[k]?.turns;if(!list||extra.job&&list.some(t=>t.job===extra.job&&t.phase===extra.phase))return;list.push({id:crypto.randomUUID(),kind:'impl',ai:'impl',user:'',status:'done',reply,at:new Date().toISOString(),...extra});M.markUnread(s.streams[k],list.at(-1));try{save()}catch(_){broken=true}}
 const bullet=a=>(a||[]).map(x=>'- '+x).join('\n');
 // v0.8.0: what the studio checked and what the AI said, shown under the implementation result.
 const agentText=x=>{const a=x?.agent;if(!a)return '';return (a.report?.length?'\n\n検査：\n'+a.report.join('\n'):'')+(a.ignored?.length?'\n\n対象外で保存しなかったファイル：'+a.ignored.slice(0,8).join('、'):'')+(a.removed?.length?'\n\n消されていたが元のまま残したファイル：'+a.removed.slice(0,8).join('、'):'')+(a.summary?.trim()?'\n\nAIのまとめ：\n'+a.summary.trim().slice(-800):'')};
@@ -541,7 +541,7 @@ const srv=http.createServer(async(req,res)=>{
  if(b.op==='archive'&&(implQ?.list(b.tab)?.length||['running','queued','waiting'].includes(games?.get(b.tab)?.get()?.status)))return send(res,409,{error:'制作処理が終わってからアーカイブしてください'});
  try{const next=structuredClone(s);next.registry=R.change(s.registry,b,'item-'+crypto.randomUUID());R.init(next);const prior=s;s=next;try{save()}catch(e){s=prior;broken=true;throw e}return send(res,200,{ok:true})}catch(e){return send(res,400,{error:broken?'保存失敗のため停止しました':e.message})}
  }
- if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||['running','queued'].includes(latest.status))return send(res,409,{error:'新しい返信があります'});s.streams[b.stream].unread=false;try{save()}catch(e){s.streams[b.stream].unread=true;broken=true;throw e};return send(res,200,{ok:true})}
+ if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||['running','queued'].includes(latest.status))return send(res,409,{error:'新しい返信があります'});const tab=s.streams[b.stream],old=tab.unreadIds;if(b.unreadCount!==undefined&&b.unreadCount!==(old?.length||0))return send(res,409,{error:'新しい返信があります'});tab.unread=false;tab.unreadIds=[];try{save()}catch(e){tab.unreadIds=old;tab.unread=true;broken=true;throw e};return send(res,200,{ok:true})}
  if(route==='/api/job-retry'&&req.method==='POST'){
   const b=await body(req);
   if(!games||broken||updating||publishing||queue.size>=queueLimit||!Multi.applies(s,b.stream)||occupied(b.stream+'|impl')||R.locate(s.registry,b.stream).t.archivedAt)return send(res,409,{error:'現在は再開できません'});
@@ -581,7 +581,7 @@ const srv=http.createServer(async(req,res)=>{
  let refs;try{refs=attachments.resolve(b.stream,b.attachments);
  if(!refs.length&&b.kind!=='image'&&b.reuse!==false)refs=attachments.resolve(b.stream,Attachments.references(s.streams[b.stream].turns,b.message))
  }catch(e){return send(res,400,{error:Attachments.reason(e)})}if(b.art&&!refs.some(a=>a.id===b.art.id&&['png','jpeg'].includes(a.kind)))return send(res,400,{error:'素材にする画像を添付してください'});
- const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);s.streams[b.stream].unread=false;r.turn.status='queued';if(typeof b.page==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(b.page))r.turn.page=b.page;if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;r.turn.ai=ai;
+ const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);r.turn.status='queued';if(typeof b.page==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(b.page))r.turn.page=b.page;if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;r.turn.ai=ai;
  if(!refs.length&&b.reuse!==false&&!b.kind&&!Attachments.declines(r.turn.user)&&/^(それで|そのまま|それを|その案で|その方向で|引き続き|続き|さっきの案|実装して|お願いします)/.test(r.turn.user)&&!/別の/.test(r.turn.user)){
   const last=s.streams[b.stream].turns.slice(0,-1).findLast(x=>!x.kind&&x.status==='done');
   if(last){r.turn.forImplementation=last.attachments?.filter(a=>['png','jpeg','video'].includes(a.kind)).map(a=>a.id)??last.forImplementation;
@@ -591,7 +591,7 @@ const srv=http.createServer(async(req,res)=>{
  if(b.target)r.turn.target=cleanTarget(b.target);
  if(b.art)r.turn.art={id:b.art.id,transparent:b.art.transparent===true};
  if(b.kind==='image'){r.turn.kind='image';r.turn.concept=b.concept===true;r.turn.sprite=b.sprite===true}try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
- used++;enqueue(b.stream,r.turn.id,()=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))throw Error(readyError(pv));turn.status='running';save();run(b.stream,turn,source)},error=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;s.streams[b.stream].unread=true;save()}},ai==='both'?Math.min(2,maxWorkers):1);return send(res,202,{ok:true})
+ used++;enqueue(b.stream,r.turn.id,()=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))throw Error(readyError(pv));turn.status='running';save();run(b.stream,turn,source)},error=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;M.markUnread(s.streams[b.stream],turn);save()}},ai==='both'?Math.min(2,maxWorkers):1);return send(res,202,{ok:true})
  }
  if(route==='/api/debate'&&req.method==='POST'){
  const b=await body(req);if(broken||updating)return send(res,503,{error:updating?'更新中です':'保存に失敗したため停止中です'});
@@ -600,7 +600,7 @@ const srv=http.createServer(async(req,res)=>{
  for(const pv of AI.PROVIDERS)if(!ready(pv))return send(res,403,{error:readyError(pv)});
  if(occupied(b.stream)||publishing)return send(res,409,{error:'同じタブで処理中、または公開中です'});if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});
  const r=M.prepare(s,b.stream,b.id,'（2つのAIで話し合い）'+(typeof b.how==='string'&&b.how.trim()?'\n進め方：'+b.how.trim().slice(0,1000):''));r.turn.status='queued';r.turn.ai='debate';r.turn.base=base.id;if(typeof b.how==='string'&&b.how.trim())r.turn.how=b.how.trim().slice(0,1000);try{save()}catch(_){list.pop();broken=true;return send(res,503,{error:'保存できないため中止しました'})}
- enqueue(b.stream,r.turn.id,()=>{const turn=list.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');for(const pv of AI.PROVIDERS)if(!ready(pv))throw Error(readyError(pv));turn.status='running';save();run(b.stream,turn,null)},error=>{const turn=list.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;s.streams[b.stream].unread=true;save()}},Math.min(2,maxWorkers));return send(res,202,{ok:true})
+ enqueue(b.stream,r.turn.id,()=>{const turn=list.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');for(const pv of AI.PROVIDERS)if(!ready(pv))throw Error(readyError(pv));turn.status='running';save();run(b.stream,turn,null)},error=>{const turn=list.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;M.markUnread(s.streams[b.stream],turn);save()}},Math.min(2,maxWorkers));return send(res,202,{ok:true})
  }
  return send(res,404,{error:'対象外の操作です'});
  }catch(_){if(!res.headersSent)send(res,400,{error:'操作できませんでした。入力・通信・保存状態を確認してください'});else res.end()}

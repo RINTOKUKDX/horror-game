@@ -2,8 +2,39 @@
 // Browser fixture only: no external preview, real account or production data.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),R=require('./registry.cjs'),M=require('./state.cjs');
 const state=M.fresh();const payload={version:'0.4.29',streams:state.streams,registry:state.registry,labels:R.labels(state.registry),remaining:null,projectSources:true,workers:{active:[],queued:[],limit:2,queueLimit:12},gameDraft:{jobs:{},publishing:false,draftPages:{},history:{},files:Object.fromEntries(Object.keys(state.streams).map(k=>[k,['auto']]))},implementation:null,broken:false,update:null};
-const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://localhost').pathname;if(p==='/api/state'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(payload))}if(p==='/api/attachment-manage'){res.setHeader('Content-Type','application/json');return res.end('{"items":[]}')}if(p.startsWith('/api/')){res.writeHead(400,{'Content-Type':'application/json'});return res.end('{"error":"fixture only"}')}const n=p==='/'?'index.html':p.slice(1);if(!/^[a-zA-Z0-9_.-]+$/.test(n)||!fs.existsSync(path.join(__dirname,n))){res.writeHead(404);return res.end()}res.setHeader('Content-Type',n.endsWith('.js')?'text/javascript':n.endsWith('.css')?'text/css':n.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(path.join(__dirname,n)))});
+const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://localhost').pathname;if(p==='/api/read'){
+ let body='';req.on('data',s=>body+=s);req.on('end',()=>{
+ const b=JSON.parse(body),tab=payload.streams[b.stream];
+ if(b.unreadCount===2&&b.turnId===tab.turns.at(-1).id){tab.unread=false;tab.unreadIds=[]}
+ res.setHeader('Content-Type','application/json');res.end('{}')});return
+}if(p==='/api/state'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(payload))}if(p==='/api/attachment-manage'){res.setHeader('Content-Type','application/json');return res.end('{"items":[]}')}if(p.startsWith('/api/')){res.writeHead(400,{'Content-Type':'application/json'});return res.end('{"error":"fixture only"}')}const n=p==='/'?'index.html':p.slice(1);if(!/^[a-zA-Z0-9_.-]+$/.test(n)||!fs.existsSync(path.join(__dirname,n))){res.writeHead(404);return res.end()}res.setHeader('Content-Type',n.endsWith('.js')?'text/javascript':n.endsWith('.css')?'text/css':n.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(path.join(__dirname,n)))});
 (async()=>{let browser;try{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('#streams button.active').click();await page.locator('#message').fill('fixture chat');await page.locator('#tools-menu summary').click();await page.locator('#open-edit').click();assert(await page.locator('#game-input').isHidden());await page.locator('#close-edit').click();await page.locator('#tools-menu summary').click();await page.locator('#attach-manage').click();await page.locator('#attach-library-panel').waitFor({state:'visible'});await page.locator('#attach-library-close').click();
 await page.evaluate(()=>document.fullscreenElement?document.exitFullscreen():null);await page.waitForTimeout(300);for(const size of [{width:320,height:640},{width:360,height:300},{width:780,height:360},{width:360,height:780}]){await page.setViewportSize(size);await page.waitForTimeout(750);const rect=await page.locator('#submit').boundingBox();assert(rect&&rect.x>=-1&&rect.x+rect.width<=size.width+1&&rect.y>=-1&&rect.y+rect.height<=size.height+1,JSON.stringify({size,rect}));}
+const tab=state.streams.evidence;
+const at=new Date().toISOString();
+tab.turns=[{id:'old',status:'done',user:'前回',reply:'既読の回答。'.repeat(220),at}];
+const {turn}=M.prepare(state,'evidence','unread-answer-001','今回の質問');
+M.finish(state,'evidence',turn.id,'done','最初の未読。'.repeat(280));
+const report={id:'unread-report',kind:'impl',status:'done',reply:'実装が完了しました',at};
+tab.turns.push(report);M.markUnread(tab,report);
+assert.deepEqual(tab.unreadIds,[turn.id,report.id]);
+await page.reload();
+await page.locator('#streams button.active').click();
+await page.locator('#chat .unread-gold').first().waitFor();
+await page.waitForTimeout(600);
+assert.equal(tab.unread,false);
+assert.equal(await page.locator('#chat .unread-gold').count(),2);
+assert.equal(await page.locator('#chat .user.unread-gold').count(),0);
+assert.equal(await page.locator('#chat .impl-note.unread-gold').count(),1);
+const top=await page.evaluate(()=>document.querySelector('#chat .unread-gold').getBoundingClientRect().top-document.querySelector('#chat').getBoundingClientRect().top);
+assert(top>=0&&top<30,'unread starts at '+top);
+await page.goBack();
+await page.locator('#streams button.active').waitFor({state:'visible'});
+await page.locator('#streams button.active').click();
+await page.locator('#chat').waitFor({state:'visible'});
+await page.waitForTimeout(400);
+assert.equal(await page.locator('#chat .unread-gold').count(),0);
+assert(await page.locator('#chat').evaluate(el=>el.scrollHeight-el.scrollTop-el.clientHeight<3));
+console.log('PASS: first unread reply, report, read acknowledgement, close and reopen');
 assert.deepEqual(errors,[]);console.log('PASS: mobile Chromium chat, publish screen without the old edit input (v0.6.0), shared library, portrait/landscape and reduced viewport submit visibility');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}})().catch(e=>{console.error(e);process.exitCode=1});
