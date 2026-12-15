@@ -1,5 +1,10 @@
 # AI制作 引き継ぎ台帳
 
+## 2026-12-15 JST　制作AI v0.19.2（本人依頼・ChatGPT担当）
+
+- vps-studio-preview の c109531f21fca5cfd26879fa932d4a2b97c5638e。未読の先頭表示と一時的な金色の強調を追加。ゲーム本体に変更なし。
+- [総合CI run 49432291361](https://github.com/RINTOKUKDX/horror-game/actions/runs/49432291361) は回帰・インストーラー両ジョブ合格。スマホ幅のChromiumで長い返信の先頭、未読の返信と実装報告の強調、閉じて再表示したときの解除と末尾表示を確認。本人のVPS適用と実機の見やすさは未確認。
+
 ## 2026-12-15 JST　制作AI v0.19.1（ChatGPT担当）
 
 - 本人からv0.19.0へのVPS更新完了報告あり。今回の修正版は vps-studio-preview の fca1ea7ce0656a56437484441af5daf3409fc98e。ゲーム本体は変更していない。
