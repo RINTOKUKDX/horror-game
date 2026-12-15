@@ -15,7 +15,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.19.4',PORT=8765;
+const VERSION='0.19.5',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -554,26 +554,7 @@ const srv=http.createServer(async(req,res)=>{
   }
   return send(res,202,{ok:true});
  }
- if(route==='/api/chat-implement'&&req.method==='POST'){
-  const b=await body(req,40000);if(broken||updating||!Object.hasOwn(s.streams,b.stream)||R.locate(s.registry,b.stream)?.t.archivedAt)return send(res,409,{error:'保存停止・更新中、または対象外です'});
-  const t=s.streams[b.stream].turns.find(x=>x.id===b.turn);if(!t||t.status!=='done'||t.kind==='impl')return send(res,409,{error:'対象の回答が見つかりません'});
-  if(b.op!=='start'||'impl' in b||'re' in b||'no' in b)return send(res,400,{error:'画面を再読み込みしてください'});
-  if(t.kind||t.picks||t.implemented||s.streams[b.stream].turns.findLast(x=>x.kind!=='impl')!==t)return send(res,409,{error:'最新の未実装の回答から開始してください'});
-  if(!games||!implQ||!Multi.applies(s,b.stream))return send(res,400,{error:'このタブは実装に対応していません'});
-  const j=games.get(b.stream).get();
-  if(['planned','review'].includes(j?.status))return send(res,409,{error:'「公開・履歴」で現在の変更案を保存または取り消してください'});
-  if(implQ.list(b.stream).length>=5)return send(res,429,{error:'実装の順番待ちが満員です'});
-  const task=CI.approved(t),images=t.forImplementation??(t.attachments||[]).filter(a=>['png','jpeg','video'].includes(a.kind)).map(a=>a.id);
-  const ai=Core.route(b.ai==='auto'?'auto':b.ai==='claude'?'claude':'chatgpt',task.request,!!images.length,b.ai==='auto'&&claudeLogin().ok);
-  if(!ready(ai))return send(res,403,{error:readyError(ai)});
-  t.implemented=true;
-  try{save()}catch(_){delete t.implemented;broken=true;return send(res,503,{error:'保存できないため中止しました'})}
-  try{implQ.push(b.stream,{turn:t.id,ai,smart:b.ai==='auto',art:t.art,target:t.target,images,...task,at:new Date().toISOString()})}
-  catch{delete t.implemented;broken=true;save();return send(res,503,{error:'実装の待機記録を保存できません'})}
-  if(['queued','running','waiting'].includes(j?.status))implNote(b.stream,'前の実装が終わったら始めます（順番待ち）\n'+bullet(task.items),{phase:'wait'});
-  setImmediate(()=>startNext(b.stream));
-  return send(res,200,{ok:true})
- }
+ if(route==='/api/chat-implement'&&req.method==='POST')return send(res,409,{error:'画面を再読み込みし、チャットから依頼してください'});
  if(route==='/api/worker-cancel'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream)||updating||broken)return send(res,400,{error:'対象外'});if(b.impl){const key=b.stream+'|impl',g=games?.get(b.stream),j=g?.get();if(!j||j.id!==b.id)return send(res,409,{error:'作業対象が変わりました'});if(j.status==='waiting'){g.set({...j,status:'cancelled'});implDone(b.stream);return send(res,200,{ok:true})}
  if(queue.get(key)?.id===b.id){queue.delete(key);g.set({...j,status:'cancelled'});implDone(b.stream);return send(res,200,{ok:true})}const p=children.get(key);if(!p)return send(res,409,{error:'実行中の実装なし'});stoppedTurns.add(b.id);g.set({...j,cancelRequested:true});if(p.pid&&p.exitCode==null&&p.signalCode==null)try{process.kill(-p.pid,'SIGKILL')}catch(_){}return send(res,202,{ok:true})}const q=queue.get(b.stream);if(q){if(q.id!==b.id)return send(res,409,{error:'作業対象が変わりました'});const g=games?.get(b.stream),j=g?.get(),t=s.streams[b.stream].turns.at(-1);if(j?.id===b.id&&j.status==='queued')g.set({...j,status:'cancelled'});else if(t?.id===b.id&&t.status==='queued'){t.status='cancelled';t.reply='待機を取り消しました';save()}else return send(res,409,{error:'待機状態不一致'});queue.delete(b.stream);setImmediate(drain);return send(res,200,{ok:true})}const p=children.get(b.stream);if(!p)return send(res,409,{error:'実行中の作業なし'});const job=games?.get(b.stream).get(),turn=s.streams[b.stream].turns.at(-1);if(!((job?.status==='running'&&job.id===b.id)||(turn?.status==='running'&&turn.id===b.id)))return send(res,409,{error:'作業対象が変わりました'});stoppedTurns.add(b.id);let killed=false;for(const q of [p,children.get(b.stream+'|2')])if(q)try{process.kill(-q.pid,'SIGKILL');killed=true}catch(_){}if(!killed){stoppedTurns.delete(b.id);return send(res,409,{error:'停止を確認できません'})}return send(res,202,{ok:true})}
  if(route==='/api/send'&&req.method==='POST'){
@@ -589,8 +570,19 @@ const srv=http.createServer(async(req,res)=>{
  let refs;try{refs=attachments.resolve(b.stream,b.attachments);
  if(!refs.length&&b.kind!=='image'&&b.reuse!==false)refs=attachments.resolve(b.stream,Attachments.references(s.streams[b.stream].turns,b.message))
  }catch(e){return send(res,400,{error:Attachments.reason(e)})}if(b.art&&!refs.some(a=>a.id===b.art.id&&['png','jpeg'].includes(a.kind)))return send(res,400,{error:'素材にする画像を添付してください'});
+ const turns=s.streams[b.stream].turns;
+ const intent=!b.kind&&games&&implQ&&Multi.applies(s,b.stream)&&ai!=='both'&&CI.intent(b.message);
+ const prior=turns.findLast(t=>t.kind!=='impl');
+ const previous=intent==='previous'&&prior&&!prior.kind&&!prior.implemented&&!prior.picks&&prior.status==='done'&&prior.reply&&!/制作AI|VPS|GitHub|追加課金/i.test(prior.user)?prior:null;
+ if(intent==='previous'&&!previous)return send(res,409,{error:'このタブに未実装の相談が見つかりません。変更したいゲームの内容を具体的に書いてください'});
+ const task=previous?CI.approved(previous):intent==='direct'?{request:b.message.trim(),items:[b.message.trim()]}:null;
+ if(task){
+  const current=games.get(b.stream).get();
+  if(['planned','review'].includes(current?.status))return send(res,409,{error:'「公開・履歴」で現在の変更案を保存または取り消してください'});
+  if(implQ.list(b.stream).length>=5)return send(res,429,{error:'実装の順番待ちが満員です'});
+ }
  const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);r.turn.status='queued';if(typeof b.page==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(b.page))r.turn.page=b.page;if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;r.turn.ai=ai;
- if(!refs.length&&b.reuse!==false&&!b.kind&&!Attachments.declines(r.turn.user)&&/^(それで|そのまま|それを|その案で|その方向で|引き続き|続き|さっきの案|実装して|お願いします)/.test(r.turn.user)&&!/別の/.test(r.turn.user)){
+ if(!refs.length&&b.reuse!==false&&!b.kind&&!Attachments.declines(r.turn.user)&&(previous||/^(それで|そのまま|それを|その案で|その方向で|引き続き|続き|さっきの案|実装して|お願いします)/.test(r.turn.user))&&!/別の/.test(r.turn.user)){
   const last=s.streams[b.stream].turns.slice(0,-1).findLast(x=>!x.kind&&x.status==='done');
   if(last){r.turn.forImplementation=last.attachments?.filter(a=>['png','jpeg','video'].includes(a.kind)).map(a=>a.id)??last.forImplementation;
    if(last.target)r.turn.target=last.target;
@@ -598,6 +590,24 @@ const srv=http.createServer(async(req,res)=>{
  }r.turn.smart=b.ai==='auto';Core.remember(s,b.stream,r.turn);
  if(b.target)r.turn.target=cleanTarget(b.target);
  if(b.art)r.turn.art={id:b.art.id,transparent:b.art.transparent===true};
+ if(task){
+  const t=r.turn;
+  const images=t.forImplementation??refs.filter(a=>['png','jpeg','video'].includes(a.kind)).map(a=>a.id);
+  Object.assign(t,{workOrder:true,implemented:true,status:'done',reply:'非公開の実装を依頼しました。'});
+  if(previous)previous.implemented=true;
+  try{
+   save();
+   implQ.push(b.stream,{turn:t.id,ai,smart:t.smart,art:t.art,target:t.target,images,...task,at:t.at});
+  }catch{
+   if(previous)delete previous.implemented;
+   t.status='failed';t.reply='実装の待機記録を保存できませんでした';
+   broken=true;try{save()}catch{}
+   return send(res,503,{error:t.reply});
+  }
+  if(occupied(b.stream+'|impl')||implQ.list(b.stream).length>1||games.get(b.stream).get()?.status==='waiting')implNote(b.stream,'前の実装が終わったら始めます（順番待ち）',{phase:'wait'});
+  setImmediate(()=>startNext(b.stream));
+  return send(res,202,{ok:true});
+ }
  if(b.kind==='image'){r.turn.kind='image';r.turn.concept=b.concept===true;r.turn.sprite=b.sprite===true}try{save()}catch(_){s.streams[b.stream].turns.pop();s.streams[b.stream].unread=wasUnread;broken=true;return send(res,503,{error:'保存できないため送信を中止しました'})}
  used++;enqueue(b.stream,r.turn.id,()=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(!turn||turn.status!=='queued')throw Error('待機状態不一致');for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))throw Error(readyError(pv));turn.status='running';save();run(b.stream,turn,source)},error=>{const turn=s.streams[b.stream].turns.find(t=>t.id===r.turn.id);if(turn){turn.status='failed';turn.reply=error;M.markUnread(s.streams[b.stream],turn);save()}},ai==='both'?Math.min(2,maxWorkers):1);return send(res,202,{ok:true})
  }

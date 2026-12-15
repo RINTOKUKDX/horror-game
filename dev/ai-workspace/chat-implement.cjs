@@ -22,4 +22,14 @@ function store(dir){
   streams:()=>Object.keys(q)
  };
 }
-module.exports={WANT,plain,approved,store};
+// Only the owner's current text can authorize a private job. Never inspect
+// attachment text, AI output or older messages to decide whether to run.
+function intent(message){
+ if(typeof message!=='string')return '';
+ const x=message.trim().replace(/[。！!\s]+$/u,'');
+ if(/[？?「」『』`"“”]|どう|教えて|説明|相談|質問|たとえば|例えば|仮に|まだ|保留|しない|せず|しなく|しなければ|不要|やめ|待って|禁止|場合|なら|できたら|制作AI|VPS|公開|課金|GitHub/i.test(x))return '';
+ if(/^(?:(?:では|じゃあ|それでは)[、 ]*)?(?:(?:その|この|さっきの|今の|前の)(?:内容|提案|案|方針)(?:で|を)|それで|それを|そのまま)?[、 ]*実装(?:して(?:ください|下さい|ほしい|欲しい)?|を?お願いします)$/.test(x))return 'previous';
+ if(/^[^。！!\n]{1,180}を実装して(?:ください|下さい|ほしい|欲しい)?$/.test(x))return 'direct';
+ return '';
+}
+module.exports={WANT,plain,approved,store,intent};

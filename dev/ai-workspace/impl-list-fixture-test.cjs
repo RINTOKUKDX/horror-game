@@ -36,16 +36,13 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  const text=await page.locator('#chat .message.reply').first().textContent();
  assert(!text.includes('[実装一覧]'));assert(text.includes('一時停止の画面に設定を置きます'));
  assert.equal(await page.locator('#chat .impl-note .impl-play').count(),1);
- const start=page.locator('#chat .chat-implement');
- assert.equal(await start.count(),1);
- const rect=await start.boundingBox();assert(rect&&rect.x>=-1&&rect.x+rect.width<=321);
- await page.locator('#message').fill('この下書きは送らない');
+ assert.equal(await page.locator('.chat-implement').count(),0);
+ assert(!text.includes('この内容で実装'));
  assert(await page.locator('#submit').isVisible());assert.equal(posts.length,0);
- await start.click();await page.waitForTimeout(400);
- assert.equal(posts.length,1);assert.equal(posts[0][0],'/api/chat-implement');
- assert.equal(posts[0][1].op,'start');assert.equal(posts[0][1].turn,'fixture-list-0001');
- assert(!('impl' in posts[0][1]||'re' in posts[0][1]||'no' in posts[0][1]));
- assert.equal(await page.locator('#message').inputValue(),'この下書きは送らない');
+ await page.locator('#message').fill('実装できる？');
+ await page.locator('#submit').click();await page.waitForTimeout(400);
+ assert.equal(posts.length,1);assert.equal(posts[0][0],'/api/send');
+ assert.equal(posts[0][1].message,'実装できる？');
  // v0.6.2: links are tappable, only http(s).
  await page.evaluate(()=>{const d=document.createElement('div');d.id='lt';window.ChatFormat.fill(d,'[見本](https://example.com/a.html) と https://example.org/b?c=1 と [悪い](javascript:alert(1))');document.body.append(d)});const as=page.locator('#lt a');assert.equal(await as.count(),2);assert.equal(await as.nth(0).getAttribute('href'),'https://example.com/a.html');assert.equal(await as.nth(0).textContent(),'見本');assert.equal(await as.nth(1).getAttribute('target'),'_blank');
  // v0.6.8: the AI implementing in this tab cannot be picked; the chat uses the other one.
@@ -53,5 +50,5 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  // v0.6.9: pending attachments and sent ones show as tiles (a file falls back to a card).
  await page.evaluate(()=>window.Attachments.pick(stream,{id:'00000000-0000-0000-0000-000000000001',name:'photo.png',kind:'png'}));assert.equal(await page.locator('#attach-list .att-tile').count(),1);assert.equal(await page.locator('#attach-list .att-x').count(),1);await page.locator('#attach-list .att-x').click();assert.equal(await page.locator('#attach-list .att-tile').count(),0);
  assert.deepEqual(errors,[]);
- console.log('PASS: no selection cards, one explicit implementation request, draft and preview retained, old messages readable');
+ console.log('PASS: no selection cards, normal chat without implementation buttons, preview retained, old messages readable');
 }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});

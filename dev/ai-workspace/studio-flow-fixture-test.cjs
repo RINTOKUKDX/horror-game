@@ -136,6 +136,10 @@ async function labTest(){
  console.log('PASS: simulated lab branch, failed CI block and approved fast-forward');
 }
 async function run(){
+ const CI=require('./chat-implement.cjs');
+ for(const msg of ['実装できる？','実装していいですか','まだ実装しないで','それでお願いします','「実装して」と書いて','相談だけ','この内容で実装もいらない','制作AIの画面を実装して','実装してほしいけど、まず相談'])assert.equal(CI.intent(msg),'',msg);
+ for(const msg of ['その案で実装して','実装してください。','この内容で実装して！'])assert.equal(CI.intent(msg),'previous');
+ assert.equal(CI.intent('マップの画面を実装して'),'direct');
  const png=unit();await labTest();
  await start();
  const stream='map',turn=crypto.randomUUID();
@@ -144,14 +148,17 @@ async function run(){
  const plan=await ok('plan-check',{stream});
  assert(plan.ok&&plan.enabled);assert.equal(plan.version,'0.177.4');
  assert.deepEqual(plan.quota,[{slot:1,used:20,minutes:300,reset:2000000000000},{slot:2,used:31,minutes:10080}]);
+ assert.equal((await request('send',{stream,id:crypto.randomUUID(),message:'その案で実装して',ai:'chatgpt'})).status,409);
  await ok('send',{stream,id:turn,ai:'chatgpt',message:'・光る森を作って\n・画面を作って\n・操作を追加\n・背景を調整\n・表示を調整',attachments:[meta.id],art:{id:meta.id}});
  const state=()=>ok('state'),job=async()=>(await state()).gameDraft.jobs.map;
  await until(async()=>{const x=(await state()).streams.map.turns.at(-1);if(x.status==='failed')throw Error(x.reply);return x.status==='done'});
  fs.writeFileSync(path.join(home,'denied'),'1');
- assert.equal((await request('chat-implement',{op:'picks',turn,stream})).status,400);
- assert.equal((await request('chat-implement',{op:'start',turn,stream,impl:['旧形式']})).status,400);
- await ok('chat-implement',{op:'start',turn,stream,ai:'auto'});
- assert.equal((await request('chat-implement',{op:'start',turn,stream,ai:'auto'})).status,409);
+ assert(!fs.existsSync(path.join(home,'edits')));
+ assert.equal((await request('chat-implement',{op:'start',turn,stream})).status,409);
+ const approval={stream,id:crypto.randomUUID(),message:'その案で実装して',ai:'auto'};
+ await ok('send',approval);
+ assert((await ok('send',approval)).duplicate);
+ assert.equal((await request('send',{...approval,id:crypto.randomUUID()})).status,409);
  await until(async()=>{const j=await job();if(j?.status==='failed')throw Error(j.error);return j?.status==='waiting'});
  assert(!fs.existsSync(path.join(home,'edits')));
  fs.unlinkSync(path.join(home,'denied'));
