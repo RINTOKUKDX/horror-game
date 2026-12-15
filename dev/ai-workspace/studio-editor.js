@@ -45,7 +45,7 @@ function mount(){
     const loaded=$('art').textContent==='採用背景';
     $('sr-art').hidden=loaded;
     if(loaded&&!$('sr-change-room')){
-     const edit=document.createElement('button');edit.id='sr-change-room';edit.textContent='背景を変更';
+     const edit=document.createElement('button');edit.id='sr-change-room';edit.textContent=PartView.fromDevice?'今回だけ背景変更':'背景を変更';
      edit.onclick=e=>{if(e.isTrusted)PartView.post({type:'studio-choose-room'})};
      $('import')?.after(edit);
     }
@@ -64,7 +64,7 @@ function mount(){
    });
   }
   const part=$('sr-part');
-  let ready=false;
+  let ready=false,linked=false;
   part.onclick=e=>{
    if(!ready||!origin||!e.isTrusted)return;
    const data=PartView.snapshot(objects.rows());
@@ -74,7 +74,7 @@ function mount(){
   };
   const frames=timeline(stage,state=>{
    position=state;point=null;jpeg='';circle.hidden=true;update();
-  });
+  },objects.refresh);
   function update(mark){
    const {paused,back,forward,delta}=position,count=objects.selected.size;
    if(mark){point=mark;jpeg=frames.photo(mark.x,mark.y,mark.r)}
@@ -91,7 +91,8 @@ function mount(){
    if(row&&part.parentElement!==row)row.append(part);
    for(const id of ['back','resume','next'])$('sr-'+id).hidden=!paused;
    $('sr-back').disabled=!back;$('sr-next').disabled=!forward;
-   $('sr-save').hidden=$('sr-reset').hidden=$('sr-values').hidden=!count;
+   $('sr-save').hidden=linked||!count;
+   $('sr-reset').hidden=$('sr-values').hidden=!count;
    $('sr-tools').hidden=!(count||point);
    $('sr-chat').hidden=!point&&!count;
    $('sr-photo').hidden=!point||!jpeg;
@@ -152,6 +153,10 @@ function mount(){
    if(msg.local)note('この端末の制作AIに調整値を保存しました');
    if(msg.ready){
     if(msg.rows)objects.replace(msg.rows);
+    linked=!!msg.device;
+    if(linked&&id==='evidence'){
+     $('sr-art').querySelector('span').textContent='仮背景です。画像を選ぶと今回だけ差し替えます。';
+    }
     ready=!msg.legacy;update();
     if(msg.legacy)note('この版では端末保存のみ利用できます。ゲームの共通設定は未導入です');
     else if(msg.hasDraft)note('非公開の変更を表示中です');

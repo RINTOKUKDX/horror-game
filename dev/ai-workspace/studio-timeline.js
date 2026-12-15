@@ -1,5 +1,5 @@
 // Visual history only. Never re-run a game action or change a roll while reviewing.
-function timeline(stage,onChange){
+function timeline(stage,onChange,refreshSelection){
  const frame=window.requestAnimationFrame.bind(window),cancel=window.cancelAnimationFrame.bind(window);
  const now=performance.now.bind(performance),queue=new Map(),held=new Map(),animations=[],media=[];
  const history=[],layers=[document.getElementById('bg'),stage,document.getElementById('start')].filter(Boolean);
@@ -19,7 +19,10 @@ function timeline(stage,onChange){
    queue.delete(id);
    try{callback(t-offset)}catch(e){window.reportError?.(e)}
   }
-  if(!document.hidden&&stage.clientWidth)try{sample()}catch{base=null}
+  if(!document.hidden&&stage.clientWidth){
+   try{sample()}catch{base=null}
+   refreshSelection();
+  }
   request();
  }
  window.requestAnimationFrame=callback=>{const id=--serial;queue.set(id,callback);request();return id};
@@ -81,6 +84,7 @@ function timeline(stage,onChange){
    view.append(copy);
   }
   onChange({paused,back:index>0,forward:index<history.length-1,delta:history.length-1-index});
+  refreshSelection();
  }
  function stop(){
   if(paused)return;

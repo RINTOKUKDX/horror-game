@@ -8,13 +8,14 @@ function bootstrap(id,token){
  const root=document.documentElement;
  window.StudioEmbed={active:true,playing:()=>root.classList.contains('studio-playing')};
  root.classList.add('studio-embedded');root.dataset.part=id;
- const store=new Map();
- // Gameplay may depend on storage even though the private frame has an opaque
- // origin. Provide only per-document scratch values. No parent credentials.
+ const seed=window.devicePartSeed;
+ delete window.devicePartSeed;
+ const store=new Map(seed?.settings),files=new Map(seed?.files),urls=new Map();
+ // The read-only device snapshot seeds this frame. Edits never write back.
  const scratch={getItem:k=>store.get(String(k))??null,setItem:(k,v)=>store.set(String(k),String(v)),removeItem:k=>store.delete(String(k)),clear:()=>store.clear(),key:i=>[...store.keys()][i]??null,get length(){return store.size}};
  try{Object.defineProperty(window,'localStorage',{value:scratch})}catch{}
  let dice=null,panel=null;
- const bridge=window.PartView={id,token,
+ const bridge=window.PartView={id,token,fromDevice:!!seed,
   snapshot(rows){
    let values;
    if(id==='evidence')values=window.EvidenceLabSnapshot?.().settings;
@@ -38,12 +39,15 @@ function bootstrap(id,token){
   const decorate=api.decorate;
   api.decorate=(part,...args)=>{if(part!==id)return decorate(part,...args)};
  });
- if(id==='evidence'){
-  // The normal ZIP reader is game code. Keep imported artwork in this view's
-  // memory, since browser storage in an opaque frame is not the game's store.
-  watch('AssetStore',store=>{
-   const files=new Map();
-   store.get=async key=>files.get(key)||null;
+ watch('AssetStore',store=>{
+   store.get=async key=>files.get(store.norm(key))||null;
+   store.cachedURL=src=>{
+    const key=store.norm(src);
+    if(!files.has(key))return src;
+    if(!urls.has(key))urls.set(key,URL.createObjectURL(files.get(key)));
+    return urls.get(key);
+   };
+   if(id!=='evidence')return;
    store.importZip=async file=>{
     if(!window.ZipIO||file.size>80*1024*1024)throw Error('ZIPを開けません');
     const found=new Map();
@@ -60,8 +64,7 @@ function bootstrap(id,token){
     for(const [name,blob] of found)files.set('evidence-board/'+name,blob);
     return {failed:0,added:found.size};
    };
-  });
- }
+ });
  if(id==='dice'||id==='battle'){
   watch(id==='dice'?'HorrorDice':'SettingsPanel',api=>{
    const create=api.create;
@@ -79,7 +82,19 @@ function bootstrap(id,token){
   window.dispatchEvent(new Event('resize'));
  });
 }
-function assemble({id,page,repo,rev,paths,changes,target,tickets}){
+// Transfer through a one-use private port, before synchronous game scripts read settings.
+// The draft remains in its original opaque sandbox with the same HTTP CSP.
+function waitForDevice(token,html){
+ const channel=new MessageChannel();
+ const timeout=setTimeout(()=>{channel.port1.close();document.body.textContent='端末の読込が完了しませんでした。再読み込みしてください。'},12000);
+ channel.port1.onmessage=e=>{
+  clearTimeout(timeout);channel.port1.close();
+  window.devicePartSeed=e.data;
+  document.open();document.write(html);document.close();
+ };
+ parent.postMessage({type:'studio-device-init',token},'*',[channel.port2]);
+}
+function assemble({id,page,repo,rev,paths,changes,target,tickets,device=false}){
  const token=crypto.randomBytes(16).toString('hex');
  const html=Multi.previewPage(repo,rev,paths,changes,page,target.root,{editor:true});
  const start='<script>('+bootstrap.toString()+')('+JSON.stringify(id)+','+JSON.stringify(token)+')</script>';
@@ -94,7 +109,8 @@ function assemble({id,page,repo,rev,paths,changes,target,tickets}){
  const view=html.slice(0,split)+start+html.slice(split);
  const end=view.search(/<\/head\s*>/i);
  if(end<0)throw Error('画面のヘッダーがありません');
- const url=tickets.issue(view.slice(0,end)+zip+css+boot+view.slice(end));
+ const pageHTML=view.slice(0,end)+zip+css+boot+view.slice(end);
+ const url=tickets.issue(device?'<!doctype html><meta charset="utf-8"><body>端末の素材を読み込んでいます…<script>('+waitForDevice.toString()+')("'+token+'",'+JSON.stringify(pageHTML).replaceAll('<','\\u003c')+')</script>':pageHTML);
  return {url,token,revision:rev,hasDraft:changes.length>0};
 }
 module.exports={assemble};

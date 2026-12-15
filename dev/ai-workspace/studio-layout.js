@@ -73,32 +73,83 @@ window.StudioLayout=(()=>{
    try{await probe.decode()}catch{return reply(s,{error:'背景画像を開けません。保存済みの背景は変えていません'})}
    finally{URL.revokeObjectURL(url)}
    if(!current(s))return;
-   if(room&&!confirm('制作AIで使う背景をこの画像に変えますか？ ゲーム本体の素材はそのまま残ります。'))return;
+   if(!s.device&&room&&!confirm('制作AIで使う背景をこの画像に変えますか？ ゲーム本体の素材はそのまま残ります。'))return;
+   if(s.device){
+    post(s,{type:'studio-room',room:image});deviceNote.textContent='端末 · 背景は今回だけ差し替え';return;
+   }
    room=image;post(s,{type:'studio-room',room});
    try{await localRoom(image)}catch{reply(s,{error:'背景を開きましたが、端末には保存できませんでした'})}
   };
   input.click();
  }
- async function navigate(){
+ const deviceNote=$('device-note'),deviceRead=$('device-read');
+ deviceRead.onclick=async()=>{
+  const s=partSession;
+  if(!current(s)||!s.available||s.busy||s.reading)return;
+  s.reading=true;deviceRead.disabled=true;
+  const old=deviceNote.textContent;deviceNote.textContent='ゲーム側で確認中…';
+  try{
+   const pack=await DeviceReader.read(s.stream,true);
+   if(!current(s))return;
+   deviceNote.textContent=old;
+   if(!pack||s.busy)return;
+   if(pack.versions[s.stream]!==s.version)throw Error('ゲーム側が別の版です。画面を維持しています');
+   await navigate(pack);
+  }catch(err){if(current(s))deviceNote.textContent=err.message}
+  finally{s.reading=false;if(current(s))deviceRead.disabled=false}
+ };
+ async function navigate(pack=null){
   if(!url)return;
   const request=++navigation,owner=key,base=url;
-  partSession=null;navigationAt=Date.now();
+  const manual=!!pack;
+  DeviceReader.reset();
+  const previous=pack&&current(partSession)?partSession:null;
+  if(!previous){partSession=null;$('device-line').hidden=true}
+  navigationAt=Date.now();
   if(!connected||navigator.onLine===false)retryPending=true;
   if(!integrated){swap('preview',url+'?t='+navigationAt);return}
-  swap('preview',null);
+  if(!previous)swap('preview',null);
   const page=new URL(base).pathname.slice('/horror-game/'.length);
   const caption=$('preview-caption');
   caption.textContent='ゲームの部品を読み込んでいます…';
   try{
-   const r=await api('/api/tune',{op:'part-open',stream:owner,page});
+   let automaticFailed=false;
+   if(!pack&&DeviceReader.linked(owner)){
+    try{pack=await DeviceReader.read(owner,false)}catch{automaticFailed=true}
+    if(request!==navigation||key!==owner||base!==url||!integrated)return;
+   }
+   let r=await api('/api/tune',{op:'part-open',stream:owner,page,...(pack?{device:true}:{})});
    if(request!==navigation||key!==owner||base!==url||!integrated)return;
    if(!/^\/draft-view\/[a-f0-9]{48}$/.test(r.url)||!/^[a-f0-9]{32}$/.test(r.token))throw Error('部品の表示先を確認できません');
+   if(!r.deviceAvailable)pack=null;
+   let versionMismatch=false;
+   if(pack&&(pack.id!==owner||pack.versions[owner]!==r.version||(owner==='battle'&&pack.versions.dice!==r.diceVersion))){
+    if(previous)throw Error('ゲーム側の設定が別の版です。更新後に再読み込みしてください');
+    pack=null;versionMismatch=true;
+    r=await api('/api/tune',{op:'part-open',stream:owner,page});
+    if(request!==navigation||key!==owner||base!==url||!integrated)return;
+    if(!/^\/draft-view\/[a-f0-9]{48}$/.test(r.url)||!/^[a-f0-9]{32}$/.test(r.token))throw Error('部品の表示先を確認できません');
+   }
+   $('device-line').hidden=!r.deviceAvailable&&!r.deviceBlocked;
+   deviceRead.hidden=!r.deviceAvailable;deviceRead.disabled=false;
+   deviceRead.textContent=pack?'端末を再読込':'端末から読込';
+   deviceNote.textContent=versionMismatch?'ゲームと版が異なるため端末設定は未反映':r.deviceBlocked?'コードの下書きには端末素材を渡しません':pack?DeviceReader.summary(pack):automaticFailed?'自動読込できません。再接続してください':'端末の素材・設定は未読込';
    const frame=swap('preview',r.url);
-   partSession={win:frame.contentWindow,page,stream:owner,version:r.version,token:r.token,digest:r.digest,revision:r.revision,legacy:r.legacy,hasDraft:r.hasDraft};
+   partSession={win:frame.contentWindow,device:!!pack,pack,noLocalRoom:!!pack||r.deviceBlocked||automaticFailed||versionMismatch,available:r.deviceAvailable,page,stream:owner,version:r.version,token:r.token,digest:r.digest,revision:r.revision,legacy:r.legacy,hasDraft:r.hasDraft};
+   if(r.deviceAvailable&&DeviceReader.linked(owner)&&(manual||automaticFailed)){
+    const s=partSession;
+    DeviceReader.offer(owner,$('device-line'),ok=>{
+     if(!current(s))return;
+     if(!ok){deviceNote.textContent=pack?'今回のみ読込済み · 自動は利用不可':'自動は利用不可 · 手動で読込';return}
+     if(!pack&&confirm('自動読込を許可しました。未保存の調整を終了し、端末から読み直しますか？'))navigate();
+     else deviceNote.textContent=pack?'端末 · 次回から自動読込':'次回から自動読込';
+    });
+   }
    caption.textContent=(r.hasDraft?'非公開の変更を表示':'ゲーム本体の設定')+' · '+r.revision.slice(0,7);
   }catch(e){
    if(request!==navigation||key!==owner||base!==url)return;
    caption.textContent='読み込み失敗 · 「その他」から再読み込み';
+   if(previous&&current(previous))deviceNote.textContent='切替を中止 · '+e.message;
    notify('プレビューを準備できません。'+e.message);
   }
  }
@@ -140,13 +191,13 @@ window.StudioLayout=(()=>{
   if(d.type==='studio-review-ready'){
    if(d.id!==s.stream)return;
    post(s,{type:'studio-review-connect'});sendLayout();
-   reply(s,{ready:true,legacy:s.legacy,hasDraft:s.hasDraft,rows:localRows(s)});
-   showRoom(s);
+   reply(s,{ready:true,legacy:s.legacy,hasDraft:s.hasDraft,device:s.device,rows:s.device?null:localRows(s)});
+   if(!s.noLocalRoom)showRoom(s);
    return;
   }
   if(currentMode!=='overview')return;
   if(d.type==='studio-choose-room')return chooseRoom(s);
-  if(d.type==='studio-local-save'){
+  if(d.type==='studio-local-save'&&!s.device){
    const rows=cleanRows(d.rows);if(!rows)return;
    try{localStorage.setItem(localKey(s),JSON.stringify(rows));reply(s,{local:true})}
    catch{reply(s,{error:'この端末に保存できません'})}
@@ -157,6 +208,7 @@ window.StudioLayout=(()=>{
    return window.TuneUI.receive(key,s.page,d);
   }
   if(d.type!=='studio-part-save'||!s.digest||s.busy)return;
+  if(s.reading)return reply(s,{error:'端末の読込が終わるまでお待ちください'});
   if(!confirm('この部品の調整値を制作AIの下書きに保存しますか？ 画像や会話は含みません。ゲーム本体はまだ更新されません。'))return reply(s,{cancel:true});
   s.busy=true;
   try{
@@ -171,6 +223,9 @@ window.StudioLayout=(()=>{
  window.addEventListener('message',e=>{
   const s=partSession;
   if(!current(s)||e.source!==s.win||e.origin!=='null'||e.data?.token!==s.token)return;
+  if(e.data.type==='studio-device-init'&&s.pack&&e.ports.length===1){
+   e.ports[0].postMessage(s.pack);e.ports[0].close();s.pack=null;return;
+  }
   partMessage(s,e.data);
  });
  return {show,mode,connect,connection,inline,integrated:()=>integrated};

@@ -100,7 +100,19 @@ function partHandle({b,s,dir,repo,source,save,target,tickets},loc,pv){
   return JSON.parse(text.trim().slice(prefix.length,-2));
  }
  if(b.op==='part-open'){
-  const view=require('./part-view.cjs').assemble({id,page:b.page,repo,rev,paths,changes,target,tickets});
+  // Never pass local material into draft scripts. Only validated data-only edits qualify.
+  const device=!!original&&paths.includes('assets/store/device-parts.js')&&changes.every(c=>c.path===path);
+  if(device&&before!==original){
+   const data=parse(before);
+   if(!/^[0-9a-f]{16}$/.test(data.version)||Core.hash(settings(id,data)).slice(0,16)!==data.version)throw Error('部品設定の照合に失敗しました');
+  }
+  const view=require('./part-view.cjs').assemble({id,page:b.page,repo,rev,paths,changes,target,tickets,device:device&&b.device===true});
+  view.deviceAvailable=device;view.deviceBlocked=!!original&&!device&&changes.length>0;
+  if(device&&id==='battle'){
+   const meta=Multi.read(repo,rev,'assets/settings/dice-production.js',paths);
+   const match=meta?.trim().match(/^GameParts\.define\("dice",(.+)\);$/);
+   view.diceVersion=match?JSON.parse(match[1]).version:null;
+  }
   if(!original)return {...view,legacy:true};
   const base=parse(original),current=parse(before);
   if(before!==original)settings(id,current);

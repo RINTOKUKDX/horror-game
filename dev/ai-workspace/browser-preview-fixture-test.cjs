@@ -60,5 +60,32 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  assert.equal(await md.getAttribute('data-ai'),'both');assert.equal(await md.locator('.ai-answer[data-ai="claude"]').count(),1);assert.equal(await md.locator('.md-code .md-copy').count(),1);assert.equal(await md.locator('.ai-copy').count(),1);
  assert.equal(await page2.locator('#game-ai').count(),0);for(const sel of ['#image-mode','#attach-plus']){const r=await page2.locator(sel).boundingBox();if(r)assert(r.height<44,sel+' '+JSON.stringify(r))}
  assert.deepEqual(errors,[]);
+ // Editor-only selection stays visible above transparent artwork and paused frames.
+ const editor=await browser.newPage({isMobile:true,hasTouch:true,viewport:{width:360,height:740},reducedMotion:'no-preference'});
+ editor.on('pageerror',e=>errors.push(e.message));
+ await editor.setContent('<meta name="viewport" content="width=device-width"><style>html{--studio-preview:200px}body{margin:0}#stage{height:200px}#stage>*{position:absolute;top:30px;width:80px;height:60px}</style><div id="stage"><button id="card" style="left:20px;transform:rotate(-5deg)">A</button><canvas id="cv" style="left:160px"></canvas></div>');
+ await editor.addStyleTag({path:path.join(__dirname,'studio-editor.css')});
+ await editor.evaluate(()=>{window.PartView={post(){}}});
+ for(const file of ['studio-selection.js','studio-timeline.js','studio-editor.js'])await editor.addScriptTag({path:path.join(__dirname,file)});
+ await editor.evaluate(()=>mount());
+ const tap=id=>editor.locator('#sr-'+id).tap(),marks=editor.locator('.sr-selection'),boxes=marks.locator('span');
+ await tap('select');await editor.touchscreen.tap(60,60);await editor.touchscreen.tap(200,60);
+ assert.equal(await boxes.count(),2);
+ assert.deepEqual(await boxes.first().evaluate(n=>{const s=getComputedStyle(n);return [s.borderStyle,s.borderColor,s.pointerEvents]}),['dashed','rgb(255, 230, 50)','none']);
+ await tap('select');await tap('stop');
+ await editor.locator('#sr-opacity').evaluate(n=>{n.value=0;n.dispatchEvent(new Event('input'))});
+ assert.equal(await editor.locator('#card').evaluate(n=>getComputedStyle(n).opacity),'0');
+ const pulse=await marks.evaluate(n=>{
+  const a=n.getAnimations()[0],read=t=>{a.currentTime=t;return +getComputedStyle(n).opacity};
+  return [a.playState,read(0),read(1000),read(2000)];
+ });
+ assert(pulse[0]==='running'&&pulse[1]===1&&pulse[2]>.45&&pulse[2]<.8&&pulse[3]===1);
+ await tap('back');assert.equal(await boxes.count(),2);await tap('next');
+ await editor.emulateMedia({reducedMotion:'reduce'});
+ assert.equal(await marks.evaluate(n=>getComputedStyle(n).animationName),'none');
+ assert.equal(await boxes.count(),2);
+ await tap('select');assert.equal(await boxes.count(),0);
+ await editor.close();assert.deepEqual(errors,[]);
+ console.log('PASS: yellow dashed multi-selection, independent pulse, paused review, reduced motion and deselect');
  console.log('PASS: preview full width (16:9 or integrated) without embedded fullscreen, diagnostics panel lines and close, AI picker / both answers / debate button / implementer select, safe Markdown formatting');
 }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});

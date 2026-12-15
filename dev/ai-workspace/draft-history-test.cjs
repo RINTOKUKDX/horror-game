@@ -43,10 +43,14 @@ try{
   const original='<html><head><title>base</title></head><body><main id="stage"></main></body></html>';
   fs.writeFileSync(path.join(root,page),original);
   fs.writeFileSync(path.join(root,file),'GameParts.define("evidence",{"version":"","values":{},"objects":[]});\n');
-  git('add',file,page);const rev=git('write-tree');
+  fs.mkdirSync(path.join(root,'assets/store'),{recursive:true});
+  fs.writeFileSync(path.join(root,'assets/store/device-parts.js'),'// read-only fixture');
+  git('add',file,page,'assets/store/device-parts.js');const rev=git('write-tree');
   const tickets=require('./draft-view.cjs').tickets();
-  const load=()=>require('./tune.cjs').handle({b:{stream:'evidence',op:'part-open',page},s:state,repo:root,source:{revision:rev},dir,target:{root:'https://rintokukdx.github.io/horror-game/'},tickets,save(){throw Error('unexpected write')}});
+  const load=(device=false)=>require('./tune.cjs').handle({b:{stream:'evidence',op:'part-open',page,device},s:state,repo:root,source:{revision:rev},dir,target:{root:'https://rintokukdx.github.io/horror-game/'},tickets,save(){throw Error('unexpected write')}});
   const a=load();
+  assert(a.deviceAvailable);
+  assert.match(tickets.get(load(true).url.slice(12)),/studio-device-init/);
   assert(!a.hasDraft);assert.equal(M.overlay(dir,'evidence').length,0);
   assert.match(tickets.get(a.url.slice(12)),/sr-panel/);
   const updated=original.replace('base','changed');
@@ -55,6 +59,8 @@ try{
     return {changes,resultHash:hash(changes)};
   })()});
   const b=load();
+  assert(!b.deviceAvailable&&b.deviceBlocked);
+  assert.doesNotMatch(tickets.get(load(true).url.slice(12)),/studio-device-init/);
   assert(b.hasDraft);assert.notEqual(a.digest,b.digest);assert.notEqual(a.token,b.token);
   assert.match(tickets.get(b.url.slice(12)),/<title>changed<\/title>/);
   assert.equal(fs.readFileSync(path.join(root,page),'utf8'),original);

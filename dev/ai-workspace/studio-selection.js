@@ -2,6 +2,9 @@
 function selection(stage,overlay,update,id){
  const selected=new Map(),styles=new Map(),pointers=new Map();
  const sheet=document.createElement('style');document.head.append(sheet);
+ const marks=document.createElement('div');
+ marks.className='sr-selection';marks.setAttribute('aria-hidden','true');overlay.append(marks);
+ const shown=()=>document.querySelector('#sr-history:not([hidden]) #stage')||stage;
 
  const surface=stage.querySelector('#scene')||stage;
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -25,9 +28,36 @@ function selection(stage,overlay,update,id){
   if(!styles.has(k))styles.set(k,defaults());
   return styles.get(k);
  }
+ // Draw above the game so opacity, clipping and overlapping cards can't hide a selection.
+ function refresh(){
+  if(!selected.size){if(marks.childElementCount)marks.replaceChildren();return}
+  const scene=shown(),bounds=overlay.getBoundingClientRect(),boxes=[];
+  for(const key of selected.keys())for(const node of scene.querySelectorAll(key)){
+   const r=node.getBoundingClientRect(),s=getComputedStyle(node);
+   if(!r.width||!r.height||s.visibility==='hidden'||r.right<=bounds.left||r.left>=bounds.right||r.bottom<=bounds.top||r.top>=bounds.bottom)continue;
+   let angle=(parseFloat(s.rotate)||0)*Math.PI/180,w=r.width,h=r.height;
+   if(s.transform!=='none'){
+    const m=new DOMMatrixReadOnly(s.transform);
+    if(m.is2D)angle+=Math.atan2(m.b,m.a);
+   }
+   if(angle&&node.offsetWidth&&node.offsetHeight){
+    // Recover the rotated card's edges from its aspect ratio and screen bounds.
+    const scale=(w+h)/((node.offsetWidth+node.offsetHeight)*(Math.abs(Math.cos(angle))+Math.abs(Math.sin(angle))));
+    w=node.offsetWidth*scale;h=node.offsetHeight*scale;
+   }
+   const x=r.left-bounds.left+(r.width-w)/2,y=r.top-bounds.top+(r.height-h)/2;
+   boxes.push('width:'+w+'px;height:'+h+'px;transform:translate('+x+'px,'+y+'px) rotate('+angle+'rad)');
+  }
+  while(marks.childElementCount>boxes.length)marks.lastChild.remove();
+  for(const [i,css] of boxes.entries()){
+   const box=marks.children[i]||marks.appendChild(document.createElement('span'));
+   if(box.getAttribute('style')!==css)box.setAttribute('style',css);
+  }
+ }
  function apply(){
   const r=surface.getBoundingClientRect();
-  sheet.textContent=(window.GameParts?.css||legacyStyle)([...styles],'#stage',r)+[...selected.keys()].map(k=>'#stage '+k+'{outline:2px solid #93f3cf!important;outline-offset:-2px!important;box-shadow:0 0 0 2px #0d352d!important}').join('\n');
+  sheet.textContent=(window.GameParts?.css||legacyStyle)([...styles],'#stage',r);
+  refresh();
  }
  function save(){
   PartView.post({type:'studio-local-save',rows:[...styles]});
@@ -40,7 +70,6 @@ function selection(stage,overlay,update,id){
   if(toggle&&selected.has(k))selected.delete(k);
   else selected.set(k,k==='canvas.hd-cv'?'ダイス描画全体':k==='#cv'?'戦闘の3D描画全体':(n.getAttribute('aria-label')||n.id||n.textContent||'部品').trim().slice(0,36));
  }
- const shown=()=>document.querySelector('#sr-history:not([hidden]) #stage')||stage;
  function pick(a,b){
   const scene=shown();
   const l=Math.min(a.x,b.x),t=Math.min(a.y,b.y),r=Math.max(a.x,b.x),bottom=Math.max(a.y,b.y);
@@ -115,7 +144,7 @@ function selection(stage,overlay,update,id){
  overlay.onpointermove=e=>move(e,false);overlay.onpointerup=e=>move(e,true);
  overlay.onpointercancel=clearPointers;
  overlay.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
- return {save,selected,
+ return {save,selected,refresh,
   rows:()=>[...styles],
   replace:rows=>{styles.clear();for(const [k,v] of rows)if(identity(k))styles.set(k,{...v});apply();update()}, 
   clear:()=>{clearPointers();selected.clear();apply();update()},

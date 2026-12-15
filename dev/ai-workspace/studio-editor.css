@@ -21,6 +21,12 @@ html.sr-active{--sr-height:54px;--sr-accent:#92ddc4;--sr-bg:#17191d;--sr-edge:#4
 #sr-history *,#sr-history *::before,#sr-history *::after{animation:none!important;transition:none!important;pointer-events:none!important}
 #sr-overlay i{position:absolute;pointer-events:none;border:2px solid #91f6d3;background:#91f6d32b;border-radius:4px}
 #sr-overlay i.sr-circle{border:3px solid #ffe09d;background:transparent;border-radius:50%;box-shadow:0 0 0 1px #161313,inset 0 0 0 1px #161313}
+#sr-overlay .sr-selection{position:absolute;inset:0;pointer-events:none}
+#sr-overlay .sr-selection span{position:absolute;top:0;left:0;pointer-events:none;border:2px dashed #ffe632;border-radius:3px;filter:drop-shadow(0 0 1px #201400) drop-shadow(0 0 2px #1c1100)}
+@keyframes sr-selection-pulse{0%,100%{opacity:1}50%{opacity:.58}}
+@media(prefers-reduced-motion:no-preference){
+ #sr-overlay .sr-selection:not(:empty){animation:sr-selection-pulse 2s ease-in-out infinite}
+}
 html.sr-active:not(.studio-playing) :is(#panel.sr-evidence,#tool,.spWrap){top:calc(var(--studio-preview) + var(--sr-height))!important}
 html.sr-active:not(.studio-playing) :is(#panel.sr-evidence,#tool #panel,.spBox){background:var(--sr-bg)!important;border:0!important;border-radius:0!important;box-shadow:none!important;color:#f1f2f4!important;font-family:system-ui,sans-serif!important;accent-color:var(--sr-accent)}
 html.sr-active:not(.studio-playing) #panel.sr-evidence{overflow:auto!important;display:block!important;touch-action:pan-y}
