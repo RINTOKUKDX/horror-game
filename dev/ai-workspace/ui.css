@@ -156,6 +156,10 @@ header #close-chat{display:none!important}#chat{transition:opacity .18s}
  box-shadow:0 0 0 3px #edc56d14;animation:none;
 }
 
+#boot{margin:auto;padding:24px;max-width:420px;overflow:auto;line-height:1.6}
+#boot strong{font-size:20px}
+#boot-info{color:#d4d7db}
+#boot-reload{display:block;text-align:center;background:#264e43;color:#f0fff9;border:1px solid #639e8e;border-radius:12px;padding:12px}
 #reload-studio{display:block;margin-top:4px;padding:10px 6px;border:1px solid #555;border-radius:10px;text-align:center;text-decoration:none;color:#eee;background:#262626;font-size:13px}
 
 body.integrated-adjustment:not(.playing) #device-line:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 9px 4px;color:#eeddbb;background:#191b1f;border-top:1px solid #34393e;flex-shrink:0}

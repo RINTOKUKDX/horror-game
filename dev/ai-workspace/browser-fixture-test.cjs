@@ -79,5 +79,66 @@ await page.locator('#streams button.active').waitFor();
 assert.equal(await page.evaluate(()=>localStorage.getItem('horror-ai-draft-v1:evidence')),'別の下書き');
 assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('horror-ai-pending')).message),'未確認の文');
 console.log('PASS: unconfirmed send does not block switching, management, update or reload; draft preserved');
+// Boot failures must leave a recovery path that works even if ui.js never runs.
+const phone=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true});
+phone.setDefaultTimeout(12000);
+phone.on('pageerror',e=>errors.push(e.message));
+let failure='offline',sends=0;
+await phone.route('**/*',route=>{
+ const target=route.request().url();
+ if(!target.startsWith(url+'/'))return route.abort();
+ const key=new URL(target).pathname;
+ if(key==='/api/send')sends++;
+ if(key==='/api/state'){
+  if(failure==='offline')return route.fulfill({status:503,body:'temporarily unavailable'});
+  if(failure==='login')return route.fulfill({status:401,json:{error:'本人確認'}});
+ }
+ if(failure===key)return route.abort();
+ return route.continue();
+});
+await phone.goto(url);
+await phone.locator('#boot-info').filter({hasText:'再接続'}).waitFor();
+assert(await phone.locator('#pair').isHidden());
+failure='';
+await phone.locator('#streams button.active').waitFor();
+assert(await phone.locator('#boot').isHidden());
+await phone.evaluate(()=>localStorage.setItem('horror-ai-updating-v1','{}'));
+for(const file of ['/ui.js','/progress.js']){
+ failure=file;
+ await phone.reload();
+ await phone.locator('#boot-reload').waitFor();
+ assert(await phone.locator('#pair').isHidden());
+ failure='';
+ await phone.locator('#boot-reload').click();
+ await phone.locator('#streams button.active').waitFor();
+ assert(await phone.locator('#update').isEnabled());
+}
+failure='login';
+await phone.reload();
+await phone.locator('#pair').waitFor();
+assert(await phone.locator('#boot').isHidden());
+assert(await phone.locator('#workspace').isHidden());
+failure='';
+await phone.reload();
+await phone.locator('#streams button.active').click();
+await phone.fill('#message','送信前に表示が途切れた下書き');
+await phone.evaluate(()=>{
+ const sync=window.Progress.sync;
+ window.Progress.sync=(...args)=>{
+  if(busy){window.Progress.sync=sync;throw Error('fixture: interrupted render')}
+  return sync(...args);
+ };
+});
+await phone.click('#submit');
+await phone.locator('#notice').filter({hasText:'送信を開始できません'}).waitFor();
+assert(await phone.locator('#submit').isEnabled());
+assert(await phone.locator('#update').isEnabled());
+await phone.locator('#tools-menu summary').click();
+await phone.locator('#reload-studio').click();
+await phone.locator('#streams button.active').waitFor();
+assert.equal(await phone.inputValue('#message'),'送信前に表示が途切れた下書き');
+assert.equal(sends,0);
+await phone.close();
+console.log('PASS: 503 reconnect, missing scripts and reload, real 401 only, invalid update marker, render failure without lock or replay');
 assert.deepEqual(errors,[]);console.log('PASS: mobile Chromium chat, publish screen without the old edit input (v0.6.0), shared library, portrait/landscape and reduced viewport submit visibility');
 }finally{await browser?.close();await new Promise(r=>server.close(r))}})().catch(e=>{console.error(e);process.exitCode=1});

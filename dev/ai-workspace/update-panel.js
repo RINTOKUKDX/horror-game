@@ -5,7 +5,9 @@ window.WorkspaceUpdate=(()=>{
  const key='horror-ai-updating-v1';
  function stored(){try{return JSON.parse(localStorage.getItem(key)||'null')}catch(_){return null}}
  function save(v){try{localStorage.setItem(key,JSON.stringify(v));return true}catch(_){return false}}
- waiting=stored();
+ // A broken local marker must not lock the phone. The server's applying state still wins.
+ const prior=stored();
+ if(typeof prior?.target==='string'&&/^[a-f0-9]{40}$/i.test(prior.target)&&Number.isSafeInteger(prior.at)&&prior.at>0&&prior.at<=Date.now()+60000)waiting=prior;
  function show(info,blocked){
   current=info;
   if(!info){b.hidden=true;return}b.hidden=false;

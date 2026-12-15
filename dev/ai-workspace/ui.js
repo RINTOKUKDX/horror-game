@@ -132,7 +132,37 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
  }
 }
 function selecting(){const sel=window.getSelection?.();return !!sel&&!sel.isCollapsed&&!!sel.toString()}
-async function refresh(){if(polling||registryBusy||selecting()||!$('report-box').hidden)return;polling=true;try{const next=await api('/api/state');if(selecting()||!$('report-box').hidden)return;if(registryBusy)return;data=next;$('pair').hidden=true;$('workspace').hidden=false;render();window.StudioLayout.connection(true);if(/^(再接続待ち：|更新中・再接続しています…)/.test($('notice').textContent))note('');composerViewport.schedule();}catch(e){if(e.status===401){$('pair').hidden=false;$('workspace').hidden=true}else {window.StudioLayout.connection(false);note(window.WorkspaceUpdate.isUpdating()?'更新中・再接続しています…':'再接続待ち：'+e.message)}}finally{polling=false}}
+// Keep a plain link in the HTML until the first successful render. Never replay a send.
+let started=false,nextAttempt=0,retryDelay=2500;
+async function refresh(){
+ if(polling||registryBusy||(started&&selecting())||!$('report-box').hidden)return;
+ polling=true;
+ let received=false;
+ try{
+  const next=await api('/api/state');
+  received=true;
+  if((started&&selecting())||!$('report-box').hidden||registryBusy)return;
+  if(!next?.registry||!next?.streams)throw Error('画面を再読み込みしてください');
+  data=next;
+  $('boot').hidden=$('pair').hidden=true;$('workspace').hidden=false;
+  render();window.StudioLayout.connection(true);
+  started=true;nextAttempt=0;retryDelay=2500;
+  if(/^(再接続待ち：|更新中・再接続しています…)/.test($('notice').textContent))note('');
+  composerViewport.schedule();
+ }catch(e){
+  if(e.status===401){
+   $('boot').hidden=$('workspace').hidden=true;$('pair').hidden=false;
+   started=false;nextAttempt=0;
+  }else if(!started){
+   $('workspace').hidden=$('pair').hidden=true;$('boot').hidden=false;
+   $('boot-info').textContent=received?'画面を開けませんでした。再読み込みしてください。':'接続できません。通信が戻ると自動で再接続します。';
+   nextAttempt=Date.now()+retryDelay;retryDelay=Math.min(30000,retryDelay*2);
+  }else{
+   window.StudioLayout.connection(false);
+   note(window.WorkspaceUpdate.isUpdating()?'更新中・再接続しています…':'再接続待ち：'+e.message);
+  }
+ }finally{polling=false}
+}
 $('connect').onclick=async()=>{const b=$('connect');if(b.disabled)return;b.disabled=true;try{await api('/api/pair',{code:$('code').value});$('code').value='';note('');await refresh()}catch(e){note(e.message)}finally{b.disabled=false}};
 $('full').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>note('このブラウザでは全画面にできません'))};
 document.addEventListener('click',e=>{if(window.StudioPWA.installed()||!e.isTrusted||document.fullscreenElement||document.activeElement?.matches('input,textarea')||selecting()||e.target.closest('dialog,summary,input,textarea,button,nav,pre,p,.message,#report-box,#status,#notice,#update-status,#preview-frame'))return;document.documentElement.requestFullscreen?.().catch(()=>{})});
@@ -191,7 +221,21 @@ $('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data|
  if(!confirm('前回の送信を確認できません。前の依頼は再送せず、今の文を送りますか？'))return;
  if(!put('horror-ai-unconfirmed:'+pending.id,JSON.stringify(pending)))return note('前回の依頼を保管できません');
  clearPending(pending);pending=null;
-}const p=pending||{id:crypto.randomUUID(),stream,message,page:document.querySelector('meta[name="page-ver"]')?.content||'',attachments:window.Attachments.ids(stream),ai:imageMode?'chatgpt':window.AIChoice?.value()||'chatgpt',...window.StudioTools.options(stream,imageMode),...(imageMode?{kind:'image'}:{})};if(!put(pendingKey(stream),JSON.stringify(p))){note('端末に送信情報を保存できません。送信を中止しました。');return}pending=p;busy=true;render();try{await api('/api/send',p);window.Attachments.clear(p.stream);await refresh()}catch(e){if(e.status===400||e.status===403||e.status===409||e.status===429){clearPending(p);pending=null}note(e.message+'。通信が不明な場合は同じ文で再試行してください。')}finally{busy=false;render()}};
+}const p=pending||{id:crypto.randomUUID(),stream,message,page:document.querySelector('meta[name="page-ver"]')?.content||'',attachments:window.Attachments.ids(stream),ai:imageMode?'chatgpt':window.AIChoice?.value()||'chatgpt',...window.StudioTools.options(stream,imageMode),...(imageMode?{kind:'image'}:{})};if(!put(pendingKey(stream),JSON.stringify(p))){note('端末に送信情報を保存できません。送信を中止しました。');return}pending=p;busy=true;
+ let requested=false;
+ try{
+  render();
+  requested=true;
+  await api('/api/send',p);window.Attachments.clear(p.stream);await refresh();
+ }catch(e){
+  if(!requested){note('送信を開始できませんでした。下書きを残しました。その他から再読み込みしてください');return}
+  if([400,403,409,429].includes(e.status)){clearPending(p);pending=null}
+  note(e.message+'。通信が不明な場合は同じ文で再試行してください。');
+ }finally{
+  busy=false;
+  try{render()}catch{note('画面を更新できません。その他から再読み込みしてください')}
+ }
+};
 $('report-copy').onclick=async()=>{
  const j=data?.implementation?.job,t=data?.streams?.[stream]?.turns?.at(-1),u=data?.update;
  const project=data?.registry?.projects.find(p=>p.tabs.some(t=>t.id===stream));
@@ -210,4 +254,8 @@ let diagnosticBusy=false;
 async function diagnose(){if(diagnosticBusy)return;diagnosticBusy=true;$('diagnostic-run').disabled=true;$('diagnostic-status').textContent='確認中';try{const x=await api('/api/diagnostics',{});$('diagnostic-text').value=['制作AI v'+x.version,'確認日時：'+x.checked,'稼働秒数：'+x.uptimeSeconds,'認証：'+x.authentication,'保存状態：'+x.storage,'更新管理：'+(x.supervised?'接続':'なし')+' / '+x.updatePhase,'AI：実行 '+x.workers.active+' / '+x.workers.limit+'、待機 '+x.workers.queued,'公開処理：'+(x.publishing?'実行中':'なし'),'メモリ：空き概算 '+x.memory.availableEstimateMiB+' / '+x.memory.totalMiB+' MiB、サーバーRSS '+x.memory.serverRssMiB+' MiB',...(x.disk?['ディスク空き：'+(x.disk.freeMiB??'不明')+' MiB','更新バックアップ：成功 '+x.disk.backups.successful+'、その他 '+x.disk.backups.other+'、退避 '+x.disk.quarantines+'（計 '+x.disk.backups.sizeMiB+' MiB）','PDF抽出：'+({present:'あり',missing:'なし（文字PDFは読めません）'}[x.pdf]||'不明')]:[]),'Claude：'+(x.claude==='not-checked'?'作業中のため未確認':!x.claude?'不明':!x.claude.installed?'未導入':x.claude.ok?'月額プランでログイン済み（'+x.claude.method+'）':'ログインなし・APIキーは使いません（'+(x.claude.method||'なし')+'）'),x.recovery].join('\n');$('diagnostic-status').textContent=''}catch(e){$('diagnostic-status').textContent='診断失敗：'+e.message}finally{diagnosticBusy=false;$('diagnostic-run').disabled=false}}
 $('diagnostic-open').onclick=()=>{$('diagnostic-box').hidden=false;diagnose()};$('diagnostic-run').onclick=diagnose;$('diagnostic-close').onclick=()=>{$('diagnostic-box').hidden=true};$('diagnostic-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('diagnostic-text').value);$('diagnostic-status').textContent='コピーしました'}catch(_){$('diagnostic-text').focus();$('diagnostic-text').select();$('diagnostic-status').textContent='選択した文章をコピーしてください'}};
 $('report-again').onclick=copyReport;$('report-close').onclick=()=>{$('report-box').hidden=true;refresh()};
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});setInterval(()=>{if(!$('workspace').hidden&&!document.hidden)refresh()},2500);refresh();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+window.addEventListener('online',()=>{if(!document.hidden&&$('pair').hidden)refresh()});
+window.addEventListener('pageshow',e=>{if(e.persisted)refresh()});
+setInterval(()=>{if(!document.hidden&&$('pair').hidden&&Date.now()>=nextAttempt)refresh()},2500);
+refresh();
