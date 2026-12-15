@@ -47,7 +47,7 @@ function mock(j){
   const js=j.files[file]??source(file);
   scripts.push('<script>'+js.replace(/<\/script/gi,'<\\/script')+'\n</script>');return '';
  });
- return html.replace('</head>',()=>'<style>'+(j.files['ui.css']??source('ui.css')).replace(/<\/style/gi,'<\\/style')+'</style></head>')
+ return html.replace('</head>',()=>'<style>'+((j.files['ui.css']??source('ui.css'))+'\n'+source('progress.css')).replace(/<\/style/gi,'<\\/style')+'</style></head>')
  .replace('</body>',()=>shim+scripts.join('')+'</body>');
 }
 function store(dir){

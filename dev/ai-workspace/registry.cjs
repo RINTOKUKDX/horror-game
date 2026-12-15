@@ -10,6 +10,12 @@ function validPreview(p,v){if(!v||!['none','portrait','landscape','both'].includ
 function init(s){
  if(!s.registry){s.registry={version:1,projects:seeds.map(([id,n,ts])=>({id,name:n,tabs:ts.map(([id,name,main])=>({id,name,main:!!main,pinned:true}))}))};}
  validate(s.registry);
+ for(const p of s.registry.projects){
+  if(p.tabs.some(t=>t.summary)||p.tabs.length>=100)continue;
+  const id='overview-'+require('node:crypto').createHash('sha256').update(p.id).digest('hex').slice(0,20);
+  if(!locate(s.registry,id))p.tabs.push({id,name:'総括',summary:true,main:false,pinned:true});
+ }
+ validate(s.registry);
  for(const p of s.registry.projects)for(const t of p.tabs)if(!own(s.streams,t.id))s.streams[t.id]={turns:[],unread:false};
  for(const k of Object.keys(s.streams))if(!locate(s.registry,k))throw Error('登録外の会話があります。データを保護するため停止しました');
  return s;
@@ -33,6 +39,7 @@ function change(r,b,newId){
  else if(b.op==='tab-add'){const main=b.main===true;if(main&&p.tabs.some(t=>t.main))throw Error('本体は1つです');const n={id:newId,name:name(b.name),main,pinned:true};main?p.tabs.unshift(n):p.tabs.push(n)}
  else{
  if(!t)throw Error('制作タブが見つかりません');
+ if(t.summary&&['archive','tab-rename'].includes(b.op))throw Error('総括はアプリごとに残ります');
  if(b.op==='tab-rename')t.name=name(b.name);
  else if(b.op==='preview'){const v={mode:b.mode,path:b.mode==='none'?'':b.path};if(!validPreview(p,v))throw Error('試遊画面の設定を確認してください');t.preview=v}
  else if(b.op==='bind-preview'){const mode=t.preferredOrientation||'landscape';const n={mode:mode==='none'?'landscape':mode,path:b.path};if(!validPreview(p,n))throw Error('試遊画面の設定を確認してください');if(mode==='none'){t.savedPreviewPath=b.path;t.preview={mode:'none',path:''}}else{t.preview=n;delete t.savedPreviewPath}}

@@ -15,7 +15,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.19.5',PORT=8765;
+const VERSION='0.20.0',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -61,7 +61,7 @@ let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMM
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
 
-const assets={'/tune-ui.js':['tune-ui.js','text/javascript; charset=utf-8'],'/studio-tools.js':['studio-tools.js','text/javascript; charset=utf-8'],'/lab-ui.js':['lab-ui.js','text/javascript; charset=utf-8'],'/impl-list-ui.js':['impl-list-ui.js','text/javascript; charset=utf-8'],'/chat-format.js':['chat-format.js','text/javascript; charset=utf-8'],'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
+const assets={'/progress.js':['progress.js','text/javascript; charset=utf-8'],'/progress.css':['progress.css','text/css; charset=utf-8'],'/tune-ui.js':['tune-ui.js','text/javascript; charset=utf-8'],'/studio-tools.js':['studio-tools.js','text/javascript; charset=utf-8'],'/lab-ui.js':['lab-ui.js','text/javascript; charset=utf-8'],'/impl-list-ui.js':['impl-list-ui.js','text/javascript; charset=utf-8'],'/chat-format.js':['chat-format.js','text/javascript; charset=utf-8'],'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
 function sendState(req,res,data){
  // Keep the phone from re-downloading all drafts on every idle poll.
  const json=JSON.stringify(data),etag='"'+crypto.createHash('sha256').update(json).digest('hex')+'"';
@@ -80,12 +80,12 @@ function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.tr
 function body(req,limit=12000){return new Promise((resolve,reject)=>{let b='';req.setEncoding('utf8');req.on('data',x=>{b+=x;if(b.length>limit){reject(Error('入力が長すぎます'));req.destroy()}});req.on('end',()=>{try{resolve(JSON.parse(b))}catch(_){reject(Error('入力を確認してください'))}});req.on('error',reject)})}
 const stoppedTurns=new Set();
 // One AI call. keep: the caller keeps the tab slot after exit (multi-step "both"/"debate"); replace: reuse a held slot.
-function ask({key,provider,text,images=[],folder,smart=false,light=false,keep=false,replace=false},cb){
- const c=Astra.wrap(AI.command(provider,images),s.astra,smart,light?'low':'medium');const payload=AI.payload(provider,text+c.stdinSuffix,images);let out='',tail='',overflow=false,timedOut=false,done=false;
+function ask({key,provider,text,images=[],folder,smart=false,keep=false,replace=false},cb){
+ const c=Astra.wrap(AI.command(provider,images),s.astra,smart);const payload=AI.payload(provider,text+c.stdinSuffix,images);let out='',tail='',overflow=false,timedOut=false,done=false;
  const p=spawn(c.cmd,c.args,{env:{...AI.cleanEnv(env),...c.env},cwd:folder,stdio:['pipe','pipe','pipe'],detached:true});if(replace)children.set(key,p);else track(key,p);
  const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
  const timer=setTimeout(()=>{timedOut=true;stop()},300000);
- function complete(ok){if(done)return;done=true;clearTimeout(timer);if(!keep)untrack(key,p);const good=ok&&!overflow&&!timedOut&&!!out.trim();cb({ok:good,reply:good?out.trim():AI.failureMessage(provider,out+'\n'+tail,timedOut)})}
+ function complete(ok,code){if(done)return;done=true;clearTimeout(timer);if(!keep)untrack(key,p);const good=ok&&!overflow&&!timedOut&&!!out.trim();cb({ok:good,preLimit:code===75&&c.cmd===process.execPath&&!timedOut&&!overflow&&!out&&tail.startsWith('通常枠待機：'),reply:good?out.trim():AI.failureMessage(provider,out+'\n'+tail,timedOut)})}
  function append(x){out+=x;if(out.length>24000){overflow=true;stop()}}
  if(provider==='claude'&&images.length){
   // Ignore system events and partial answers. Only a successful final result is a reply.
@@ -99,7 +99,7 @@ function ask({key,provider,text,images=[],folder,smart=false,light=false,keep=fa
   });
  }else{p.stdout.setEncoding('utf8');p.stdout.on('data',append)}
  p.stderr.setEncoding('utf8');p.stderr.on('data',x=>{tail=(tail+x).slice(-4000)});
- p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));
+ p.on('error',()=>complete(false));p.on('close',code=>complete(code===0,code));
  p.stdin.on('error',()=>{});p.stdin.end(payload);
 }
 // Two AIs on the same tab: in parallel when two slots exist (VPS), otherwise one after the other. The tab slot stays held.
@@ -110,14 +110,14 @@ function both(k,texts,images,folder,cb,each=()=>{}){
 }
 // v0.7.0: the app guide and the live state (read only) for the consulting AI.
 const selfStatus=(k,t)=>selfState(k,t)+Core.context(s,k,t.user,games?.get(k).get())+(t.target?'\n本人が画面上で選択した対象（参考情報）：'+JSON.stringify(t.target):'')+'\n'+Memo.RULE+(memo.text(k)?'\n'+memo.text(k):'');
-function selfState(k,t){try{const j=games?.get(k).get();return Self.GUIDE+'\n'+Self.text({version:VERSION,commit:updateInfo.current,page:t.page,update:supervised?updateInfo:null,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,broken,chatgpt:true,claude:claudeCache.v.ok,job:j&&j.auto?j:j&&['queued','running','review','failed'].includes(j.status)?j:null,waiting:implQ?implQ.list(k).length:0,diagnose:()=>require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication:'not-checked',broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase})},Self.ASK.test(t.user||''))}catch(_){return Self.GUIDE+'\n【制作AIの今の状態】取得できませんでした'}}
+function selfState(k,t){try{const group=R.locate(s.registry,k);const j=games?.get(k).get();return (group.t.summary?'総括として同じアプリ内の相談を整理する。各部品の名前と現在の実装状態（他のタブの非公開変更は自動合流しない）：'+JSON.stringify(group.p.tabs.filter(t=>!t.archivedAt).map(t=>[t.name,games?.get(t.id).get()?.status||'未実装または履歴保存済み']))+'\n':'')+Self.GUIDE+'\n'+Self.text({version:VERSION,commit:updateInfo.current,page:t.page,update:supervised?updateInfo:null,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,broken,chatgpt:true,claude:claudeCache.v.ok,job:j&&j.auto?j:j&&['queued','running','review','failed'].includes(j.status)?j:null,waiting:implQ?implQ.list(k).length:0,diagnose:()=>require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication:'not-checked',broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase})},Self.ASK.test(t.user||''))}catch(_){return Self.GUIDE+'\n【制作AIの今の状態】取得できませんでした'}}
 function run(k,t,source){
  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'studio-chat-'));let input;try{input=attachments.input(k,t.attachments?.map(a=>a.id),folder)}catch(e){fs.rmSync(folder,{recursive:true,force:true});M.finish(s,k,t.id,'failed',Attachments.reason(e));save();return}
  const clean=()=>{try{fs.rmSync(folder,{recursive:true,force:true})}catch(_){}};
  const fin=(status,reply)=>{if(status==='done'){try{t.memory=Memo.picks(reply);for(const x of t.memory)memo.add(k,x,'note')}catch(_){}reply=Memo.strip(reply)}clean();stoppedTurns.delete(t.id);M.finish(s,k,t.id,status,reply);try{save()}catch(_){broken=true}};
  const keep=()=>{try{save()}catch(_){broken=true}};
  const release=()=>{const p=children.get(k);if(p)untrack(k,p)};
- const ai=t.ai||'chatgpt',images=input.images||[];
+ let ai=t.ai||'chatgpt';const images=input.images||[];
  try{
  if(t.kind==='image'){
   const c=Astra.wrap(ImageGen.command(images),false,!!t.smart||!!s.astra);let tail='',timedOut=false,done=false;
@@ -133,7 +133,12 @@ function run(k,t,source){
   p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));p.stdin.on('error',()=>{});p.stdin.end(ImageGen.prompt(t.user+(t.concept?'\n完成案を1枚の横長画像内に同じ幅の3列で並べる。左から案A・B・C。各列に同じ画面の異なる構図や配色を描き、余白や文字ラベルを入れない。':t.sprite?'\nゲーム用に同じ人物の歩行を均等な4列×4行に配置。1行1方向、下・左・右・上の順。全身を同じ縮尺、足元基準で、背景は単色の純緑。文字や枠なし。':''),input.context));return
  }
 
- if(ai==='chatgpt'||ai==='claude'){const once=()=>ask({key:k,provider:ai,smart:t.smart,light:t.smart&&!images.length&&t.user.length<160&&!CI.WANT.test(t.user),text:M.prompt(s,k,t,source,selfStatus(k,t))+input.context,images,folder},r=>{
+ if(ai==='chatgpt'||ai==='claude'){const once=()=>ask({key:k,provider:ai,smart:t.smart,text:M.prompt(s,k,t,source,selfStatus(k,t))+input.context,images,folder},r=>{
+  // Only before the first inference. Never retry a submitted prompt.
+  if(r.preLimit&&ai==='chatgpt'&&t.smart&&!s.astra&&!t.full&&!stoppedTurns.has(t.id)&&!ending&&!broken){
+   try{if(ready('claude')){ai=t.ai='claude';save();return once()}}
+   catch{return fin('failed',r.reply)}
+  }
   // v0.7.1: the AI said it needs documents that were left out -> ask again once with everything.
   if(r.ok&&!t.full&&source&&require('./doc-select.cjs').NEED.test(r.reply)&&!stoppedTurns.has(t.id)){t.full=true;try{save()}catch(_){}try{return once()}catch(_){}}
   fin(r.ok?'done':'failed',r.reply)});once();return}
@@ -431,7 +436,7 @@ const srv=http.createServer(async(req,res)=>{
   catch(e){out.destroy();try{fs.rmSync(tmp,{force:true})}catch(_){}return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/attachment'&&req.method==='POST'){const b=await body(req,5700000);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'添付対象外'});try{return send(res,200,attachments.put(b.stream,b))}catch(e){return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/diagnostics'&&req.method==='POST'){const b=await body(req);const authentication=children.size||queue.size||publishing||updating?'not-checked':loggedIn()?'verified':'failed';const claude=children.size||queue.size||publishing||updating?null:claudeLogin(true);return send(res,200,{...require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication,broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase}),claude:claude?{installed:claude.installed,ok:claude.ok,method:claude.method}:'not-checked'})}
- if(route==='/api/state'&&req.method==='GET')return sendState(req,res,{version:VERSION,tunable:games?Object.keys(s.streams).filter(k=>{const v=R.locate(s.registry,k);return Multi.applies(s,k)&&!!(s.draftPages?.[k]||v.t.savedPreviewPath||R.preview(v.p,v.t).path)}):[],workbench:!!games,astra:vps?!!s.astra:undefined,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});
+ if(route==='/api/state'&&req.method==='GET')return sendState(req,res,{version:VERSION,tunable:games?Object.keys(s.streams).filter(k=>{const v=R.locate(s.registry,k);return Multi.applies(s,k)&&!!(s.draftPages?.[k]||v.t.savedPreviewPath||R.preview(v.p,v.t).path)}):[],workbench:!!games,astra:vps?!!s.astra:undefined,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{waiting:Object.fromEntries(Object.keys(s.streams).map(k=>[k,implQ.list(k).length])),jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});
  if(req.method==='POST'&&['/api/tune','/api/memory','/api/concept','/api/plan-check'].includes(route)){
   const b=await body(req,60000),k=b.stream,loc=R.locate(s.registry,k);
   if(!games||!loc||loc.t.archivedAt||broken||updating||publishing)return send(res,409,{error:'更新中、保存エラー、または対象外です'});
@@ -489,6 +494,49 @@ const srv=http.createServer(async(req,res)=>{
   }catch(e){return send(res,400,{error:'公開準備・確認に失敗しました。変更競合と認証を確認してください'})}
  }
 
+ if(route==='/api/draft-history'&&req.method==='POST'){
+  const b=await body(req),k=b.stream,loc=typeof k==='string'&&R.locate(s.registry,k);
+  if(!games||!loc||loc.t.archivedAt||!Multi.applies(s,k)||broken||ending||updating||publishing)return send(res,409,{error:'このタブの履歴を開けません'});
+  const tab=s.streams[k],folder=draftDir(),game=games.get(k);
+  const H=require('./draft-history.cjs');
+  try{
+   if(b.op==='list'||b.op==='star'){
+    const list=H.list(folder,k,tab.stars);
+    if(b.op==='list'){
+     for(const e of list.entries)if(e.image&&![tab.baseline?.image,tab.baseline?.previous].includes(e.image))delete e.image;
+     return send(res,200,list);
+    }
+    if(!list.entries.some(e=>e.id===b.id)||typeof b.label!=='string'||b.label.length>50)return send(res,409,{error:'保存先と名前を確認してください'});
+    const old=tab.stars;tab.stars={...old};
+    if(b.label.trim())tab.stars[b.id]=b.label.trim();else delete tab.stars[b.id];
+    try{save()}catch{tab.stars=old;broken=true;throw Error('保存できません')}
+    return send(res,200,{ok:true});
+   }
+   if(!['plan','apply'].includes(b.op))return send(res,400,{error:'対象外'});
+   const j=game.get();
+   if(occupied(k)||occupied(k+'|impl')||implQ.list(k).length||j&&(!['accepted','failed','cancelled'].includes(j.status)||j.publishTrial?.status==='running'||j.auto&&!j.reported))return send(res,409,{error:'タブに未完了の作業があります。先に内容を確認してください'});
+   const target=Projects.target(s,k),repo=Projects.repo(dir,target),{revision}=Projects.latest(dir,s,k),paths=Multi.catalog(repo,revision);
+   const plan=H.plan(folder,k,b,{repo,revision,paths});
+   const oldPage=s.draftPages?.[k]||R.preview(loc.p,loc.t).path;
+   const present=p=>p&&(paths.includes(p)||plan.preview.some(c=>c.path===p));
+   const pages=plan.preview.filter(c=>c.path.endsWith('.html'));
+   const page=present(oldPage)?oldPage:present(R.preview(loc.p,loc.t).path)?R.preview(loc.p,loc.t).path:pages.length===1?pages[0].path:null;
+   if(b.op==='plan'){
+    let url=null;
+    if(page)try{url=tickets.issue(Multi.previewPage(repo,revision,paths,plan.preview,page,target.root))}catch{}
+    return send(res,200,{url,page,affected:plan.affected,files:plan.files,token:plan.token});
+   }
+   const restored=H.apply(folder,k,b,plan);
+   if(page){s.draftPages??={};s.draftPages[k]=page}
+   else if(s.draftPages)delete s.draftPages[k];
+   tab.restored=restored.id;
+   delete tab.baseline;
+   if(tab.adjustment)tab.adjustment={count:tab.adjustment.count,at:restored.accepted};
+   implNote(k,restored.request+' に非公開版を戻しました。履歴から取り消せます。',{job:restored.id,phase:'done',preview:!!page});
+   if(broken)return send(res,503,{error:'復元履歴は保存済みです。表示の保存に失敗したため再実行せず履歴を確認してください'});
+   return send(res,200,{ok:true});
+  }catch(e){return send(res,409,{error:/^(履歴|現在と|正式版|復元内容|保存時刻)/.test(e.message)?e.message:'履歴や基準版を照合できません。再読み込みして確認してください'})}
+ }
  if(route==='/api/draft-preview'&&req.method==='POST'){
   const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||publishing)return send(res,409,{error:'処理中または対象外'});
   try{const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);

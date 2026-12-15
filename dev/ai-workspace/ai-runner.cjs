@@ -51,6 +51,8 @@ function checkLogin(provider,env,cwd,run=spawnSync){
 function limited(text){return /usage limit|rate.?limit|limit (?:reached|exceeded)|hit your limit|quota|too many requests|429|上限/i.test(String(text||'').slice(-4000))}
 function failureMessage(provider,text,timedOut){
  if(timedOut)return LABEL[provider]+'の応答が時間内に終わりませんでした。自動再送はしません。';
+ if(provider==='chatgpt'&&String(text).includes('通常枠待機：'))return 'ChatGPTの通常枠が上限です。その他で回復予定を確認し、回復後に再送するか、Claudeを選んでください。';
+ if(provider==='chatgpt'&&String(text).includes('契約確認で停止：'))return 'ChatGPTへの送信を停止しました。'+detail(text);
  if(limited(text))return LABEL[provider]+'の利用上限に達したため停止しました。追加課金には切り替えていません。';
  const why=detail(text);
  return LABEL[provider]+'の応答を確認できませんでした。自動再送はしません。'+(why?'\n詳しい理由：'+why:'');

@@ -24,6 +24,7 @@ window.WorkspaceUpdate=(()=>{
    if(!current||inFlight||waiting)return;inFlight=true;b.disabled=true;
    try{
     if(current.phase!=='available'){await api('/api/update/check',{});msg.textContent='更新を確認しています';return}
+    if(!window.confirm('制作AIを更新しますか？ '+String(current.current||'不明').slice(0,7)+' → '+current.target.slice(0,7)))return;
     if(!before()||!save({target:current.target,at:Date.now()}))throw Error('下書きを保存できないため更新を中止しました');
     waiting={target:current.target,at:Date.now()};
     try{await api('/api/update/apply',{target:waiting.target})}catch(e){if(e.status>=400&&e.status<500){waiting=null;save(null);throw e}}

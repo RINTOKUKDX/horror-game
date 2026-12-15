@@ -37,7 +37,7 @@ function note(t){const quiet=/^(送信を確認しました。|保存しまし�
 let cachedState=null,stateTag='';
 async function api(path,body){
  const cached=path==='/api/state'&&!body&&stateTag?{state:cachedState,tag:stateTag}:null;
- const r=await fetch(path,{...(cached?{headers:{'If-None-Match':cached.tag}}:{}),...((path==='/api/state'||path==='/api/registry'||path==='/api/draft-preview'||path==='/api/send'||path.startsWith('/api/update/'))?{signal:AbortSignal.timeout(20000)}:{}),credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});if(r.status===304&&cached)return cached.state;
+ const r=await fetch(path,{...(cached?{headers:{'If-None-Match':cached.tag}}:{}),...((path==='/api/state'||path==='/api/draft-history'||path==='/api/registry'||path==='/api/draft-preview'||path==='/api/send'||path.startsWith('/api/update/'))?{signal:AbortSignal.timeout(20000)}:{}),credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});if(r.status===304&&cached)return cached.state;
  const x=await r.json();
  if(path==='/api/state'){cachedState=r.ok?x:null;stateTag=r.ok?r.headers.get('etag')||'':''}
  if(!r.ok){const e=Error(x.error||'通信に失敗しました');e.status=r.status;throw e}return x}
@@ -60,6 +60,16 @@ function view(m){
  if(entering)openReading();
  if(m!=='chat'&&reading){reading=null;signature=''}
  mode=m;$('overview').hidden=m!=='overview';$('edit-screen').hidden=m!=='edit';document.body.dataset.mode=m;window.StudioLayout.mode(m);$('management').hidden=m!=='manage';$('chat-head').hidden=m!=='chat';$('chat').hidden=m!=='chat';$('compose').hidden=m!=='chat';$('tabbar').hidden=m==='chat'||m==='edit';if(m!=='manage')window.RegistryUI.close();render();composerViewport.schedule();if(m==='chat'){if(history.state?.studioChat!==true)try{history.pushState({...history.state,studioChat:true},'')}catch(_){}if(entering){const session=reading;requestAnimationFrame(()=>alignReading(session))}}}
+$('summary-board').onclick=()=>window.Progress.dashboard();
+$('summary-chat').onclick=()=>view('chat');
+function navigate(k,to){
+ if(busy||registryBusy||!data?.streams[k])return note('処理中です');
+ if(to==='overview'&&history.state?.studioChat)history.replaceState({...history.state,studioChat:false},'');
+ if(stream!==k)switchStream(k);
+ if(stream!==k)return;
+ if(to==='edit')$('open-edit').click();
+ else view(to);
+}
 function switchStream(k){if(mode==='manage'){if(registryBusy){note('設定を保存中です');return}if(history.state?.studioManage===true)history.replaceState({...history.state,studioManage:false},'');view('overview');if(k===stream)return}if(data&&k===stream&&mode==='overview'){view('chat');return}if(busy||registryBusy||!data||!Object.hasOwn(data.streams,k))return;if(!put(draftKey(stream),$('message').value)||!put('horror-ai-stream',k)){note('下書きを保存できません');return}if(!put('studio-edit-draft:'+stream,$('game-request').value)){note('編集指示を保存できません');return}stream=k;$('game-request').value=get('studio-edit-draft:'+k);window.Attachments.closeLibrary();$('message').value=get(draftKey(k));signature='';view('overview')}
 let manageReturn='overview';function manage(p){if(busy||registryBusy||!data)return;$('tools-menu').open=false;if(mode!=='manage'){manageReturn=mode;if(history.state?.studioManage!==true)try{history.pushState({...history.state,studioManage:true},'')}catch(_){}}view('manage');window.RegistryUI.open(p)}function closeManage(){if(mode!=='manage')return;if(history.state?.studioManage===true){history.back();return}view(manageReturn)}
 async function changeRegistry(b){if(registryBusy||busy||window.WorkspaceUpdate.isUpdating()){note('処理中です');return false}registryBusy=true;try{await api('/api/registry',b);data=await api('/api/state');render();note('保存しました');return true}catch(e){note(e.message);return false}finally{registryBusy=false}}
@@ -71,9 +81,22 @@ window.addEventListener('popstate',()=>{if(mode==='manage'&&history.state?.studi
 (()=>{let sx=0,sy=0,edge=false;document.addEventListener('touchstart',e=>{if(mode!=='chat'||e.touches.length!==1){edge=false;return}const x=e.touches[0].clientX;sx=x;sy=e.touches[0].clientY;edge=x<32||x>innerWidth-32},{passive:true});document.addEventListener('touchend',e=>{if(!edge)return;edge=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5&&((sx<32&&dx>0)||(sx>innerWidth-32&&dx<0)))closeChat()},{passive:true})})();
 
 $('ack').onclick=async()=>{if(!data?.streams[stream]?.unread)return;try{await api('/api/read',{stream,turnId:data.streams[stream].turns.at(-1)?.id});await refresh()}catch(e){note(e.message)}};
-let inlineKey='',inlineRequest=0;function syncInlinePreview(project){const t=project?.tabs.find(t=>t.id===stream),p=data?.gameDraft?.draftPages?.[stream],j=data?.gameDraft?.jobs?.[stream];const key=mode==='overview'&&p&&t&&t.preferredOrientation!=='none'?JSON.stringify([stream,p,j?.id,j?.status,data.streams[stream]?.adjustment?.at,data.gameDraft.history?.[stream]?.length,t.preferredOrientation]):'';if(key===inlineKey)return;inlineKey=key;const req=++inlineRequest;if(!key){window.StudioLayout.inline(null);return}api('/api/draft-preview',{stream,op:'inline'}).then(r=>{if(req===inlineRequest&&mode==='overview')window.StudioLayout.inline(r.url,t.preferredOrientation||t.preview?.mode||'landscape')},e=>{if(req===inlineRequest){window.StudioLayout.inline(null);note('試遊画面を表示できません：'+e.message)}})}
+let inlineKey='',inlineRequest=0;function syncInlinePreview(project){const t=project?.tabs.find(t=>t.id===stream),p=data?.gameDraft?.draftPages?.[stream],j=data?.gameDraft?.jobs?.[stream];const key=mode==='overview'&&p&&t&&t.preferredOrientation!=='none'?JSON.stringify([stream,p,data.streams[stream]?.restored,j?.id,j?.status,data.streams[stream]?.adjustment?.at,data.gameDraft.history?.[stream]?.length,t.preferredOrientation]):'';if(key===inlineKey)return;inlineKey=key;const req=++inlineRequest;if(!key){window.StudioLayout.inline(null);return}api('/api/draft-preview',{stream,op:'inline'}).then(r=>{if(req===inlineRequest&&mode==='overview')window.StudioLayout.inline(r.url,t.preferredOrientation||t.preview?.mode||'landscape')},e=>{if(req===inlineRequest){window.StudioLayout.inline(null);note('試遊画面を表示できません：'+e.message)}})}
 function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Attachments.render();$('show-legacy').hidden=!activeTrial();if(!activeTrial())$('legacy-trial').hidden=true;if(!data.registry){note('旧版への復帰を検出しました。再読み込みしてください');return}if(!Object.hasOwn(data.streams,stream)||data.registry.projects.some(p=>p.tabs.some(t=>t.id===stream&&t.archivedAt))){const next=data.registry.projects.flatMap(p=>p.tabs).find(t=>!t.archivedAt);if(!next)return;put(draftKey(stream),$('message').value);put('studio-edit-draft:'+stream,$('game-request').value);stream=next.id;put('horror-ai-stream',stream);$('message').value=get(draftKey(stream));$('game-request').value=get('studio-edit-draft:'+stream);signature=''}if(!busy)pending=readPending();const active=data.streams[stream],running=active.turns.some(t=>['running','queued'].includes(t.status)),workerFull=(data.workers?.active?.length||0)>=(data.workers?.limit||1),anyWorkers=!!(data.workers?.active?.length||data.workers?.queued?.length);
  const project=data.registry.projects.find(p=>p.tabs.some(t=>t.id===stream));
+ $('summary-home').hidden=!project.tabs.find(t=>t.id===stream)?.summary;
+ const transferable=k=>!window.Attachments.busy()&&!window.Attachments.ids(k).length&&!window.StudioTools.options(k,false).target&&!window.StudioTools.options(k,false).art;
+ window.Progress.sync({data,stream,api,navigate,changeRegistry,transferable,
+  empty:k=>!get(draftKey(k))&&!get(pendingKey(k))&&transferable(k),
+  transfer:(k,message)=>{
+   navigate(k,'chat');
+   if(stream!==k||pending||$('message').value||!transferable(k))return note('元のタブに依頼文を残しました');
+   if(!put(draftKey(k),message))return note('下書きを保存できません');
+   $('message').value=message;$('message').dispatchEvent(new Event('input'));note('依頼文をコピーしました。まだ送信していません');
+  },restored:async k=>{
+  inlineKey='';signature='';cachedState=null;stateTag='';
+  data=await api('/api/state');render();navigate(k,'overview');
+ }});
  window.StudioTools.sync();window.TuneUI.sync();window.StudioLayout.show(stream,project);syncInlinePreview(project);$('draft-tab-open').hidden=mode!=='overview'||!data.gameDraft?.draftPages?.[stream];$('open-edit').hidden=!data.gameDraft?.files?.[stream]?.length;window.RegistryUI.render(data,stream,{select:switchStream,manage,closeManage,change:changeRegistry});
  $('chat-title').textContent=data.labels[stream];$('app-title').textContent=data.labels[stream];$('source-status').textContent=data.projectSources&&project.id==='horror'?'送信時にGitHubの最新正式資料を参照（取得失敗時は送信停止）':'正式資料未接続';$('open-chat').hidden=true;$('ack').hidden=true;if(!active.unread)seenReplies.delete(stream);
  if(mode==='chat'&&active.unread&&!running&&!document.hidden&&!acking){
@@ -159,7 +182,7 @@ $('chat-stop').onclick=async()=>{const k=stream,t=data?.streams[k]?.turns.at(-1)
 window.GameDraft.connect(api,refresh);
 window.ImplementationTrial.connect(api,refresh);
 window.WorkspaceUpdate.connect(api,()=>!busy&&!registryBusy&&put(draftKey(stream),$('message').value)&&put('studio-edit-draft:'+stream,$('game-request').value)&&put('horror-ai-stream',stream));
-$('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data||$('submit').disabled||window.WorkspaceUpdate.isUpdating())return;const message=$('message').value.trim();if(!message)return;if(window.Attachments.busy()){note('添付処理中です');return}if(pending&&pending.message!==message){
+$('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data||$('submit').disabled||window.WorkspaceUpdate.isUpdating())return;const message=$('message').value.trim();if(!message)return;if(!imageMode&&!pending&&window.Progress.intercept(message))return;if(window.Attachments.busy()){note('添付処理中です');return}if(pending&&pending.message!==message){
  if(!confirm('前回の送信を確認できません。前の依頼は再送せず、今の文を送りますか？'))return;
  if(!put('horror-ai-unconfirmed:'+pending.id,JSON.stringify(pending)))return note('前回の依頼を保管できません');
  clearPending(pending);pending=null;

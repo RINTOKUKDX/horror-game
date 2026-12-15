@@ -8,7 +8,27 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  if(b.unreadCount===2&&b.turnId===tab.turns.at(-1).id){tab.unread=false;tab.unreadIds=[]}
  res.setHeader('Content-Type','application/json');res.end('{}')});return
 }if(p==='/api/state'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(payload))}if(p==='/api/attachment-manage'){res.setHeader('Content-Type','application/json');return res.end('{"items":[]}')}if(p.startsWith('/api/')){res.writeHead(400,{'Content-Type':'application/json'});return res.end('{"error":"fixture only"}')}const n=p==='/'?'index.html':p.slice(1);if(!/^[a-zA-Z0-9_.-]+$/.test(n)||!fs.existsSync(path.join(__dirname,n))){res.writeHead(404);return res.end()}res.setHeader('Content-Type',n.endsWith('.js')?'text/javascript':n.endsWith('.css')?'text/css':n.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(path.join(__dirname,n)))});
-(async()=>{let browser;try{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('#streams button.active').click();await page.locator('#message').fill('fixture chat');await page.locator('#tools-menu summary').click();await page.locator('#open-edit').click();assert(await page.locator('#game-input').isHidden());await page.locator('#close-edit').click();await page.locator('#tools-menu summary').click();await page.locator('#attach-manage').click();await page.locator('#attach-library-panel').waitFor({state:'visible'});await page.locator('#attach-library-close').click();
+(async()=>{let browser;try{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('#streams button.active').click();page.setDefaultTimeout(8000);const startTab=await page.locator('#chat-title').textContent();
+await page.locator('#tools-menu summary').click();
+await page.locator('#progress-open').click();
+const item=name=>page.locator('#progress .progress-link').filter({has:page.getByText(name,{exact:true})});
+await item('戦闘').click();
+assert.equal(await page.locator('#chat-title').textContent(),'戦闘');
+const msg='ダイスの大きさを変更して';
+await page.fill('#message',msg);await page.click('#submit');
+await page.getByText('はい、移動する',{exact:true}).click();
+assert.equal(await page.locator('#chat-title').textContent(),'ダイスシステム');
+assert.equal(await page.inputValue('#message'),msg);
+await page.fill('#message','直前の変更を戻して');await page.click('#submit');
+await page.getByText('ダイスシステム の復元',{exact:true}).waitFor();
+await page.locator('#progress-close').click();
+await page.locator('#tools-menu summary').click();
+await page.locator('#progress-open').click();await item(startTab).click();
+assert.deepEqual(errors,[]);
+await page.goBack({timeout:5000});await page.locator('#streams button.active').waitFor({state:'visible'});
+await page.locator('#streams button.active').click();
+console.log('PASS: mobile dashboard, component handoff without sending, restore search');
+await page.locator('#message').fill('fixture chat');await page.locator('#tools-menu summary').click();await page.locator('#open-edit').click();assert(await page.locator('#game-input').isHidden());await page.locator('#close-edit').click();await page.locator('#tools-menu summary').click();await page.locator('#attach-manage').click();await page.locator('#attach-library-panel').waitFor({state:'visible'});await page.locator('#attach-library-close').click();
 await page.evaluate(()=>document.fullscreenElement?document.exitFullscreen():null);await page.waitForTimeout(300);for(const size of [{width:320,height:640},{width:360,height:300},{width:780,height:360},{width:360,height:780}]){await page.setViewportSize(size);await page.waitForTimeout(750);const rect=await page.locator('#submit').boundingBox();assert(rect&&rect.x>=-1&&rect.x+rect.width<=size.width+1&&rect.y>=-1&&rect.y+rect.height<=size.height+1,JSON.stringify({size,rect}));}
 const tab=state.streams.evidence;
 const at=new Date().toISOString();

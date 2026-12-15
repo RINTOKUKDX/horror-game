@@ -229,6 +229,29 @@ async function run(){
  await page.locator('#tune-dialog').waitFor({state:'hidden'});
  assert.equal((await ok('tune',{stream,op:'open'})).rows.find(x=>x.sel==='body').light,75);
  await page.locator('#tools-menu summary').click();
+ await page.locator('#history-open').click();
+ await page.locator('#progress article').first().waitFor();
+ const history=()=>ok('draft-history',{stream,op:'list'});
+ const initial=await history(), undo={stream,id:initial.entries[0].id,head:initial.head,side:'before'};
+ assert.equal((await request('draft-history',{...undo,op:'apply',confirmed:true,token:'bad'})).status,409);
+ assert.equal((await history()).head,initial.head);
+ const restore=async label=>{
+  await page.locator('#progress article').first().getByText(label).click();
+  await page.locator('#progress .restore-action').waitFor();
+  await page.getByText('復元後を試遊する',{exact:true}).click();
+  await page.frameLocator('#progress iframe').locator('#start').waitFor();
+  page.once('dialog',d=>d.accept());
+  await page.locator('#progress .restore-action').click();
+  await page.locator('#progress').waitFor({state:'hidden'});
+  await page.locator('#tools-menu summary').click();
+ };
+ await restore('変更前を見る');
+ assert.equal((await ok('tune',{stream,op:'open'})).rows[0].x,15);
+ await page.locator('#history-open').click();
+ await restore('この復元を取り消す');
+ assert.equal((await ok('tune',{stream,op:'open'})).rows.find(x=>x.sel==='body').light,75);
+ assert.equal((await history()).entries.length,initial.entries.length+2);
+ console.log('PASS: authenticated history, stale token, mobile preview, restore and undo');
  await page.locator('#tools-menu[open] #studio-open').waitFor();
  // Wait for Chromium to composite the menu above the sandboxed game frame.
  await page.waitForTimeout(250);await page.locator('#studio-open').click();

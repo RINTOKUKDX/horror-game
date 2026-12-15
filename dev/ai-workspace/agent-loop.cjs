@@ -171,7 +171,7 @@ async function loop(o){
    const r=await call(o,who,text,images,first,!!other||proposal);first=false;rounds++;
    if(o.stopped())return result('failed','停止しました');
    if(!r.ok){
-    const limited=o.limited(r.tail+'\n'+r.out)||r.tail.includes('Astra待機：');
+    const limited=o.limited(r.tail+'\n'+r.out)||r.tail.includes('通常枠待機：');
     if(limited){
      if(!other&&!handed&&o.switchTo?.(provider)){
       provider=provider==='chatgpt'?'claude':'chatgpt';handed=true;save();continue;

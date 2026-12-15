@@ -26,8 +26,8 @@ function check(account,usage,catalog,planOnly=false){
  if(!m.supportedReasoningEfforts?.some(x=>x.reasoningEffort==='medium'))return 'この契約でAstraの標準推論を確認できません';
  return '';
 }
-function wrap(command,enabled,auto=false,effort="medium"){
- return (enabled||auto)&&command.cmd==='codex'?{...command,cmd:process.execPath,args:[__filename,enabled?effort:'plan',...command.args]}:command;
+function wrap(command,enabled,auto=false){
+ return (enabled||auto)&&command.cmd==='codex'?{...command,cmd:process.execPath,args:[__filename,enabled?'medium':'plan',...command.args]}:command;
 }
 function probe(env,cwd,astra=true){
  return new Promise(resolve=>{
@@ -48,9 +48,9 @@ if(require.main===module){
  function finish(reason){
   if(done)return;done=true;clearTimeout(timer);child.kill('SIGKILL');
   if(probing){console.log(JSON.stringify({ok:!reason,reason,wait,quota}));return}
-  if(reason){console.error((wait?'Astra待機：':'契約確認で停止：')+reason);process.exitCode=1;return}
+  if(reason){console.error((wait?'通常枠待機：':'契約確認で停止：')+reason);process.exitCode=wait?75:1;return}
   const run=spawn('codex',[...(planOnly?[]:['-m',model,'-c','model_reasoning_effort='+JSON.stringify(effort)]),...process.argv.slice(3)],{stdio:'inherit'});
-  run.on('error',()=>{process.exitCode=1});run.on('exit',code=>{process.exitCode=code??1});
+  run.on('error',()=>{process.exitCode=1});run.on('exit',code=>{process.exitCode=code===75?1:(code??1)});
  }
  const failed=()=>finish('契約照会に失敗しました。VPSのCodexの更新・ログイン状態を確認してください');
  child.on('error',failed);child.on('exit',failed);child.stdin.on('error',failed);
@@ -78,8 +78,7 @@ if(require.main===module){
    if(replies[2]&&replies[3]&&replies[4]){
     const usage=replies[3],r=usage.rateLimits;
     if(replies[2].account?.type==='chatgpt')quota=windows(r);
-    wait=usage.ordinaryUsageAllowed===false&&r?.spendControlReached!==true&&!!(r?.rateLimitReachedType||[r?.primary,r?.secondary].some(x=>x?.usedPercent>=100));
-    if(mode==='low'&&replies[4].data?.find(x=>x.model===model)?.supportedReasoningEfforts?.some(x=>x.reasoningEffort==='low'))effort='low';
+    wait=check(replies[2].account,usage,replies[4],planOnly)==='契約内の利用枠の上限に達しています';
     finish(check(replies[2].account,usage,replies[4],planOnly));
    }
   }catch{failed()}
