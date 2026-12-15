@@ -66,12 +66,9 @@ header #close-chat{display:none!important}#chat{transition:opacity .18s}
 
 /* Management: path is an optional advanced setting; long press names to rename. */
 #management h2{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}#management .preview-path-detail{flex:1 0 100%;font-size:12px;color:#bbb;order:2}#management .preview-path-detail summary{cursor:pointer;padding:4px 0}#management .manage-card>button{cursor:default}#management .tab-rename,#management .project-rename{margin:6px 0}
-/* v0.6.0 implement list */
-.impl-list{display:grid;gap:8px;margin-top:10px}.impl-item{display:block;width:100%;margin:0;text-align:left;font:inherit;font-size:15px;line-height:1.45;padding:10px 12px;border-radius:10px;border:2px solid #444;background:#1e1e1e;color:#eee;transition:background .2s,border-color .2s,box-shadow .2s,opacity .2s}.impl-item:disabled{opacity:.75;color:#ddd}.impl-sol{display:block;color:#ccc;font-size:14px;margin-top:4px;padding-left:1em}.impl-state{float:right;font-size:12px;font-weight:700;margin-left:8px}.impl-state:empty{display:none}
-.impl-item[data-state="impl"]{border-color:#3fbf6f;box-shadow:0 0 10px #3fbf6f88;background:#183022}.impl-item[data-state="impl"] .impl-state{color:#3fbf6f}.impl-item[data-state="re"]{border-color:#e6b030;box-shadow:0 0 10px #e6b03088;background:#33290f}.impl-item[data-state="re"] .impl-state{color:#e6b030}.impl-item[data-state="no"]{border-color:#666;opacity:.5;text-decoration:line-through}.impl-item[data-state="no"] .impl-state{color:#aaa}
-#impl-actions{display:inline-flex;gap:6px;flex-shrink:0}#impl-actions[hidden]{display:none}#impl-actions button{margin:0;width:auto;min-height:40px;padding:0 14px;border-radius:20px;font-weight:700;border:0}#impl-go{background:#3fbf6f;color:#06200f}#impl-re{background:#e6b030;color:#2a1d00}#impl-actions button[hidden]{display:none}
-.message.impl-note{align-self:stretch;border:1px solid #3fbf6f;background:#152a1d;border-radius:12px}.message.impl-note[data-phase="failed"]{border-color:#b55;background:#2a1717}.message.impl-note[data-phase="wait"]{border-color:#777;background:#222}.message.impl-note .ai-tag{color:#3fbf6f}.impl-note button{margin-top:8px;width:100%}.impl-ask{margin-top:8px;width:auto;font-size:12px;padding:4px 12px;min-height:30px}
-@media(prefers-reduced-motion:reduce){.impl-item{transition:none}}
+.chat-implement{display:inline-block;width:auto;margin:8px 0 0 6px;padding:6px 12px;font-size:13px;min-height:36px}
+.message.impl-note{align-self:stretch;border:1px solid #3fbf6f;background:#152a1d;border-radius:12px}.message.impl-note[data-phase="failed"]{border-color:#b55;background:#2a1717}.message.impl-note[data-phase="wait"]{border-color:#777;background:#222}.message.impl-note .ai-tag{color:#3fbf6f}.impl-note button{margin-top:8px;width:100%}
+
 
 .md a{color:#7fb8ff;text-decoration:underline;overflow-wrap:anywhere}
 
@@ -155,9 +152,9 @@ header #close-chat{display:none!important}#chat{transition:opacity .18s}
 
 /* Same gold as the tab notification, behind the text and controls. */
 #chat>.message.unread-gold{
- background-image:linear-gradient(#edc56d21,#edc56d21);
- outline:1px solid #edc56d62;outline-offset:3px;border-radius:8px;
- box-shadow:0 0 0 3px #edc56d21;animation:none;
+ background-image:linear-gradient(#edc56d14,#edc56d14);
+ outline:1px solid #edc56d40;outline-offset:3px;border-radius:8px;
+ box-shadow:0 0 0 3px #edc56d14;animation:none;
 }
 
 #reload-studio{display:block;margin-top:4px;padding:10px 6px;border:1px solid #555;border-radius:10px;text-align:center;text-decoration:none;color:#eee;background:#262626;font-size:13px}

@@ -38,7 +38,7 @@
   const tabs={},panes={};
   for(const k of order){const a=t.answers[k]||{status:'running',reply:''};
    const b=document.createElement('button');b.type='button';b.dataset.ai=k;b.textContent=LABEL[k]+(a.status==='running'?' …':a.status==='failed'?'（失敗）':'');b.onclick=()=>go(k,true);tabs[k]=b;nav.append(b);
-   const p=document.createElement('div');p.className='ai-swipe-pane';p.dataset.ai=k;if(a.status==='done'&&window.ChatFormat)window.ImplList.fill(p,a.reply,t,k);else p.textContent=a.status==='running'?'回答中…':a.reply||'回答できませんでした';panes[k]=p;track.append(p)}
+   const p=document.createElement('div');p.className='ai-swipe-pane';p.dataset.ai=k;if(a.status==='done'&&window.ChatFormat)window.ChatFormat.fill(p,window.ChatWork.plain(a.reply));else p.textContent=a.status==='running'?'回答中…':a.reply||'回答できませんでした';panes[k]=p;track.append(p)}
   const first=order.filter(k=>t.answers[k]?.status==='done').sort((a,b)=>(t.answers[a].at||0)-(t.answers[b].at||0))[0]||'chatgpt';
   function mark(k){side[t.id]=k;for(const x of order){tabs[x].classList.toggle('on',x===k)}track.style.height=panes[k].scrollHeight+'px'}
   function go(k,smooth){const i=order.indexOf(k);track.scrollTo({left:i*track.clientWidth,behavior:smooth?'smooth':'auto'});mark(k)}
@@ -58,7 +58,7 @@
    const head=ai==='debate'?'の改めた案':'の回答';
    for(const k of ['chatgpt','claude']){const a=t.answers[k];if(!a)continue;el.append(block(LABEL[k]+head+(a.status==='running'?'（回答中…）':a.status==='failed'?'（失敗）':''),a.reply||'回答中…'))}
   }
-  if(t.status==='done'&&t.reply&&window.ChatFormat){const c=window.ChatFormat.copyButton(()=>t.reply);c.classList.add('ai-copy');c.textContent='回答をコピー';const reset=c.onclick;c.onclick=e=>{reset(e);setTimeout(()=>{c.textContent='回答をコピー'},1600)};el.append(c)}
+  if(t.status==='done'&&t.reply&&window.ChatFormat){const c=window.ChatFormat.copyButton(()=>window.ChatWork.plain(t.reply));c.classList.add('ai-copy');c.textContent='回答をコピー';const reset=c.onclick;c.onclick=e=>{reset(e);setTimeout(()=>{c.textContent='回答をコピー'},1600)};el.append(c)}
   if(false){ // v0.6.8: 話し合わせる is retired with 両方
    const b=document.createElement('button');b.type='button';b.className='ai-debate';b.textContent='話し合わせる';
    const box=document.createElement('div');box.className='ai-debate-box';box.hidden=true;const ta=document.createElement('textarea');ta.maxLength=1000;ta.rows=3;ta.placeholder='話し合い方（空でもOK）例：意見が違いますが、2人で効率がよくバグが出にくい解決策を探してください';try{ta.value=localStorage.getItem(KEY+'-how')||''}catch(_){}ta.oninput=()=>{try{localStorage.setItem(KEY+'-how',ta.value)}catch(_){}};const go=document.createElement('button');go.type='button';go.className='ai-debate';go.textContent='この内容で話し合わせる';box.append(ta,go);

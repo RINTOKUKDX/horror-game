@@ -15,7 +15,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.19.3',PORT=8765;
+const VERSION='0.19.4',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -136,8 +136,6 @@ function run(k,t,source){
  if(ai==='chatgpt'||ai==='claude'){const once=()=>ask({key:k,provider:ai,smart:t.smart,light:t.smart&&!images.length&&t.user.length<160&&!CI.WANT.test(t.user),text:M.prompt(s,k,t,source,selfStatus(k,t))+input.context,images,folder},r=>{
   // v0.7.1: the AI said it needs documents that were left out -> ask again once with everything.
   if(r.ok&&!t.full&&source&&require('./doc-select.cjs').NEED.test(r.reply)&&!stoppedTurns.has(t.id)){t.full=true;try{save()}catch(_){}try{return once()}catch(_){}}
-  // v0.6.0: the reply sounds like a build request but has no 実装一覧 -> ask the same AI once for the list only.
-  if(r.ok&&CI.WANT.test(t.user)&&!CI.hasList(r.reply)&&!stoppedTurns.has(t.id)){try{return ask({key:k,provider:ai,smart:t.smart,text:CI.fallbackPrompt(t.user,r.reply),folder},r2=>fin('done',r.reply+(r2.ok&&CI.hasList(r2.reply)?'\n\n'+CI.extract(r2.reply):'')))}catch(_){}}
   fin(r.ok?'done':'failed',r.reply)});once();return}
  const judge=(answers,mk,label)=>{
   if(stoppedTurns.has(t.id)){release();return fin('failed','停止しました。自動再送はしません。')}
@@ -212,10 +210,11 @@ function runAgent(j,source,game){
   let input;try{input=attachments.input(j.stream,j.attachments?.map(a=>a.id),folder)}catch(e){throw Error(Attachments.reason(e))}j={...j,excluded:skipped,mode:'agent'};game.set(j);
   const before=Agent.snapshot(folder),imgs=input.images||[],page=s.draftPages?.[j.stream]||pv.path||loc.t.savedPreviewPath||'';
   const docs=require('./doc-select.cjs').pick(source,{user:j.request,tabName:loc.t.name,previewPath:page});
-  const base='ゲームの変更を実装してください。制作AIアプリ自身は変更しない。\n依頼：'+j.request+'\n現在の制作タブ：'+loc.t.name+'。試遊画面：'+(page||'まだ無い')+'。希望の向き：'+mode+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。調整項目を依頼された場合は画面自身の操作可能な入力と処理を実装し、初期値・範囲・元に戻す操作を設ける。版・更新日時・関連資料を更新する。'+(skipped.length?'\n大きすぎて作業フォルダに入れていないファイル（変更・新規作成しない）：'+JSON.stringify(skipped):'')+(memo.text(j.stream)?'\n'+memo.text(j.stream):'')+'\n正式資料（参考）：'+JSON.stringify(docs)+input.context+(provider==='claude'&&imgs.length?'\n添付画像（このフォルダ内。Readで確認してよい）：'+JSON.stringify(imgs.map(x=>path.relative(folder,x))):'');
+  const approvedRequest=j.request+(j.proposal?'\n本人が実装を承認した直前の回答：'+j.proposal+'\n依頼に沿う具体的な変更だけを実施。未確定の案、質問、別案は実施しない。':'');
+  const base='ゲームの変更を実装してください。制作AIアプリ自身は変更しない。\n依頼：'+approvedRequest+'\n現在の制作タブ：'+loc.t.name+'。試遊画面：'+(page||'まだ無い')+'。希望の向き：'+mode+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。調整項目を依頼された場合は画面自身の操作可能な入力と処理を実装し、初期値・範囲・元に戻す操作を設ける。版・更新日時・関連資料を更新する。'+(skipped.length?'\n大きすぎて作業フォルダに入れていないファイル（変更・新規作成しない）：'+JSON.stringify(skipped):'')+(memo.text(j.stream)?'\n'+memo.text(j.stream):'')+'\n正式資料（参考）：'+JSON.stringify(docs)+input.context+(provider==='claude'&&imgs.length?'\n添付画像（このフォルダ内。Readで確認してよい）：'+JSON.stringify(imgs.map(x=>path.relative(folder,x))):'');
   const flow=Flow.options({s,j,provider,game,checkpoints,attachments,folder,before,imgs,skipped,loc,page,ready,base,project:loc.p.id});
   held={};track(key,held);
-  Agent.loop({...flow,previous:screens.previous(s.streams[j.stream],folder,page),folder,before,provider,astra:j.astra??s.astra,mode,request:j.request,env:AI.cleanEnv(env),allowed:Multi.allowed,skipped,
+  Agent.loop({...flow,previous:screens.previous(s.streams[j.stream],folder,page),folder,before,provider,astra:j.astra??s.astra,mode,request:approvedRequest,env:AI.cleanEnv(env),allowed:Multi.allowed,skipped,
    stopped:()=>stoppedTurns.has(j.id),limited:AI.limited,label:AI.LABEL[provider],
    onChild:p=>{children.set(key,p);held=p}}).then(r=>{
    release();
@@ -268,14 +267,14 @@ function startNext(k){
   if(!Multi.applies(s,k)||R.locate(s.registry,k).t.archivedAt)throw Error('このタブは実装に対応していません');
   const images=attachments.resolve(k,next.images);
   const source=Projects.latest(dir,s,k);
-  planned={...Multi.plan(s,{stream:k,message:next.request},source),flow:1,astra:!!s.astra,ai:next.ai,smart:next.smart,art:next.art,target:next.target,auto:true,items:next.items,chatTurn:next.turn,attachments:images};
+  planned={...Multi.plan(s,{stream:k,message:next.request},source),flow:1,astra:!!s.astra,ai:next.ai,smart:next.smart,art:next.art,target:next.target,auto:true,items:next.items,proposal:next.proposal,chatTurn:next.turn,attachments:images};
   schedule(game,planned);
   implQ.shift(k);
   implNote(k,'実装を始めました（担当：'+AI.LABEL[next.ai]+'）\n'+bullet(next.items),{job:planned.id,phase:'start'});
  }catch(e){
   if(planned&&game.get()?.id===planned.id){broken=true;return}
   const reason=/^(添付|資料|このタブ|指示)/.test(e.message)?e.message:'最新の正式資料を取得できません';
-  const x=game.set({id:crypto.randomUUID(),stream:k,kind:'multi',file:'複数ファイル',created:new Date().toISOString(),auto:true,flow:1,ai:next.ai,items:next.items,chatTurn:next.turn,request:next.request,status:'failed',error:reason,reported:true,pending:next});
+  const x=game.set({id:crypto.randomUUID(),stream:k,kind:'multi',file:'複数ファイル',created:new Date().toISOString(),auto:true,flow:1,ai:next.ai,items:next.items,proposal:next.proposal,chatTurn:next.turn,request:next.request,status:'failed',error:reason,reported:true,pending:next});
   implQ.shift(k);implNote(k,'実装を始められませんでした：'+reason+'\n'+bullet(next.items),{job:x.id,phase:'failed'});
  }
 }
@@ -558,12 +557,21 @@ const srv=http.createServer(async(req,res)=>{
  if(route==='/api/chat-implement'&&req.method==='POST'){
   const b=await body(req,40000);if(broken||updating||!Object.hasOwn(s.streams,b.stream)||R.locate(s.registry,b.stream)?.t.archivedAt)return send(res,409,{error:'保存停止・更新中、または対象外です'});
   const t=s.streams[b.stream].turns.find(x=>x.id===b.turn);if(!t||t.status!=='done'||t.kind==='impl')return send(res,409,{error:'対象の回答が見つかりません'});
-  if(t.picks)return send(res,409,{error:'この一覧は選択済みです'});
-  const picks={impl:CI.clean(b.impl),re:CI.clean(b.re),no:CI.clean(b.no)},ai=Core.route(b.ai==='auto'?'auto':b.ai==='claude'?'claude':'chatgpt',b.impl?.join?.(' '),!!t.attachments?.length,b.ai==='auto'&&claudeLogin().ok);
-  if(b.op==='start'){if(!games||!implQ||!Multi.applies(s,b.stream))return send(res,400,{error:'このタブは実装に対応していません'});if(['planned','review'].includes(games.get(b.stream).get()?.status))return send(res,409,{error:'「公開・履歴」で現在の変更案を保存または取り消してください'});if(!picks.impl.length)return send(res,400,{error:'実装を選んだ行がありません'});if(!ready(ai))return send(res,403,{error:readyError(ai)});if(implQ.list(b.stream).length>=5)return send(res,429,{error:'実装の順番待ちが満員です'})}
-  else if(b.op!=='picks')return send(res,400,{error:'対象外の操作です'});
-  t.picks=picks;try{save()}catch(_){delete t.picks;broken=true;return send(res,503,{error:'保存できないため中止しました'})}
-  if(b.op==='start'){const j=games.get(b.stream).get(),busy=j&&['queued','running','waiting'].includes(j.status);implQ.push(b.stream,{turn:t.id,ai,smart:b.ai==='auto',art:t.art,target:t.target,images:t.forImplementation??(t.attachments||[]).filter(a=>['png','jpeg','video'].includes(a.kind)).map(a=>a.id),items:picks.impl,request:CI.request(picks.impl,t),at:new Date().toISOString()});if(busy)implNote(b.stream,'前の実装が終わったら始めます（順番待ち）\n'+bullet(picks.impl),{phase:'wait'});setImmediate(()=>startNext(b.stream))}
+  if(b.op!=='start'||'impl' in b||'re' in b||'no' in b)return send(res,400,{error:'画面を再読み込みしてください'});
+  if(t.kind||t.picks||t.implemented||s.streams[b.stream].turns.findLast(x=>x.kind!=='impl')!==t)return send(res,409,{error:'最新の未実装の回答から開始してください'});
+  if(!games||!implQ||!Multi.applies(s,b.stream))return send(res,400,{error:'このタブは実装に対応していません'});
+  const j=games.get(b.stream).get();
+  if(['planned','review'].includes(j?.status))return send(res,409,{error:'「公開・履歴」で現在の変更案を保存または取り消してください'});
+  if(implQ.list(b.stream).length>=5)return send(res,429,{error:'実装の順番待ちが満員です'});
+  const task=CI.approved(t),images=t.forImplementation??(t.attachments||[]).filter(a=>['png','jpeg','video'].includes(a.kind)).map(a=>a.id);
+  const ai=Core.route(b.ai==='auto'?'auto':b.ai==='claude'?'claude':'chatgpt',task.request,!!images.length,b.ai==='auto'&&claudeLogin().ok);
+  if(!ready(ai))return send(res,403,{error:readyError(ai)});
+  t.implemented=true;
+  try{save()}catch(_){delete t.implemented;broken=true;return send(res,503,{error:'保存できないため中止しました'})}
+  try{implQ.push(b.stream,{turn:t.id,ai,smart:b.ai==='auto',art:t.art,target:t.target,images,...task,at:new Date().toISOString()})}
+  catch{delete t.implemented;broken=true;save();return send(res,503,{error:'実装の待機記録を保存できません'})}
+  if(['queued','running','waiting'].includes(j?.status))implNote(b.stream,'前の実装が終わったら始めます（順番待ち）\n'+bullet(task.items),{phase:'wait'});
+  setImmediate(()=>startNext(b.stream));
   return send(res,200,{ok:true})
  }
  if(route==='/api/worker-cancel'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream)||updating||broken)return send(res,400,{error:'対象外'});if(b.impl){const key=b.stream+'|impl',g=games?.get(b.stream),j=g?.get();if(!j||j.id!==b.id)return send(res,409,{error:'作業対象が変わりました'});if(j.status==='waiting'){g.set({...j,status:'cancelled'});implDone(b.stream);return send(res,200,{ok:true})}

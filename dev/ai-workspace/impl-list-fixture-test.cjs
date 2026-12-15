@@ -1,14 +1,12 @@
 'use strict';
-// v0.6.0 fixture: 実装一覧 buttons, 実装／再相談 send buttons, implementation report. No real AI, account or production data.
+// Chat implementation, old message compatibility and reports. No real provider.
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),R=require('./registry.cjs'),M=require('./state.cjs'),CI=require('./chat-implement.cjs');
 // Server-side helpers first.
-assert(CI.hasList('a\n[実装一覧]\n✔ x\n[/実装一覧]'));assert(!CI.hasList('a'));
-assert.equal(CI.strip('本文\n[実装一覧]\n✔ x\n[/実装一覧]'),'本文');
-assert(CI.WANT.test('ボタンを作って'));assert(!CI.WANT.test('どう思う？'));
-assert.deepEqual(CI.clean(['a',' ',3,'b']),['a','b']);
-assert(CI.request(['ボタン追加'],{reply:'x'.repeat(9000)}).length<=4000);
+assert.equal(CI.plain('本文\n[実装一覧]\n✔ x\n[/実装一覧]'),'本文\n\n✔ x');
+assert.deepEqual(CI.approved({user:'地図\nボタン',reply:'青い地図にします'}),{request:'地図\nボタン',items:['地図\nボタン'],proposal:'青い地図にします'});
+assert.equal(CI.approved({user:'詳細',reply:'x'.repeat(9000)}).proposal.length,9000);
 const s0=M.fresh();const k0=Object.keys(s0.streams)[0];s0.streams[k0].turns.push({id:'t1',user:'u',status:'done',reply:'r',picks:{impl:['A'],re:[],no:['B']}});
-assert.match(M.prompt(s0,k0,{user:'next'}),/実装一覧のルール/);assert.match(M.prompt(s0,k0,{user:'next'}),/実装しない：B/);
+assert.doesNotMatch(M.prompt(s0,k0,{user:'next'}),/実装一覧のルール/);assert.match(M.prompt(s0,k0,{user:'next'}),/実装しない：B/);
 // v0.6.9: attachment image bytes for thumbnails, same tab only, PNG/JPEG only.
 {const os=require('node:os');const A=require('./attachments.cjs').store(fs.mkdtempSync(path.join(os.tmpdir(),'att-')));const png=Buffer.from('89504e470d0a1a0a0000000d49484452','hex');const m=A.put('evidence',{name:'a.png',data:png.toString('base64')});assert.equal(A.image('evidence',m.id).kind,'png');assert.throws(()=>A.image('battle',m.id));const t=A.put('evidence',{name:'n.txt',data:Buffer.from('hi').toString('base64')});assert.throws(()=>A.image('evidence',t.id),/画像ではありません/)}
 // v0.7.0: self status — success, failure, deep only when asked, no paths or secrets, placed in the prompt.
@@ -34,19 +32,20 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});const errors=[];
  const page=await browser.newPage({viewport:{width:320,height:640},isMobile:true,hasTouch:true});await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());page.on('pageerror',e=>errors.push(e.message));
  await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('#streams button.active').click();
- const items=page.locator('#chat .impl-item');assert.equal(await items.count(),3);
- const text=await page.locator('#chat .message.reply').first().textContent();assert(!text.includes('[実装一覧]'),text);
- assert.match(await items.nth(2).textContent(),/💡 一時停止の画面に設定を置きます/);
- assert(await page.locator('#submit').isVisible());assert(await page.locator('#impl-actions').isHidden());
- await items.nth(0).click();assert.equal(await items.nth(0).getAttribute('data-state'),'impl');
- assert(await page.locator('#submit').isHidden());assert(await page.locator('#impl-go').isVisible());assert(await page.locator('#impl-re').isVisible());
- await items.nth(1).click();await items.nth(1).click();await items.nth(1).click();assert.equal(await items.nth(1).getAttribute('data-state'),'no');
- await items.nth(2).click();await items.nth(2).click();assert.equal(await items.nth(2).getAttribute('data-state'),'re');
- for(const sel of ['#impl-go','#impl-re']){const r=await page.locator(sel).boundingBox();assert(r&&r.x>=-1&&r.x+r.width<=321,sel+' '+JSON.stringify(r))}
+ assert.equal(await page.locator('.impl-list,.impl-item,.impl-ask,#impl-actions,#impl-re').count(),0);
+ const text=await page.locator('#chat .message.reply').first().textContent();
+ assert(!text.includes('[実装一覧]'));assert(text.includes('一時停止の画面に設定を置きます'));
  assert.equal(await page.locator('#chat .impl-note .impl-play').count(),1);
- await page.locator('#impl-go').click();await page.waitForFunction(()=>true);await page.waitForTimeout(300);
- assert.equal(posts[0][0],'/api/chat-implement');assert.equal(posts[0][1].op,'start');assert.deepEqual(posts[0][1].impl,['右上に一時停止ボタンを追加']);assert.deepEqual(posts[0][1].no,['メニューボタンを削除']);assert.equal(posts[0][1].re[0],'メニューを消すと設定を開けなくなります（解決案：一時停止の画面に設定を置きます）');
- assert.equal(posts[1][0],'/api/send');assert.match(posts[1][1].message,/実装と並行して相談したい点/);
+ const start=page.locator('#chat .chat-implement');
+ assert.equal(await start.count(),1);
+ const rect=await start.boundingBox();assert(rect&&rect.x>=-1&&rect.x+rect.width<=321);
+ await page.locator('#message').fill('この下書きは送らない');
+ assert(await page.locator('#submit').isVisible());assert.equal(posts.length,0);
+ await start.click();await page.waitForTimeout(400);
+ assert.equal(posts.length,1);assert.equal(posts[0][0],'/api/chat-implement');
+ assert.equal(posts[0][1].op,'start');assert.equal(posts[0][1].turn,'fixture-list-0001');
+ assert(!('impl' in posts[0][1]||'re' in posts[0][1]||'no' in posts[0][1]));
+ assert.equal(await page.locator('#message').inputValue(),'この下書きは送らない');
  // v0.6.2: links are tappable, only http(s).
  await page.evaluate(()=>{const d=document.createElement('div');d.id='lt';window.ChatFormat.fill(d,'[見本](https://example.com/a.html) と https://example.org/b?c=1 と [悪い](javascript:alert(1))');document.body.append(d)});const as=page.locator('#lt a');assert.equal(await as.count(),2);assert.equal(await as.nth(0).getAttribute('href'),'https://example.com/a.html');assert.equal(await as.nth(0).textContent(),'見本');assert.equal(await as.nth(1).getAttribute('target'),'_blank');
  // v0.6.8: the AI implementing in this tab cannot be picked; the chat uses the other one.
@@ -54,5 +53,5 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  // v0.6.9: pending attachments and sent ones show as tiles (a file falls back to a card).
  await page.evaluate(()=>window.Attachments.pick(stream,{id:'00000000-0000-0000-0000-000000000001',name:'photo.png',kind:'png'}));assert.equal(await page.locator('#attach-list .att-tile').count(),1);assert.equal(await page.locator('#attach-list .att-x').count(),1);await page.locator('#attach-list .att-x').click();assert.equal(await page.locator('#attach-list .att-tile').count(),0);
  assert.deepEqual(errors,[]);
- console.log('PASS: implement list parse/strip, row states, 実装／再相談 buttons within 320px, start + parallel consult request, report with 試遊, list rule and picks in the prompt');
+ console.log('PASS: no selection cards, one explicit implementation request, draft and preview retained, old messages readable');
 }finally{if(browser)await browser.close();server.close()}})().catch(e=>{console.error(e);process.exit(1)});

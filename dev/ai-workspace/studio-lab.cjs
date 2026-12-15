@@ -38,7 +38,7 @@ function build(reply,revision,prior){
 function mock(j){
  const s=M.fresh();
  R.locate(s.registry,'evidence').t.preview={path:'',mode:'none'};
- s.streams.evidence.turns=[{id:'studio-sample-0001',at:new Date().toISOString(),ai:'chatgpt',user:'この画面の見た目を調整したい',status:'done',reply:'試作画面です。\\n[実装一覧]\\n✔ ボタンの配置を調整\\n[/実装一覧]'.replaceAll('\\n','\n')}];
+ s.streams.evidence.turns=[{id:'studio-sample-0001',at:new Date().toISOString(),ai:'chatgpt',user:'この画面の見た目を調整したい',status:'done',reply:'試作画面です。ボタンの配置を調整します。'}];
  const data={...s,labels:R.labels(s.registry),version:'試作',projectSources:false,workbench:true,providers:{chatgpt:true,claude:true},remaining:null,workers:{active:[],queued:[],limit:2},gameDraft:{jobs:{},draftPages:{},history:{},files:{evidence:['auto']}}};
  // No real requests or cookies. An opaque, allow-scripts-only iframe contains the copy.
  const shim='<script>window.fetch=async p=>new Response(JSON.stringify(p==="/api/state"?'+JSON.stringify(data)+':{error:"試作では保存・送信できません"}),{status:p==="/api/state"?200:403});</script>';

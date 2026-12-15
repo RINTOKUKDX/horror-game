@@ -71,13 +71,13 @@ if(a.includes('app-server')){
    if(!fs.existsSync(h+'/resumed')){fs.writeFileSync(h+'/resumed','1');setTimeout(()=>{},20000)}
    else {fs.writeFileSync('tools/second.js','const x=1;');console.log('次の工程')}
   }else{
-   fs.mkdirSync('tools',{recursive:true});fs.appendFileSync(h+'/edits','!');
+   if(!t.includes('明るい緑色で画面を作ります。'))throw Error('missing proposal');fs.mkdirSync('tools',{recursive:true});fs.appendFileSync(h+'/edits','!');
    const art=fs.existsSync('assets/studio')?fs.readdirSync('assets/studio')[0]:null;
    const html=fs.readFileSync(h+'/page','utf8');
    fs.writeFileSync('tools/scene.html',art?html.replace('</body>','<script src="../assets/studio/'+art+'"></script><script>const icon=new Image();icon.src=window.studioArt.'+art.slice(0,-3)+';document.body.append(icon)</script></body>'):html);
    console.log('最初の工程');
   }
- }else console.log('相談しました。\n[実装一覧]\n✔ 画面を作る\n[/実装一覧]');
+ }else console.log('明るい緑色で画面を作ります。');
 }`);
 function unit(){
  const s=M.fresh(),k='map';
@@ -144,11 +144,14 @@ async function run(){
  const plan=await ok('plan-check',{stream});
  assert(plan.ok&&plan.enabled);assert.equal(plan.version,'0.177.4');
  assert.deepEqual(plan.quota,[{slot:1,used:20,minutes:300,reset:2000000000000},{slot:2,used:31,minutes:10080}]);
- await ok('send',{stream,id:turn,ai:'chatgpt',message:'覚えて：光る森\n画面を作って',attachments:[meta.id],art:{id:meta.id}});
+ await ok('send',{stream,id:turn,ai:'chatgpt',message:'・光る森を作って\n・画面を作って\n・操作を追加\n・背景を調整\n・表示を調整',attachments:[meta.id],art:{id:meta.id}});
  const state=()=>ok('state'),job=async()=>(await state()).gameDraft.jobs.map;
  await until(async()=>{const x=(await state()).streams.map.turns.at(-1);if(x.status==='failed')throw Error(x.reply);return x.status==='done'});
  fs.writeFileSync(path.join(home,'denied'),'1');
- await ok('chat-implement',{op:'start',turn,stream,impl:['地図','操作','背景','表示','調整'],ai:'auto'});
+ assert.equal((await request('chat-implement',{op:'picks',turn,stream})).status,400);
+ assert.equal((await request('chat-implement',{op:'start',turn,stream,impl:['旧形式']})).status,400);
+ await ok('chat-implement',{op:'start',turn,stream,ai:'auto'});
+ assert.equal((await request('chat-implement',{op:'start',turn,stream,ai:'auto'})).status,409);
  await until(async()=>{const j=await job();if(j?.status==='failed')throw Error(j.error);return j?.status==='waiting'});
  assert(!fs.existsSync(path.join(home,'edits')));
  fs.unlinkSync(path.join(home,'denied'));
