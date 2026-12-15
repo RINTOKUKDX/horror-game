@@ -15,7 +15,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.19.2',PORT=8765;
+const VERSION='0.19.3',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -80,12 +80,12 @@ function auth(req){return (req.headers.cookie||'').split(';').some(v=>equal(v.tr
 function body(req,limit=12000){return new Promise((resolve,reject)=>{let b='';req.setEncoding('utf8');req.on('data',x=>{b+=x;if(b.length>limit){reject(Error('入力が長すぎます'));req.destroy()}});req.on('end',()=>{try{resolve(JSON.parse(b))}catch(_){reject(Error('入力を確認してください'))}});req.on('error',reject)})}
 const stoppedTurns=new Set();
 // One AI call. keep: the caller keeps the tab slot after exit (multi-step "both"/"debate"); replace: reuse a held slot.
-function ask({key,provider,text,images=[],folder,smart=false,light=false,keep=false,replace=false},cb){
- const c=Astra.wrap(AI.command(provider,images),s.astra,smart,light?'low':'medium');const payload=AI.payload(provider,text+c.stdinSuffix,images);let out='',tail='',overflow=false,timedOut=false,done=false;
+function ask({key,provider,text,images=[],folder,smart=false,keep=false,replace=false},cb){
+ const c=Astra.wrap(AI.command(provider,images),s.astra,smart);const payload=AI.payload(provider,text+c.stdinSuffix,images);let out='',tail='',overflow=false,timedOut=false,done=false;
  const p=spawn(c.cmd,c.args,{env:{...AI.cleanEnv(env),...c.env},cwd:folder,stdio:['pipe','pipe','pipe'],detached:true});if(replace)children.set(key,p);else track(key,p);
  const stop=()=>{try{process.kill(-p.pid,'SIGKILL')}catch(_){}};
  const timer=setTimeout(()=>{timedOut=true;stop()},300000);
- function complete(ok){if(done)return;done=true;clearTimeout(timer);if(!keep)untrack(key,p);const good=ok&&!overflow&&!timedOut&&!!out.trim();cb({ok:good,reply:good?out.trim():AI.failureMessage(provider,out+'\n'+tail,timedOut)})}
+ function complete(ok,code){if(done)return;done=true;clearTimeout(timer);if(!keep)untrack(key,p);const good=ok&&!overflow&&!timedOut&&!!out.trim();cb({ok:good,preLimit:code===75&&c.cmd===process.execPath&&!timedOut&&!overflow&&!out&&tail.startsWith('通常枠待機：'),reply:good?out.trim():AI.failureMessage(provider,out+'\n'+tail,timedOut)})}
  function append(x){out+=x;if(out.length>24000){overflow=true;stop()}}
  if(provider==='claude'&&images.length){
   // Ignore system events and partial answers. Only a successful final result is a reply.
@@ -99,7 +99,7 @@ function ask({key,provider,text,images=[],folder,smart=false,light=false,keep=fa
   });
  }else{p.stdout.setEncoding('utf8');p.stdout.on('data',append)}
  p.stderr.setEncoding('utf8');p.stderr.on('data',x=>{tail=(tail+x).slice(-4000)});
- p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));
+ p.on('error',()=>complete(false));p.on('close',code=>complete(code===0,code));
  p.stdin.on('error',()=>{});p.stdin.end(payload);
 }
 // Two AIs on the same tab: in parallel when two slots exist (VPS), otherwise one after the other. The tab slot stays held.
@@ -117,7 +117,7 @@ function run(k,t,source){
  const fin=(status,reply)=>{if(status==='done'){try{t.memory=Memo.picks(reply);for(const x of t.memory)memo.add(k,x,'note')}catch(_){}reply=Memo.strip(reply)}clean();stoppedTurns.delete(t.id);M.finish(s,k,t.id,status,reply);try{save()}catch(_){broken=true}};
  const keep=()=>{try{save()}catch(_){broken=true}};
  const release=()=>{const p=children.get(k);if(p)untrack(k,p)};
- const ai=t.ai||'chatgpt',images=input.images||[];
+ let ai=t.ai||'chatgpt';const images=input.images||[];
  try{
  if(t.kind==='image'){
   const c=Astra.wrap(ImageGen.command(images),false,!!t.smart||!!s.astra);let tail='',timedOut=false,done=false;
@@ -133,7 +133,12 @@ function run(k,t,source){
   p.on('error',()=>complete(false));p.on('close',code=>complete(code===0));p.stdin.on('error',()=>{});p.stdin.end(ImageGen.prompt(t.user+(t.concept?'\n完成案を1枚の横長画像内に同じ幅の3列で並べる。左から案A・B・C。各列に同じ画面の異なる構図や配色を描き、余白や文字ラベルを入れない。':t.sprite?'\nゲーム用に同じ人物の歩行を均等な4列×4行に配置。1行1方向、下・左・右・上の順。全身を同じ縮尺、足元基準で、背景は単色の純緑。文字や枠なし。':''),input.context));return
  }
 
- if(ai==='chatgpt'||ai==='claude'){const once=()=>ask({key:k,provider:ai,smart:t.smart,light:t.smart&&!images.length&&t.user.length<160&&!CI.WANT.test(t.user),text:M.prompt(s,k,t,source,selfStatus(k,t))+input.context,images,folder},r=>{
+ if(ai==='chatgpt'||ai==='claude'){const once=()=>ask({key:k,provider:ai,smart:t.smart,text:M.prompt(s,k,t,source,selfStatus(k,t))+input.context,images,folder},r=>{
+  // Only before the first inference. Never retry a submitted prompt.
+  if(r.preLimit&&ai==='chatgpt'&&t.smart&&!s.astra&&!t.full&&!stoppedTurns.has(t.id)&&!ending&&!broken){
+   try{if(ready('claude')){ai=t.ai='claude';save();return once()}}
+   catch{return fin('failed',r.reply)}
+  }
   // v0.7.1: the AI said it needs documents that were left out -> ask again once with everything.
   if(r.ok&&!t.full&&source&&require('./doc-select.cjs').NEED.test(r.reply)&&!stoppedTurns.has(t.id)){t.full=true;try{save()}catch(_){}try{return once()}catch(_){}}
   // v0.6.0: the reply sounds like a build request but has no 実装一覧 -> ask the same AI once for the list only.
@@ -582,7 +587,7 @@ const srv=http.createServer(async(req,res)=>{
  if(!refs.length&&b.kind!=='image'&&b.reuse!==false)refs=attachments.resolve(b.stream,Attachments.references(s.streams[b.stream].turns,b.message))
  }catch(e){return send(res,400,{error:Attachments.reason(e)})}if(b.art&&!refs.some(a=>a.id===b.art.id&&['png','jpeg'].includes(a.kind)))return send(res,400,{error:'素材にする画像を添付してください'});
  const wasUnread=s.streams[b.stream].unread;const r=M.prepare(s,b.stream,b.id,b.message);r.turn.status='queued';if(typeof b.page==='string'&&/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(b.page))r.turn.page=b.page;if(refs.length)r.turn.attachments=refs;if(source)r.turn.sourceRevision=source.revision;r.turn.ai=ai;
- if(!refs.length&&b.reuse!==false&&!b.kind&&!Attachments.declines(r.turn.user)&&/^(それで|そのまま|それを|その案で|その方向で|引き続き|続き|さっきの案|実装して|お願いします)/.test(r.turn.user)&&!/別の/.test(r.turn.user)){
+ if(!refs.length&&b.reuse!==false&&!b.kind&&!Attachments.declines(r.turn.user)&&/^(それで|そのまま|それを|その案で|その方向で|引き続き|続き|さっきの案|実装して)/.test(r.turn.user)&&!/別の/.test(r.turn.user)){
   const last=s.streams[b.stream].turns.slice(0,-1).findLast(x=>!x.kind&&x.status==='done');
   if(last){r.turn.forImplementation=last.attachments?.filter(a=>['png','jpeg','video'].includes(a.kind)).map(a=>a.id)??last.forImplementation;
    if(last.target)r.turn.target=last.target;

@@ -24,12 +24,44 @@ function activeSnapshots(dir,stream){const done=new Set(retired(dir,stream));ret
 function retire(dir,stream,ids){if(!/^[a-z][a-z0-9-]{0,79}$/.test(stream)||!Array.isArray(ids))throw Error('公開対象不正');const existing=new Set(snapshots(dir,stream).map(j=>j.id));if(ids.some(k=>!existing.has(k)))throw Error('公開対象の保存記録がありません');const folder=path.join(dir,'published-snapshots');fs.mkdirSync(folder,{recursive:true,mode:0o700});const p=path.join(folder,stream+'.json');fs.writeFileSync(p+'.tmp',JSON.stringify([...new Set([...retired(dir,stream),...ids])]),{mode:0o600});fs.renameSync(p+'.tmp',p)}
 function overlay(dir,stream){const jobs=activeSnapshots(dir,stream);const out=new Map();for(const j of jobs){if(hash(j.changes)!==j.resultHash)throw Error('保存データ不一致');for(const c of j.changes){if(!allowed(c.path)||hash(c.after)!==c.resultHash)throw Error('保存データ不一致');const old=out.get(c.path);if(old&&old.after!==c.before)throw Error('継続編集の履歴競合');out.set(c.path,{...c,before:old?old.before:c.before,baseHash:old?old.baseHash:c.baseHash})}}return [...out.values()]}
 function working(repo,rev,paths,changes,p){const c=changes.find(x=>x.path===p),original=read(repo,rev,p,paths);if(!c)return original;if(hash(original)!==c.baseHash)throw Error('正式版との競合：'+p);return c.after}
+// Keep the original script directory even inside an isolated draft.
+function previewScript(q,code,root,mod){
+ const src=root+q;
+ if(!mod){
+  if(q==='assets/store/asset-store.js')code=code.replace(/\n  startSW\(\);/,'\n  // Isolated drafts cannot register a worker.');
+  return code.replaceAll('document.currentScript.src',JSON.stringify(src));
+ }
+ return code.replace(/(\bfrom\s*['"])(\.\.?\/[^'"]+)(['"])/g,(_,a,p,b)=>a+new URL(p,src).href+b)
+  .replaceAll('import.meta.url',JSON.stringify(src));
+}
+function monitorDraft(){
+ let errors=0,portrait='未表示',last=0,height=0;
+ function report(){
+  const d={type:'studio-draft-health',errors,portrait,last,height,ver:document.querySelector('meta[name="page-ver"]')?.content||''};
+  parent.postMessage(d,'*');
+ }
+ window.addEventListener('error',()=>{errors++;report()},true);
+ window.addEventListener('studio-trial-settings',e=>{last=e.detail;report()});
+ window.addEventListener('studio-climb',e=>{last=e.detail?.threshold;height=e.detail?.height;report()});
+ window.addEventListener('unhandledrejection',()=>{errors++;report()});
+ document.addEventListener('load',e=>{if(e.target.matches?.('.tcRoot img')){portrait='表示準備済み';report()}},true);
+ document.addEventListener('error',e=>{if(e.target.matches?.('.tcRoot img')){portrait='失敗';report()}},true);
+ window.addEventListener('load',()=>{
+  const m=window.MoveRules;
+  if(m&&typeof m.stepCost==='function'){
+   last=m.get().climbRoll;
+  }
+  report();
+ });
+}
 function previewPage(repo,rev,paths,changes,p,root='https://rintokukdx.github.io/horror-game/'){if(!allowed(p)||!p.endsWith('.html'))throw Error('HTMLを選択してください');let html=working(repo,rev,paths,changes,p);if(html===null)throw Error('画面が見つかりません');if(!['https://rintokukdx.github.io/horror-game/','https://rintokukdx.github.io/bakusoku/'].includes(root))throw Error('対象外');const resolve=u=>{if(!u||/^(?:[a-z]+:|\/\/|#)/i.test(u))return null;const v=new URL(u,root+p);if(!v.href.startsWith(root))return null;return decodeURIComponent(v.pathname.slice(new URL(root).pathname.length))};
  // Inline local classic scripts and styles from the saved tree. External modules/assets use public fallback; no privileged origin.
- html=html.replace(/<script\b([^>]*?)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!allowed(q)||/\btype\s*=\s*["']module/i.test(a+b))return all;const c=working(repo,rev,paths,changes,q);return c===null?all:'<script'+a+b+'>'+c.replace(/<\/script/gi,'<\\/script')+'</script>'});
+ html=html.replace(/<script\b([^>]*?)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!allowed(q))return all;const mod=/\btype\s*=\s*["']module/i.test(a+b);
+ if(mod&&!['assets/board3d/board3d.js','assets/model3d/chara3d.js','assets/model3d/weapon-hold.js'].includes(q))return all;
+ const c=working(repo,rev,paths,changes,q);return c===null?all:'<script'+a+b+'>'+previewScript(q,c,root,mod).replace(/<\/script/gi,'<\\/script')+'</script>'});
  html=html.replace(/<link\b([^>]*?)\bhref\s*=\s*["']([^"']+)["']([^>]*)>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!q.endsWith('.css')||!allowed(q)||!/\brel\s*=\s*["']stylesheet/i.test(a+b))return all;const c=working(repo,rev,paths,changes,q);return c===null?all:'<style>'+c.replace(/<\/style/gi,'<\\/style')+'</style>'});
  const policy="default-src 'none'; script-src 'unsafe-inline' https://rintokukdx.github.io https://cdn.jsdelivr.net https://unpkg.com; style-src 'unsafe-inline' https://rintokukdx.github.io; img-src data: blob: https://rintokukdx.github.io; font-src https://rintokukdx.github.io data:; media-src https://rintokukdx.github.io blob:; connect-src https://rintokukdx.github.io; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri https://rintokukdx.github.io";
- const prefix='<meta http-equiv="Content-Security-Policy" content="'+policy+'"><base href="'+root+p+'">';
+ const prefix='<meta http-equiv="Content-Security-Policy" content="'+policy+'"><base href="'+root+p+'"><script>('+monitorDraft.toString()+')()</script>';
  return /<head\b[^>]*>/i.test(html)?html.replace(/<head\b[^>]*>/i,x=>x+prefix):prefix+html;
 }
 
