@@ -58,10 +58,27 @@ function alignReading(session){
 }
 function view(m){
  const entering=m==='chat'&&mode!=='chat';
+ const home=m==='home';
+ if(home||mode==='home'&&m!=='manage'){
+  const state={...history.state,studioHome:home,studioManage:false,studioChat:false};
+  try{if(home)history.replaceState(state,'');else history.pushState(state,'')}catch{}
+ }
+ $('home-screen').hidden=!home;
+ $('home-open').hidden=home;
+ document.querySelector('.home-mark').hidden=!home;
+ document.body.classList.toggle('home-context',home||m==='manage'&&manageReturn==='home');
+ $('tools-menu').open=false;
  if(entering)openReading();
  if(m!=='chat'&&reading){reading=null;signature=''}
- mode=m;$('overview').hidden=m!=='overview';$('edit-screen').hidden=m!=='edit';document.body.dataset.mode=m;window.StudioLayout.mode(m);$('management').hidden=m!=='manage';$('chat-head').hidden=m!=='chat';$('chat').hidden=m!=='chat';$('compose').hidden=m!=='chat';$('tabbar').hidden=m==='chat'||m==='edit';if(m!=='manage')window.RegistryUI.close();render();composerViewport.schedule();if(m==='chat'){if(history.state?.studioChat!==true)try{history.pushState({...history.state,studioChat:true},'')}catch(_){}if(entering){const session=reading;requestAnimationFrame(()=>alignReading(session))}}}
-$('summary-board').onclick=()=>window.Progress.dashboard();
+ mode=m;$('overview').hidden=m!=='overview';$('edit-screen').hidden=m!=='edit';document.body.dataset.mode=m;window.StudioLayout.mode(m);$('management').hidden=m!=='manage';$('chat-head').hidden=m!=='chat';$('chat').hidden=m!=='chat';$('compose').hidden=m!=='chat';$('tabbar').hidden=home||m==='chat'||m==='edit'||m==='manage'&&manageReturn==='home';if(m!=='manage')window.RegistryUI.close();render();composerViewport.schedule();if(m==='chat'){if(history.state?.studioChat!==true)try{history.pushState({...history.state,studioChat:true},'')}catch(_){}if(entering){const session=reading;requestAnimationFrame(()=>alignReading(session))}}}
+function openHome(){
+ if(!data||busy||registryBusy||window.WorkspaceUpdate.isUpdating())return note('処理中です');
+ if(!put(draftKey(stream),$('message').value)||!put('studio-edit-draft:'+stream,$('game-request').value))return note('下書きを保存できません');
+ window.Attachments.closeLibrary();view('home');
+}
+$('home-open').onclick=openHome;
+$('home-add').onclick=()=>manage('+app');
+$('home-progress').onclick=$('summary-board').onclick=()=>window.Progress.dashboard();
 $('summary-chat').onclick=()=>view('chat');
 function navigate(k,to){
  if(busy||registryBusy||!data?.streams[k])return note('処理中です');
@@ -71,20 +88,49 @@ function navigate(k,to){
  if(to==='edit')$('open-edit').click();
  else view(to);
 }
-function switchStream(k){if(mode==='manage'){if(registryBusy){note('設定を保存中です');return}if(history.state?.studioManage===true)history.replaceState({...history.state,studioManage:false},'');view('overview');if(k===stream)return}if(data&&k===stream&&mode==='overview'){view('chat');return}if(busy||registryBusy||!data||!Object.hasOwn(data.streams,k))return;if(!put(draftKey(stream),$('message').value)||!put('horror-ai-stream',k)){note('下書きを保存できません');return}if(!put('studio-edit-draft:'+stream,$('game-request').value)){note('編集指示を保存できません');return}stream=k;$('game-request').value=get('studio-edit-draft:'+k);window.Attachments.closeLibrary();$('message').value=get(draftKey(k));signature='';view('overview')}
+function switchStream(k){if(mode==='manage'){if(registryBusy){note('設定を保存中です');return}if(history.state?.studioManage===true)history.replaceState({...history.state,studioManage:false,studioChat:false,studioHome:false},'');if(k===stream){view('overview');return}}if(data&&k===stream&&mode==='overview'){view('chat');return}if(busy||registryBusy||!data||!Object.hasOwn(data.streams,k))return;if(!put(draftKey(stream),$('message').value)||!put('horror-ai-stream',k)){note('下書きを保存できません');return}if(!put('studio-edit-draft:'+stream,$('game-request').value)){note('編集指示を保存できません');return}stream=k;$('game-request').value=get('studio-edit-draft:'+k);window.Attachments.closeLibrary();$('message').value=get(draftKey(k));signature='';view('overview')}
 let manageReturn='overview';function manage(p){if(busy||registryBusy||!data)return;$('tools-menu').open=false;if(mode!=='manage'){manageReturn=mode;if(history.state?.studioManage!==true)try{history.pushState({...history.state,studioManage:true},'')}catch(_){}}view('manage');window.RegistryUI.open(p)}function closeManage(){if(mode!=='manage')return;if(history.state?.studioManage===true){history.back();return}view(manageReturn)}
-async function changeRegistry(b){if(registryBusy||busy||window.WorkspaceUpdate.isUpdating()){note('処理中です');return false}registryBusy=true;try{await api('/api/registry',b);data=await api('/api/state');render();note('保存しました');return true}catch(e){note(e.message);return false}finally{registryBusy=false}}
-$('manage').onclick=()=>manage();$('open-edit').onclick=()=>{$('tools-menu').open=false;if(!data?.gameDraft?.files?.[stream]?.length)return;const t=$('message').value.trim();if(!data.gameDraft.jobs?.[stream]&&t&&!$('game-request').value)$('game-request').value=t;view('edit')};$('close-edit').onclick=()=>{if(!put('studio-edit-draft:'+stream,$('game-request').value)){note('編集指示を保存できません');return}view('chat')};$('open-chat').onclick=()=>view('chat');$('draft-tab-open').onclick=()=>{$('tools-menu').open=false;window.DraftPreview.open(api,stream,note)};function closeChat(){if(mode!=='chat')return;if(!put(draftKey(stream),$('message').value)){note('下書きを保存できません');return}if(history.state?.studioChat===true){history.back();return}view('overview')}
+async function changeRegistry(b){if(registryBusy||busy||window.WorkspaceUpdate.isUpdating()){note('処理中です');return false}registryBusy=true;try{const result=await api('/api/registry',b);data=await api('/api/state');render();note('保存しました');return result}catch(e){note(e.message);return false}finally{registryBusy=false}}
+$('add-app').onclick=()=>manage('+app');$('manage').onclick=()=>manage();$('open-edit').onclick=()=>{$('tools-menu').open=false;if(!data?.gameDraft?.files?.[stream]?.length)return;const t=$('message').value.trim();if(!data.gameDraft.jobs?.[stream]&&t&&!$('game-request').value)$('game-request').value=t;view('edit')};$('close-edit').onclick=()=>{if(!put('studio-edit-draft:'+stream,$('game-request').value)){note('編集指示を保存できません');return}view('chat')};$('open-chat').onclick=()=>mode==='chat'?closeChat():view('chat');$('draft-tab-open').onclick=()=>{$('tools-menu').open=false;window.DraftPreview.open(api,stream,note)};function closeChat(){if(mode!=='chat')return;if(!put(draftKey(stream),$('message').value)){note('下書きを保存できません');return}if(history.state?.studioChat===true){history.back();return}view('overview')}
 $('close-chat').onclick=closeChat;
 // v0.5.3: chat closes by the phone's back gesture or a swipe from the screen edge (no close button).
 (()=>{let start=null;document.addEventListener('touchstart',e=>{start=null;if(mode!=='manage'||e.touches.length!==1||e.target.closest('input,textarea,select,#tabbar'))return;const t=e.touches[0];if(t.clientX<32||t.clientX>innerWidth-32)start={x:t.clientX,y:t.clientY}},{passive:true});document.addEventListener('touchcancel',()=>start=null,{passive:true});document.addEventListener('touchend',e=>{const s=start;start=null;if(!s||mode!=='manage')return;const t=e.changedTouches[0],dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5&&((s.x<32&&dx>0)||(s.x>innerWidth-32&&dx<0)))closeManage()},{passive:true})})();
-window.addEventListener('popstate',()=>{if(mode==='manage'&&history.state?.studioManage!==true){view(manageReturn);return}if(mode==='chat'&&history.state?.studioChat!==true){put(draftKey(stream),$('message').value);view('overview')}});
+window.addEventListener('popstate',()=>{if(mode!=='home'&&history.state?.studioHome===true&&!history.state.studioManage){openHome();return}if(mode==='manage'&&history.state?.studioManage!==true){view(manageReturn);return}if(mode==='chat'&&history.state?.studioChat!==true){put(draftKey(stream),$('message').value);view('overview')}});
 (()=>{let sx=0,sy=0,edge=false;document.addEventListener('touchstart',e=>{if(mode!=='chat'||e.touches.length!==1){edge=false;return}const x=e.touches[0].clientX;sx=x;sy=e.touches[0].clientY;edge=x<32||x>innerWidth-32},{passive:true});document.addEventListener('touchend',e=>{if(!edge)return;edge=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5&&((sx<32&&dx>0)||(sx>innerWidth-32&&dx<0)))closeChat()},{passive:true})})();
 
 $('ack').onclick=async()=>{if(!data?.streams[stream]?.unread)return;try{await api('/api/read',{stream,turnId:data.streams[stream].turns.at(-1)?.id});await refresh()}catch(e){note(e.message)}};
-let inlineKey='',inlineRequest=0;function syncInlinePreview(project){const t=project?.tabs.find(t=>t.id===stream),p=data?.gameDraft?.draftPages?.[stream],j=data?.gameDraft?.jobs?.[stream];const key=!window.StudioLayout.integrated()&&mode==='overview'&&p&&t&&t.preferredOrientation!=='none'?JSON.stringify([stream,p,data.streams[stream]?.restored,j?.id,j?.status,data.streams[stream]?.adjustment?.at,data.gameDraft.history?.[stream]?.length,t.preferredOrientation]):'';if(key===inlineKey)return;inlineKey=key;const req=++inlineRequest;if(!key){window.StudioLayout.inline(null);return}api('/api/draft-preview',{stream,op:'inline'}).then(r=>{if(req===inlineRequest&&mode==='overview')window.StudioLayout.inline(r.url,t.preferredOrientation||t.preview?.mode||'landscape')},e=>{if(req===inlineRequest){window.StudioLayout.inline(null);note('試遊画面を表示できません：'+e.message)}})}
-function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Attachments.render();$('show-legacy').hidden=!activeTrial();if(!activeTrial())$('legacy-trial').hidden=true;if(!data.registry){note('旧版への復帰を検出しました。再読み込みしてください');return}if(!Object.hasOwn(data.streams,stream)||data.registry.projects.some(p=>p.tabs.some(t=>t.id===stream&&t.archivedAt))){const next=data.registry.projects.flatMap(p=>p.tabs).find(t=>!t.archivedAt);if(!next)return;put(draftKey(stream),$('message').value);put('studio-edit-draft:'+stream,$('game-request').value);stream=next.id;put('horror-ai-stream',stream);$('message').value=get(draftKey(stream));$('game-request').value=get('studio-edit-draft:'+stream);signature=''}if(!busy)pending=readPending();const active=data.streams[stream],running=active.turns.some(t=>['running','queued'].includes(t.status)),workerFull=(data.workers?.active?.length||0)>=(data.workers?.limit||1),anyWorkers=!!(data.workers?.active?.length||data.workers?.queued?.length);
+let inlineKey='',inlineRequest=0;
+function syncInlinePreview(project){
+ const t=project?.tabs.find(t=>t.id===stream),privatePage=!!project?.localApp&&!t?.summary;
+ const p=data?.gameDraft?.draftPages?.[stream]||(privatePage?'index.html':null),j=data?.gameDraft?.jobs?.[stream];
+ const keep=t?.viewMode==='simple'||privatePage;
+ const show=!window.StudioLayout.integrated()&&(mode==='overview'||keep)&&p&&t&&t.preferredOrientation!=='none';
+ const key=show?JSON.stringify([stream,p,project.sourceDigest,data.streams[stream]?.restored,j?.id,j?.status,data.streams[stream]?.adjustment?.at,data.gameDraft.history?.[stream]?.length,t.preferredOrientation]):'';
+ const empty=$('empty-simple');
+ empty.hidden=t?.viewMode!=='simple'||!$('preview-frame').hidden||!!key;
+ if(key===inlineKey)return;
+ inlineKey=key;const req=++inlineRequest;$('inline-retry').hidden=true;
+ if(!key){window.StudioLayout.inline(null);return}
+ api('/api/draft-preview',{stream,op:'inline'}).then(r=>{
+  if(req!==inlineRequest)return;
+  window.StudioLayout.inline(r.url,t.preferredOrientation||t.preview?.mode||(privatePage?'both':'landscape'));
+ },e=>{
+  if(req!==inlineRequest)return;
+  window.StudioLayout.inline(null);note('プレビューを表示できません。'+e.message);
+  $('inline-retry').hidden=false;
+ });
+}
+$('inline-retry').onclick=()=>{inlineKey='';$('inline-retry').hidden=true;render()};
+function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Attachments.render();$('show-legacy').hidden=!activeTrial();if(!activeTrial())$('legacy-trial').hidden=true;if(!data.registry){note('旧版への復帰を検出しました。再読み込みしてください');return}if(!Object.hasOwn(data.streams,stream)||data.registry.projects.some(p=>p.tabs.some(t=>t.id===stream&&t.archivedAt))){const origin=data.registry.projects.find(p=>p.tabs.some(t=>t.id===stream));
+ const next=origin?.tabs.find(t=>t.main&&!t.archivedAt)||origin?.tabs.find(t=>!t.archivedAt)||data.registry.projects.flatMap(p=>p.tabs).find(t=>!t.archivedAt);if(!next)return;put(draftKey(stream),$('message').value);put('studio-edit-draft:'+stream,$('game-request').value);stream=next.id;put('horror-ai-stream',stream);$('message').value=get(draftKey(stream));$('game-request').value=get('studio-edit-draft:'+stream);signature=''}if(!busy)pending=readPending();const active=data.streams[stream],running=active.turns.some(t=>['running','queued'].includes(t.status)),workerFull=(data.workers?.active?.length||0)>=(data.workers?.limit||1),anyWorkers=!!(data.workers?.active?.length||data.workers?.queued?.length);
  const project=data.registry.projects.find(p=>p.tabs.some(t=>t.id===stream));
+ const tab=project.tabs.find(t=>t.id===stream),simple=tab?.viewMode==='simple',appChat=project.localApp&&!tab?.summary;
+ document.body.classList.toggle('simple-tab',simple);
+ const playHolder=simple||appChat?$('tools-menu'):$('studio-actions');
+ if($('play').parentNode!==playHolder)playHolder.append($('play'));
+ $('add-app').hidden=!data.workbench;
+ $('open-edit').textContent=project.localApp?'下書き・履歴':'公開・履歴';
+ document.querySelector('#edit-screen h2').textContent=$('open-edit').textContent;
  $('summary-home').hidden=!project.tabs.find(t=>t.id===stream)?.summary;
  const transferable=k=>!window.Attachments.busy()&&!window.Attachments.ids(k).length&&!window.StudioTools.options(k,false).target&&!window.StudioTools.options(k,false).art;
  window.Progress.sync({data,stream,api,navigate,changeRegistry,transferable,
@@ -98,13 +144,37 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
   inlineKey='';signature='';cachedState=null;stateTag='';
   data=await api('/api/state');render();navigate(k,'overview');
  }});
+ window.RegistryUI.render(data,stream,{select:switchStream,manage,closeManage,change:changeRegistry,
+  openApp:k=>{setImageMode(false);navigate(k,'chat')}
+ });
+ const atHome=mode==='home'||mode==='manage'&&manageReturn==='home';
+ const versionNotice=()=>{
+  if(data.version&&data.version!==document.querySelector('meta[name="page-ver"]').content&&data.update&&!window.WorkspaceUpdate.isUpdating()){
+   const menu=atHome?'設定':'その他';
+   $('status').textContent='画面とサーバーの版が異なります。'+menu+'から制作AIを再読み込みしてください';
+  }
+ };
+ if(atHome){
+  window.StudioHome.remember(null);
+  document.body.classList.remove('simple-tab');
+  $('app-title').textContent='制作AI';
+  $('other-notice').hidden=true;
+  $('status').textContent=data.broken?'保存エラー':'';
+  window.AppChat.sync({data,project,stream,mode});
+  window.WorkspaceUpdate.show(data.update,busy||anyWorkers||data.gameDraft?.publishing||registryBusy);
+  versionNotice();
+  if(mode==='home')window.StudioHome.render(data,{navigate,manage});
+  return;
+ }
+ window.StudioHome.remember(project,stream);
  window.StudioTools.sync();window.StudioLayout.show(stream,project,data.gameDraft?.jobs?.[stream],data.streams[stream]?.restored);window.TuneUI.sync();syncInlinePreview(project);
  const embedded=window.StudioLayout.integrated(),draftButton=$('draft-tab-open');
  const holder=embedded?$('tools-menu'):$('studio-actions');
  if(draftButton.parentElement!==holder)holder.append(draftButton);
  draftButton.textContent=embedded?'別の変更ページを確認':'未公開試遊';
- $('draft-tab-open').hidden=mode!=='overview'||!data.gameDraft?.draftPages?.[stream]||(embedded&&['tools/dice-sample.html','tools/evidence-board-lab.html','tools/battle3d-sample.html'].includes(data.gameDraft.draftPages[stream]));$('open-edit').hidden=!data.gameDraft?.files?.[stream]?.length;window.RegistryUI.render(data,stream,{select:switchStream,manage,closeManage,change:changeRegistry});
- $('chat-title').textContent=data.labels[stream];$('app-title').textContent=data.labels[stream];$('source-status').textContent=data.projectSources&&project.id==='horror'?'送信時にGitHubの最新正式資料を参照（取得失敗時は送信停止）':'正式資料未接続';$('open-chat').hidden=true;$('ack').hidden=true;if(!active.unread)seenReplies.delete(stream);
+ $('draft-tab-open').hidden=simple||project.localApp||mode!=='overview'||!data.gameDraft?.draftPages?.[stream]||(embedded&&['tools/dice-sample.html','tools/evidence-board-lab.html','tools/battle3d-sample.html'].includes(data.gameDraft.draftPages[stream]));$('open-edit').hidden=!data.gameDraft?.files?.[stream]?.length;
+ $('chat-title').textContent=data.labels[stream];$('app-title').textContent=data.labels[stream];$('source-status').textContent=data.projectSources&&project.id==='horror'?'送信時にGitHubの最新正式資料を参照（取得失敗時は送信停止）':'正式資料未接続';$('open-chat').hidden=!(simple||appChat)||!['overview','chat'].includes(mode);
+ $('open-chat').textContent=mode==='chat'?'プレビュー':'チャット';$('ack').hidden=true;if(!active.unread)seenReplies.delete(stream);
  if(mode==='chat'&&active.unread&&!running&&!document.hidden&&!acking){
   const ids=active.unreadIds||[],k=stream;
   acking=true;
@@ -120,6 +190,7 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
  box.replaceChildren();for(const t of active.turns){
  const highlight=reading?.stream===stream&&reading.ids.has(t.id);
  if(t.kind==='impl'){const report=window.ChatWork.report(t);if(highlight)report.classList.add('unread-gold');box.append(report);continue}for(const [cls,msg] of [['user',t.user],['reply '+(t.status==='running'?'pending':t.status==='done'?'':'error'),t.status==='queued'?'AIの空き待ち…':t.status==='running'?'回答中…':t.status==='interrupted'?'サーバー停止により中断。自動再送はしていません。':t.reply]]){if(cls!=='user'&&t.workOrder&&t.status==='done')continue;const el=document.createElement('div');el.className='message '+cls;if(highlight&&cls!=='user')el.classList.add('unread-gold');if(cls!=='user'&&t.kind!=='image'&&t.status==='done'&&window.ChatFormat)window.ChatFormat.fill(el,window.ChatWork.plain(msg));else el.textContent=msg;if(cls==='user'&&t.attachments?.length&&window.Attachments.thumbs)el.prepend(window.Attachments.thumbs(stream,t.attachments));if(cls!=='user'&&t.kind==='image'){renderImage(el,t,stream)}else if(cls!=='user'){window.AIChoice?.decorate(el,t,stream,t===active.turns.at(-1))}box.append(el)}}if(bottom||!signature)box.scrollTop=box.scrollHeight;else box.scrollTop=y;signature=sig}
+ window.AppChat.sync({data,project,stream,mode,change:changeRegistry,preview:closeChat,writing:()=>setImageMode(false)});
  if(pending&&active.turns.some(t=>t.id===pending.id)){
   if($('message').value.trim()===pending.message){
    window.StudioTools.clear(stream);window.Attachments.clear(stream);
@@ -128,13 +199,11 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
   clearPending(pending);pending=null;
  }
  if(pending&&!busy&&!$('status').textContent)$('status').textContent='送信未確認。同じ文で再試行できます';
- if(data.version&&data.version!==document.querySelector('meta[name="page-ver"]').content&&data.update&&!window.WorkspaceUpdate.isUpdating()){
-  $('status').textContent='画面とサーバーの版が異なります。その他から制作AIを再読み込みしてください';
- }
+ versionNotice();
 }
 function selecting(){const sel=window.getSelection?.();return !!sel&&!sel.isCollapsed&&!!sel.toString()}
 // Keep a plain link in the HTML until the first successful render. Never replay a send.
-let started=false,nextAttempt=0,retryDelay=2500;
+let started=false,nextAttempt=0,retryDelay=2500,screenReady=false;
 async function refresh(){
  if(polling||registryBusy||(started&&selecting())||!$('report-box').hidden)return;
  polling=true;
@@ -147,13 +216,16 @@ async function refresh(){
   if(!next?.registry||!next?.streams)throw Error('画面を再読み込みしてください');
   data=next;
   $('boot').hidden=$('pair').hidden=true;$('workspace').hidden=false;
-  render();window.StudioLayout.connection(true);
+  if(!screenReady){view(window.StudioHome.initial(data.registry));screenReady=true}
+  else render();
+  window.StudioLayout.connection(true);
   started=true;nextAttempt=0;retryDelay=2500;
   if(data.workbench)window.StudioPWA?.protect?.();
   if(/^(再接続待ち：|更新中・再接続しています…)/.test($('notice').textContent))note('');
   composerViewport.schedule();
  }catch(e){
   if(e.status===401){
+   $('home-open').hidden=true;screenReady=false;
    $('boot').hidden=$('workspace').hidden=true;$('pair').hidden=false;
    started=false;nextAttempt=0;
   }else{
@@ -176,7 +248,7 @@ async function refresh(){
 }
 $('connect').onclick=async()=>{const b=$('connect');if(b.disabled)return;b.disabled=true;try{await api('/api/pair',{code:$('code').value});$('code').value='';note('');await refresh()}catch(e){note(e.message)}finally{b.disabled=false}};
 $('full').onclick=()=>{if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>note('このブラウザでは全画面にできません'))};
-document.addEventListener('click',e=>{if(window.StudioPWA.installed()||!e.isTrusted||document.fullscreenElement||document.activeElement?.matches('input,textarea')||selecting()||e.target.closest('dialog,summary,input,textarea,button,nav,pre,p,.message,#report-box,#status,#notice,#update-status,#preview-frame'))return;document.documentElement.requestFullscreen?.().catch(()=>{})});
+document.addEventListener('click',e=>{if(window.StudioPWA.installed()||!e.isTrusted||document.fullscreenElement||document.activeElement?.matches('input,textarea')||selecting()||e.target.closest('#home-screen,dialog,summary,input,textarea,button,nav,pre,p,.message,#report-box,#status,#notice,#update-status,#preview-frame'))return;document.documentElement.requestFullscreen?.().catch(()=>{})});
 stream=get('horror-ai-stream')||'evidence';$('message').value=get(draftKey(stream));
 // Unconfirmed sends are local to a tab. Preserve old records and the original
 // idempotency key, but never replay a request just because the app reopened.
@@ -228,7 +300,10 @@ $('chat-stop').onclick=async()=>{const k=stream,t=data?.streams[k]?.turns.at(-1)
 window.GameDraft.connect(api,refresh);
 window.ImplementationTrial.connect(api,refresh);
 window.WorkspaceUpdate.connect(api,()=>!busy&&!registryBusy&&put(draftKey(stream),$('message').value)&&put('studio-edit-draft:'+stream,$('game-request').value)&&put('horror-ai-stream',stream));
-$('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data||$('submit').disabled||window.WorkspaceUpdate.isUpdating())return;const message=$('message').value.trim();if(!message)return;if(!imageMode&&!pending&&window.Progress.intercept(message))return;if(window.Attachments.busy()){note('添付処理中です');return}if(pending&&pending.message!==message){
+$('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data||$('submit').disabled||window.WorkspaceUpdate.isUpdating())return;const message=$('message').value.trim();if(!message)return;if(!imageMode&&!pending&&!window.Attachments.busy()&&!window.Attachments.ids(stream).length&&window.AppChat.command(message)){
+ $('message').value='';$('message').dispatchEvent(new Event('input'));return;
+}
+if(!imageMode&&!pending&&window.Progress.intercept(message))return;if(window.Attachments.busy()){note('添付処理中です');return}if(pending&&pending.message!==message){
  if(!confirm('前回の送信を確認できません。前の依頼は再送せず、今の文を送りますか？'))return;
  if(!put('horror-ai-unconfirmed:'+pending.id,JSON.stringify(pending)))return note('前回の依頼を保管できません');
  clearPending(pending);pending=null;

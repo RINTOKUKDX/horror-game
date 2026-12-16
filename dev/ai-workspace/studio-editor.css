@@ -45,3 +45,5 @@ html.studio-playing :is(#sr-overlay,#sr-history){height:100%}
 html.studio-playing #sr-panel{display:none}
 html.studio-playing #sr-panel.sr-paused{display:block;top:auto;bottom:0;max-height:42vh;padding-bottom:max(6px,env(safe-area-inset-bottom));background:#14171bed}
 @media(max-width:380px){#sr-panel button{padding:5px 7px;font-size:13px}#sr-panel .sr-row{gap:4px}}
+
+html.studio-simple :is(#sr-panel,#sr-float,#sr-overlay,#sr-history){display:none!important}

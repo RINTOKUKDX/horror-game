@@ -8,7 +8,70 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  if(b.unreadCount===2&&b.turnId===tab.turns.at(-1).id){tab.unread=false;tab.unreadIds=[]}
  res.setHeader('Content-Type','application/json');res.end('{}')});return
 }if(p==='/api/state'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(payload))}if(p==='/api/attachment-manage'){res.setHeader('Content-Type','application/json');return res.end('{"items":[]}')}if(p.startsWith('/api/')){res.writeHead(400,{'Content-Type':'application/json'});return res.end('{"error":"fixture only"}')}const n=p==='/'?'index.html':p.slice(1);if(!/^[a-zA-Z0-9_.-]+$/.test(n)||!fs.existsSync(path.join(__dirname,n))){res.writeHead(404);return res.end()}res.setHeader('Content-Type',n.endsWith('.js')?'text/javascript':n.endsWith('.css')?'text/css':n.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(path.join(__dirname,n)))});
-(async()=>{let browser;try{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('#streams button.active').click();page.setDefaultTimeout(8000);const startTab=await page.locator('#chat-title').textContent();
+async function homeTest(browser,url){
+ const mock=structuredClone(payload),posts=[],errors=[];
+ mock.version=fs.readFileSync(path.join(__dirname,'index.html'),'utf8').match(/name="page-ver" content="([^"]+)"/)[1];
+ mock.workbench=true;mock.update={phase:'idle',current:'a'.repeat(40)};
+ const reply={id:'answer-home-001',user:'確認',reply:'準備完了',status:'done',at:new Date().toISOString()};
+ Object.assign(mock.streams.battle,{turns:[reply],unread:true,unreadIds:[reply.id]});
+ mock.streams.cut.turns.push({...reply,id:'running-home-001',status:'running',reply:''});
+ const page=await browser.newPage({viewport:{width:360,height:750},isMobile:true,hasTouch:true});
+ page.setDefaultTimeout(6000);
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{
+  const req=r.request(),p=req.url().slice(url.length);
+  if(!req.url().startsWith(url+'/'))return r.abort();
+  if(p==='/api/state')return r.fulfill({json:mock});
+  if(req.method()!=='POST')return r.continue();
+  posts.push(p);
+  if(p==='/api/read'){
+   assert.equal(req.postDataJSON().stream,'battle');
+   Object.assign(mock.streams.battle,{unread:false,unreadIds:[]});
+   return r.fulfill({json:{}});
+  }
+  return r.fulfill({status:400,json:{error:'fixture only'}});
+ });
+ const q=s=>page.locator(s),tap=s=>q(s).tap(),home=async()=>{await tap('#home-open');await q('#home-screen').waitFor()};
+ const app=id=>'.home-project[data-project="'+id+'"]',tab=id=>'#streams [data-tab-id="'+id+'"]';
+ const active=async(id,other)=>{
+  await q(tab(id)+'.active').waitFor();
+  assert.equal(await q(tab(other)).count(),0);
+  assert.equal(await q('#streams .tab-group').count(),1);
+  assert(await q('#home-open').isVisible());
+ };
+ await page.addInitScript(()=>{try{if(!localStorage.getItem('horror-ai-stream'))localStorage.setItem('horror-ai-stream','baku-main')}catch{}});
+ await page.goto(url+'/?studio=launch');await q('#home-add').waitFor();
+ assert.equal(await q('.home-project').count(),2);
+ assert(await q('#tabbar').isHidden());assert(await q('#update').isVisible());
+ assert.equal(await q('.home-stat.check').textContent(),'確認待ち 1件');
+ assert.equal(await q('.home-stat.active').textContent(),'作業中 1件');
+ await tap('#tools-menu summary');assert(await q('#manage').isVisible());await tap('#tools-menu summary');
+ await tap('#home-progress');await q('#progress .progress-link').first().waitFor();await tap('#progress-close');
+ await tap('[aria-label="クトゥルフ 管理"].home-manage');await q('.new-tab').waitFor();await tap('.management-close');
+ await q('#home-screen').waitFor();assert.deepEqual(posts,[]);
+ await tap(app('horror'));await active('horror-main','cut');await tap(tab('novel'));await active('novel','cut');
+ await tap(tab('novel'));await q('#message').fill('残す下書き');await home();
+ assert.match(await q(app('horror')).textContent(),/前回/);
+ assert.match(await q(app('bakusoku')).textContent(),/前回/);
+ await tap(app('bakusoku'));await active('baku-main','battle');await tap(tab('subtitle'));await active('subtitle','battle');
+ await page.goBack();await q('#home-screen').waitFor();
+ await page.reload();await q('#home-screen').waitFor();
+ await tap(app('bakusoku'));await active('subtitle','battle');await home();
+ await tap(app('horror'));await active('novel','subtitle');await tap(tab('novel'));
+ assert.equal(await q('#message').inputValue(),'残す下書き');await home();
+ assert.equal(posts.filter(p=>p==='/api/read').length,0);
+ await tap('.home-stat.check');await q('#chat').waitFor();
+ assert.equal(await q('#chat-title').textContent(),'戦闘');
+ await page.waitForFunction(()=>document.querySelector('#chat').textContent.includes('準備完了'));
+ await home();await q('.home-stat.check').waitFor({state:'detached'});
+ assert.equal(posts.filter(p=>p==='/api/read').length,1);
+ assert(!posts.some(p=>['/api/send','/api/registry'].includes(p)));
+ await tap('.home-stat.active');await q('#chat').waitFor();assert.equal(await q('#chat-title').textContent(),'カット');
+ assert.deepEqual(errors,[]);
+ await page.close();console.log('PASS: home, per-app tabs, recent selection, phone back and reload, unsent text, review and active shortcuts without unsolicited writes');
+}
+(async()=>{let browser;try{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});await homeTest(browser,url);const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(()=>{try{if(!localStorage.getItem('horror-ai-stream'))localStorage.setItem('horror-ai-stream','evidence')}catch{}});
+ await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('.home-project[data-project="horror"]').tap();await page.locator('#streams button.active').click();page.setDefaultTimeout(8000);const startTab=await page.locator('#chat-title').textContent();
 await page.locator('#tools-menu summary').click();
 await page.locator('#progress-open').click();
 const item=name=>page.locator('#progress .progress-link').filter({has:page.getByText(name,{exact:true})});
@@ -100,6 +163,7 @@ await phone.goto(url);
 await phone.locator('#boot-info').filter({hasText:'再接続'}).waitFor();
 assert(await phone.locator('#pair').isHidden());
 failure='';
+await phone.locator('.home-project[data-project="horror"]').tap();
 await phone.locator('#streams button.active').waitFor();
 assert(await phone.locator('#boot').isHidden());
 await phone.evaluate(()=>localStorage.setItem('horror-ai-updating-v1','{}'));

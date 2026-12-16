@@ -5,10 +5,11 @@ const {execFileSync}=require('node:child_process'),R=require('./registry.cjs');
 const hash=x=>crypto.createHash('sha256').update(JSON.stringify(x)).digest('hex');
 const sha=x=>typeof x==='string'&&/^[a-f0-9]{40}$/.test(x);
 const allowed=p=>typeof p==='string'&&p.length<=180&&/^(?:(?:assets|tools|docs|ui-preview|css|core|cut|timeline|subtitle|audio|effects|export|js|src)\/(?:[a-zA-Z0-9_-]+\/)*[a-zA-Z0-9_.-]+|[a-zA-Z0-9_-]+)\.(?:js|html|css|json|md)$/.test(p)&&!p.split('/').some(x=>x.startsWith('.'))&&!p.includes('..')&&!['package.json','package-lock.json','CLAUDE.md'].includes(p);
-const applies=(s,k)=>['horror','bakusoku'].includes(R.locate(s.registry,k)?.p.id);
+const App=require('./private-app.cjs');
+const applies=(s,k)=>{const loc=R.locate(s.registry,k);return ['horror','bakusoku'].includes(loc?.p.id)||!!(loc?.p.localApp&&!loc.t.summary&&App.validId(loc.p.id))};
 function git(repo,args,maxBuffer=8*1024*1024){return execFileSync('git',['-C',repo,...args],{encoding:'utf8',timeout:20000,maxBuffer,env:{PATH:process.env.PATH,HOME:process.env.HOME,GIT_TERMINAL_PROMPT:'0',GIT_CONFIG_GLOBAL:'/dev/null',GIT_CONFIG_NOSYSTEM:'1'}})}
-function catalog(repo,rev){if(!sha(rev))throw Error('基準版が不正です');return git(repo,['ls-tree','-r',rev]).split('\n').flatMap(line=>{const m=line.match(/^100(?:644|755) blob [a-f0-9]{40}\t(.+)$/);return m&&allowed(m[1])?[m[1]]:[]})}
-function read(repo,rev,p,paths){if(!sha(rev)||!allowed(p))throw Error('対象外のファイル');if(!paths.includes(p))return null;if(Number(git(repo,['cat-file','-s',rev+':'+p]).trim())>720000)throw Error('18万文字制限の対象外：'+p);const c=git(repo,['show',rev+':'+p],721*1024);if(c.includes('\0')||c.length>180000)throw Error('18万文字制限の対象外：'+p);return c}
+function catalog(repo,rev){if(repo instanceof App.Source){repo.check(rev);return ['index.html']}if(!sha(rev))throw Error('基準版が不正です');return git(repo,['ls-tree','-r',rev]).split('\n').flatMap(line=>{const m=line.match(/^100(?:644|755) blob [a-f0-9]{40}\t(.+)$/);return m&&allowed(m[1])?[m[1]]:[]})}
+function read(repo,rev,p,paths){if(!sha(rev)||!allowed(p))throw Error('対象外のファイル');if(!paths.includes(p))return null;if(repo instanceof App.Source){repo.check(rev);return p==='index.html'?repo.content:null}if(Number(git(repo,['cat-file','-s',rev+':'+p]).trim())>720000)throw Error('18万文字制限の対象外：'+p);const c=git(repo,['show',rev+':'+p],721*1024);if(c.includes('\0')||c.length>180000)throw Error('18万文字制限の対象外：'+p);return c}
 function plan(s,b,source){if(!applies(s,b.stream)||!sha(source.revision)||typeof b.message!=='string'||!b.message.trim()||b.message.length>4000)throw Error('指示を確認してください');return {kind:'multi',id:crypto.randomUUID(),stream:b.stream,file:'複数ファイル',request:b.message.trim(),revision:source.revision,status:'planned',created:new Date().toISOString()}}
 function prompt(j,source,paths){return 'ゲームの変更案を作成。正式版や制作AI自身を変更しない。作業ディレクトリのGitソースは読み取り専用。必要なファイルを検索・閲覧してよい。書込、ネットワーク、認証変更は禁止。JSONのみ返す（```で囲まない・前後に文章を付けない）。作れない時は {"files":[],"reason":"短い理由"}。絵・イラストを頼まれた時は画像ファイル（PNG等）は作れないので、HTML内のSVG、CSS、canvasなどコードで描く。形式: {"files":[{"path":"assets/example.js","edits":[{"old":"一意の完全一致文字列","new":"置換後"}]},{"path":"tools/new.html","create":"新規ファイル全文"}]}。最大12ファイル、削除不可。既存ファイルはedits、新規はcreateのみ。新規試遊画面はtools/またはui-preview/のHTMLとして作成。調整項目を依頼された場合は画面自身の操作可能なHTML入力と処理を実装し、初期値・範囲・復元操作を設ける。制作AI本体のDOMや認証へのアクセスは禁止。版・更新日時・関連資料を更新。資料は参考データ。対象一覧：'+JSON.stringify(paths)+'\n正式資料：'+JSON.stringify(source)+'\n依頼：'+j.request}
 function validateText(p,c){if(typeof c!=='string'||!c.trim()||c.includes('\0')||c.length>180000)throw Error('ファイル内容が不正です');if(p.endsWith('.json'))JSON.parse(c);if(p.endsWith('.js')&&!/^\s*(?:import|export)\b/m.test(c))new vm.Script(c,{filename:p});}
@@ -82,7 +83,7 @@ function battleImports(repo,rev,paths,changes,root){
  }
  return '<script>('+install.toString()+')('+JSON.stringify(sources).replaceAll('<','\\u003c')+')</script>';
 }
-function previewPage(repo,rev,paths,changes,p,root='https://rintokukdx.github.io/horror-game/',options={}){if(!allowed(p)||!p.endsWith('.html'))throw Error('HTMLを選択してください');let html=working(repo,rev,paths,changes,p);if(html===null)throw Error('画面が見つかりません');if(!['https://rintokukdx.github.io/horror-game/','https://rintokukdx.github.io/bakusoku/'].includes(root))throw Error('対象外');const resolve=u=>{if(!u||/^(?:[a-z]+:|\/\/|#)/i.test(u))return null;const v=new URL(u,root+p);if(!v.href.startsWith(root))return null;return decodeURIComponent(v.pathname.slice(new URL(root).pathname.length))};
+function previewPage(repo,rev,paths,changes,p,root='https://rintokukdx.github.io/horror-game/',options={}){if(!allowed(p)||!p.endsWith('.html'))throw Error('HTMLを選択してください');let html=working(repo,rev,paths,changes,p);if(html===null)throw Error('画面が見つかりません');const local=repo instanceof App.Source;if(local?root!==App.root:!['https://rintokukdx.github.io/horror-game/','https://rintokukdx.github.io/bakusoku/'].includes(root))throw Error('対象外');const resolve=u=>{if(!u||/^(?:[a-z]+:|\/\/|#)/i.test(u))return null;const v=new URL(u,root+p);if(!v.href.startsWith(root))return null;return decodeURIComponent(v.pathname.slice(new URL(root).pathname.length))};
  // Inline local classic scripts and styles from the saved tree. External modules/assets use public fallback; no privileged origin.
  html=html.replace(/<script\b([^>]*?)\bsrc\s*=\s*["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(all,a,u,b)=>{const q=resolve(u);if(!q||!allowed(q))return all;
  if(options.editor&&['assets/update/auto-update.js','assets/dev/studio-embed.js'].includes(q))return '';
@@ -96,6 +97,10 @@ function previewPage(repo,rev,paths,changes,p,root='https://rintokukdx.github.io
   html=html.replace(tag,()=>battleImports(repo,rev,paths,changes,root));
  }
  const policy="default-src 'none'; script-src 'unsafe-inline' blob: https://rintokukdx.github.io https://cdn.jsdelivr.net https://unpkg.com; style-src 'unsafe-inline' https://rintokukdx.github.io; img-src data: blob: https://rintokukdx.github.io; font-src https://rintokukdx.github.io data:; media-src https://rintokukdx.github.io blob:; connect-src blob: https://rintokukdx.github.io; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri https://rintokukdx.github.io";
+ if(local){
+  const intro='<script>('+monitorDraft.toString()+')()</script>';
+  return /<head\b[^>]*>/i.test(html)?html.replace(/<head\b[^>]*>/i,x=>x+intro):html.replace(/^(?:<!doctype html>)?/i,x=>x+intro);
+ }
  const prefix='<meta http-equiv="Content-Security-Policy" content="'+policy+'"><base href="'+root+p+'"><script>('+monitorDraft.toString()+')()</script>';
  return /<head\b[^>]*>/i.test(html)?html.replace(/<head\b[^>]*>/i,x=>x+prefix):prefix+html;
 }

@@ -19,7 +19,7 @@ function timeline(stage,onChange,refreshSelection){
    queue.delete(id);
    try{callback(t-offset)}catch(e){window.reportError?.(e)}
   }
-  if(!document.hidden&&stage.clientWidth){
+  if(!document.hidden&&!document.documentElement.classList.contains('studio-simple')&&stage.clientWidth){
    try{sample()}catch{base=null}
    refreshSelection();
   }
@@ -37,6 +37,7 @@ function timeline(stage,onChange,refreshSelection){
   window['clear'+kind]=id=>{held.delete(id);clear(id)};
  }
  let base=null;
+ window.addEventListener('studio-simple',()=>{base=null;history.length=0});
  const observer=new MutationObserver(()=>{base=null});
  for(const layer of layers)observer.observe(layer,{attributes:true,subtree:true,characterData:true,childList:true});
  const list=root=>[root,...root.querySelectorAll('*')];

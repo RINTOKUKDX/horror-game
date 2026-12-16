@@ -14,14 +14,20 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  const drafts=[];page.on('request',r=>{if(r.url().endsWith('/api/draft-preview'))drafts.push(r.url())});
  // External preview pages are blocked: only layout and attributes are checked.
  await page.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());
- const privateSrc='/draft-view/'+'a'.repeat(48),opens=[];
+ const tickets=require('./draft-view.cjs').tickets(),opens=[];
+ const part='tools/evidence-board-lab.html',partHTML='<!doctype html><html><head><meta name="viewport" content="width=device-width"><style>#stage{position:absolute}</style></head><body><main id="stage"><div id="scene"><p>game</p></div></main><section id="panel"><input value="32"></section></body></html>';
+ const change={path:part,baseHash:require('node:crypto').createHash('sha256').update('null').digest('hex'),after:partHTML};
+ const partView=require('./part-view.cjs').assemble({id:'evidence',page:part,repo:null,rev:'c'.repeat(40),paths:[],changes:[change],target:{root:'https://rintokukdx.github.io/horror-game/'},tickets});
+ const privateSrc=partView.url;
  await page.route('**/api/tune',route=>{
   opens.push(route.request().postDataJSON());
-  return route.fulfill({json:{url:privateSrc,token:'b'.repeat(32),revision:'c'.repeat(40),digest:'d'.repeat(64)}});
+  return route.fulfill({json:{url:privateSrc,token:partView.token,revision:'c'.repeat(40),digest:'d'.repeat(64)}});
  });
- await page.route('**/draft-view/*',route=>route.fulfill({contentType:'text/html',body:'<p>game</p>'}));
+ await page.route('**/draft-view/*',route=>route.fulfill({contentType:'text/html',body:tickets.get(privateSrc.slice(12))}));
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.addInitScript(()=>{try{localStorage.setItem('horror-ai-stream','evidence')}catch{}});
  await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});
+ await page.locator('.home-project[data-project="horror"]').tap();
  // v0.4.7/0.4.8/0.4.10: main tab shows a landscape preview, full viewport width, 16:9, no embedded fullscreen permission.
  await page.locator('#preview-frame').waitFor({state:'visible'});await page.waitForTimeout(400);
  const box=await page.locator('#preview-slot').boundingBox();
@@ -39,6 +45,31 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  assert(await page.locator('#tools-menu #draft-tab-open').evaluate(n=>n.hidden));
  await page.evaluate(()=>window.postMessage({type:'studio-review-selection',parts:[{selector:'#wrong',label:'wrong',x:1,y:1}],events:[]},location.origin));
  await page.waitForTimeout(50);assert(await page.locator('#tune-target').isHidden());
+ // Use the real private editor and the same iframe for both modes.
+ const inside=page.frameLocator('#preview');
+ const changeMode=async mode=>page.evaluate(mode=>{
+  const project=data.registry.projects.find(p=>p.id==='horror');
+  project.tabs.find(t=>t.id===stream).viewMode=mode;render();
+ },mode);
+ await inside.locator('#sr-stop').waitFor();
+ await inside.locator('#panel input').evaluate(n=>n.value='83');
+ await inside.locator('#sr-stop').tap();
+ await inside.locator('#sr-resume').waitFor();
+ await page.locator('#home-open').tap();await page.locator('#home-screen').waitFor();
+ await page.locator('.home-project[data-project="horror"]').tap();
+ await inside.locator('#sr-resume').waitFor();
+ assert.equal(await inside.locator('#panel input').inputValue(),'83');assert.equal(opens.length,1);
+ await changeMode('simple');
+ await inside.locator('html.studio-simple').waitFor({state:'attached'});
+ for(const id of ['panel','sr-panel','sr-float','sr-overlay','sr-history'])assert(await inside.locator('#'+id).isHidden(),id);
+ assert((await inside.locator('#stage').boundingBox()).height>400);
+ await page.locator('#open-chat').tap();await page.locator('#message').waitFor();
+ await page.locator('#open-chat').tap();await page.locator('#overview').waitFor();
+ await changeMode('standard');await inside.locator('#sr-stop').waitFor();
+ assert(await inside.locator('#panel').isVisible());
+ assert.equal(await inside.locator('#panel input').inputValue(),'83');
+ assert.equal(opens.length,1);assert.deepEqual(errors,[]);
+ console.log('PASS: integrated editor switches from pause to simple and back on the same live component, preserving controls');
  // v0.4.26/0.4.30: diagnostics panel shows disk, backup and PDF lines, then closes.
  await page.locator('#tools-menu summary').click();await page.locator('#diagnostic-open').click();
  await page.locator('#diagnostic-box').waitFor({state:'visible'});
@@ -47,7 +78,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  for(const s of ['認証：verified','ディスク空き：42000 MiB','更新バックアップ：成功 1','PDF抽出：あり'])assert(text.includes(s),s+' missing in '+text);
  await page.locator('#diagnostic-close').click();assert(await page.locator('#diagnostic-box').isHidden());
  // v0.5.0: AI picker by the input, both-answer details, 話し合わせる, implementer select; all inside a 320px screen.
- await page.close();const page2=await browser.newPage({viewport:{width:320,height:640},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page2.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());page2.on('pageerror',e=>errors.push(e.message));await page2.goto(url);await page2.locator('#workspace').waitFor({state:'visible'});await page2.locator('#streams button.active').click();
+ await page.close();const page2=await browser.newPage({viewport:{width:320,height:640},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page2.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());page2.on('pageerror',e=>errors.push(e.message));await page2.goto(url);await page2.locator('#workspace').waitFor({state:'visible'});await page2.locator('.home-project[data-project="horror"]').tap();await page2.locator('#streams button.active').click();
  for(const sel of ['#ai-pick','#submit']){const r=await page2.locator(sel).boundingBox();assert(r&&r.x>=-1&&r.x+r.width<=321,sel+' '+JSON.stringify(r))}
  // v0.6.8: one toggle GPT ⇄ Claude, no 両方.
  assert.equal(await page2.locator('#ai-pick button').count(),1);const before=await page2.evaluate(()=>window.AIChoice.value());await page2.locator('#ai-pick button').click();const after=await page2.evaluate(()=>window.AIChoice.value());assert.notEqual(before,after);assert(['chatgpt','claude'].includes(after));assert.equal(await page2.evaluate(()=>window.AIChoice.implementer()),after);

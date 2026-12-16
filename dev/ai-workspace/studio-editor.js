@@ -105,6 +105,10 @@ function mount(){
     paused?(point?'○の位置をチャットに渡せます':'画面をタップして○を付けます'):''));
   }
   new ResizeObserver(()=>{if(panel.offsetHeight)document.documentElement.style.setProperty('--sr-height',panel.offsetHeight+'px')}).observe(panel);
+  window.addEventListener('studio-simple',()=>{
+   if(position.paused)frames.resume();
+   choosing=false;objects.clear();update();
+  });
   $('sr-select').onclick=()=>{
    if(!choosing&&objects.selected.size)return objects.clear();
    choosing=!choosing;update();

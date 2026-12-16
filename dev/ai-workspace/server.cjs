@@ -7,6 +7,7 @@ const R=require('./registry.cjs'),L=require('./project-library.cjs'),I=require('
 const Multi=require('./multi-draft.cjs'),Agent=require('./agent-loop.cjs'),Memo=require('./tab-memo.cjs');
 const draftDir=()=>path.join(dir,'game-drafts');
 const Preview=require('./draft-view.cjs'),tickets=Preview.tickets();
+const localViews=Preview.tickets(),ticketsFor=t=>t.localApp?localViews:tickets;
 const Release=require('./multi-release.cjs'),Projects=require('./project-source.cjs'),Attachments=require('./attachments.cjs');
 const ImageGen=require('./image-generation.cjs');
 const AI=require('./ai-runner.cjs'),Cmp=require('./ai-compare.cjs'),CI=require('./chat-implement.cjs'),Self=require('./self-status.cjs');
@@ -15,7 +16,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.23.2',PORT=8765;
+const VERSION='0.23.3',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -61,7 +62,13 @@ let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMM
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
 
-const assets={'/device-reader.js':['device-reader.js','text/javascript; charset=utf-8'],'/progress.js':['progress.js','text/javascript; charset=utf-8'],'/progress.css':['progress.css','text/css; charset=utf-8'],'/tune-ui.js':['tune-ui.js','text/javascript; charset=utf-8'],'/studio-tools.js':['studio-tools.js','text/javascript; charset=utf-8'],'/lab-ui.js':['lab-ui.js','text/javascript; charset=utf-8'],'/impl-list-ui.js':['impl-list-ui.js','text/javascript; charset=utf-8'],'/chat-format.js':['chat-format.js','text/javascript; charset=utf-8'],'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
+const assets={'/device-reader.js':['device-reader.js','text/javascript; charset=utf-8'],'/progress.js':['progress.js','text/javascript; charset=utf-8'],'/progress.css':['progress.css','text/css; charset=utf-8'],'/tune-ui.js':['tune-ui.js','text/javascript; charset=utf-8'],'/studio-tools.js':['studio-tools.js','text/javascript; charset=utf-8'],'/lab-ui.js':['lab-ui.js','text/javascript; charset=utf-8'],'/impl-list-ui.js':['impl-list-ui.js','text/javascript; charset=utf-8'],'/chat-format.js':['chat-format.js','text/javascript; charset=utf-8'],'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/studio-home.js':['studio-home.js','text/javascript; charset=utf-8'],'/app-chat.js':['app-chat.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
+// A private app is previewed via an authenticated ticket. Poll for its change list only.
+function clientJob(k){
+ const j=games.get(k).get();
+ if(!j?.changes||!R.locate(s.registry,k)?.p.localApp)return j;
+ return {...j,changes:j.changes.map(c=>({path:c.path,privateChange:true,created:c.before===null}))};
+}
 function sendState(req,res,data){
  // Keep the phone from re-downloading all drafts on every idle poll.
  const json=JSON.stringify(data),etag='"'+crypto.createHash('sha256').update(json).digest('hex')+'"';
@@ -216,7 +223,9 @@ function runAgent(j,source,game){
   const before=Agent.snapshot(folder),imgs=input.images||[],page=s.draftPages?.[j.stream]||pv.path||loc.t.savedPreviewPath||'';
   const docs=require('./doc-select.cjs').pick(source,{user:j.request,tabName:loc.t.name,previewPath:page});
   const approvedRequest=j.request+(j.proposal?'\n本人が実装を承認した直前の回答：'+j.proposal+'\n依頼に沿う具体的な変更だけを実施。未確定の案、質問、別案は実施しない。':'');
-  const base='ゲームの変更を実装してください。制作AIアプリ自身は変更しない。\n依頼：'+approvedRequest+'\n現在の制作タブ：'+loc.t.name+'。試遊画面：'+(page||'まだ無い')+'。希望の向き：'+mode+'。新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめ、既存画面への無関係な変更を避ける。調整項目を依頼された場合は画面自身の操作可能な入力と処理を実装し、初期値・範囲・元に戻す操作を設ける。版・更新日時・関連資料を更新する。'+(skipped.length?'\n大きすぎて作業フォルダに入れていないファイル（変更・新規作成しない）：'+JSON.stringify(skipped):'')+(memo.text(j.stream)?'\n'+memo.text(j.stream):'')+'\n正式資料（参考）：'+JSON.stringify(docs)+input.context+(provider==='claude'&&imgs.length?'\n添付画像（このフォルダ内。Readで確認してよい）：'+JSON.stringify(imgs.map(x=>path.relative(folder,x))):'');
+  const simple=loc.t.viewMode==='simple';
+  const instruction=simple?'シンプルモード。制作用の調整パネルや調整ボタンは作らない。アプリ本来の操作は残す。':'新しい試遊画面を作る依頼では、操作可能な調整パネルを含む入口HTMLを1つにまとめる。調整項目を依頼された場合は操作可能な入力と処理を実装し、初期値・範囲・元に戻す操作を設ける。';
+  const base=(loc.p.localApp?'非公開アプリの index.html を変更してください。CSSとJavaScriptを含め単体で動くHTMLにしてください。外部への通信や公開はしない。':'ゲームの変更を実装してください。')+'制作AIアプリ自身は変更しない。\n依頼：'+approvedRequest+'\n現在の制作タブ：'+loc.t.name+'。試遊画面：'+(page||'まだ無い')+'。希望の向き：'+mode+'。'+instruction+'既存画面への無関係な変更を避ける。'+(loc.p.localApp?'':'版・更新日時・関連資料を更新する。')+(skipped.length?'\n大きすぎて作業フォルダに入れていないファイル（変更・新規作成しない）：'+JSON.stringify(skipped):'')+(memo.text(j.stream)?'\n'+memo.text(j.stream):'')+'\n正式資料（参考）：'+JSON.stringify(docs)+input.context+(provider==='claude'&&imgs.length?'\n添付画像（このフォルダ内。Readで確認してよい）：'+JSON.stringify(imgs.map(x=>path.relative(folder,x))):'');
   const flow=Flow.options({s,j,provider,game,checkpoints,attachments,folder,before,imgs,skipped,loc,page,ready,base,project:loc.p.id});
   held={};track(key,held);
   Agent.loop({...flow,previous:screens.previous(s.streams[j.stream],folder,page),folder,before,provider,astra:j.astra??s.astra,mode,request:approvedRequest,env:AI.cleanEnv(env),allowed:Multi.allowed,skipped,
@@ -431,7 +440,7 @@ const srv=http.createServer(async(req,res)=>{
  }
  if(req.method==='GET'&&route==='/api/generated-image'){const k=u.searchParams.get('stream'),id=u.searchParams.get('id');if(!Object.hasOwn(s.streams,k))return send(res,404,{error:'対象外'});const t=s.streams[k].turns.find(t=>t.kind==='image'&&t.status==='done'&&t.image?.id===id);if(!t)return send(res,404,{error:'画像なし'});try{const m=attachments.get(k,id);const buf=fs.readFileSync(path.join(dir,'attachments',m.id+'.bin'));if(m.kind!=='png'||buf.length!==m.size)return send(res,404,{error:'画像なし'});res.writeHead(200,{'Content-Type':'image/png'});return res.end(buf)}catch(_){return send(res,404,{error:'画像なし'})}}
 
- if(req.method==='GET'&&/^\/draft-view\/[a-f0-9]{48}$/.test(route)){const html=tickets.get(route.slice(12));if(html===null)return send(res,404,{error:'試遊期限切れ'});res.removeHeader('X-Frame-Options');res.setHeader('Content-Security-Policy',Preview.policy);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
+ if(req.method==='GET'&&/^\/draft-view\/[a-f0-9]{48}$/.test(route)){const key=route.slice(12),local=localViews.get(key),html=local??tickets.get(key);if(html===null)return send(res,404,{error:'試遊期限切れ'});res.removeHeader('X-Frame-Options');res.setHeader('Content-Security-Policy',local!==null?Preview.localPolicy:Preview.policy);res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});return res.end(html)}
  if(route==='/api/attachment-file'&&req.method==='GET'){const k=u.searchParams.get('stream'),id=u.searchParams.get('id');if(!vps||!Object.hasOwn(s.streams,k||''))return send(res,404,{error:'対象外'});try{const x=attachments.image(k,id,u.searchParams.get('frame'));res.setHeader('Cache-Control','private, max-age=86400');res.writeHead(200,{'Content-Type':x.kind==='png'?'image/png':'image/jpeg'});return res.end(x.buf)}catch(_){return send(res,404,{error:'画像が見つかりません'})}}
  if(route==='/api/attachment-manage'&&req.method==='POST'){const b=await body(req);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'対象外'});try{const usedIds=new Set(s.streams[b.stream].turns.flatMap(t=>[...(t.attachments||[]).map(a=>a.id),...(t.image?[t.image.id]:[]),...Object.values(t.variants||{}).map(x=>x.id)]));const gd=games?.get(b.stream);for(const a of gd?.get()?.attachments||[])usedIds.add(a.id);for(const id of gd?.usedAttachments(b.stream)||[])usedIds.add(id);if(b.op==='list')return send(res,200,{items:attachments.list(b.stream).map(a=>({...a,used:usedIds.has(a.id)}))});if(b.op==='delete'){if(occupied(b.stream)||usedIds.has(b.id))return send(res,409,{error:'使用済み資料は削除できません'});attachments.remove(b.stream,b.id);return send(res,200,{ok:true})}return send(res,400,{error:'対象外'})}catch(e){return send(res,400,{error:'資料管理に失敗しました'})}}
  if(route==='/api/attachment-video'&&req.method==='POST'){const k=u.searchParams.get('stream'),name=u.searchParams.get('name')||'';if(!vps||broken||updating||!Object.hasOwn(s.streams,k||''))return send(res,400,{error:'添付対象外'});
@@ -441,7 +450,7 @@ const srv=http.createServer(async(req,res)=>{
   catch(e){out.destroy();try{fs.rmSync(tmp,{force:true})}catch(_){}return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/attachment'&&req.method==='POST'){const b=await body(req,5700000);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'添付対象外'});try{return send(res,200,attachments.put(b.stream,b))}catch(e){return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/diagnostics'&&req.method==='POST'){const b=await body(req);const authentication=children.size||queue.size||publishing||updating?'not-checked':loggedIn()?'verified':'failed';const claude=children.size||queue.size||publishing||updating?null:claudeLogin(true);return send(res,200,{...require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication,broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase}),claude:claude?{installed:claude.installed,ok:claude.ok,method:claude.method}:'not-checked'})}
- if(route==='/api/state'&&req.method==='GET')return sendState(req,res,{version:VERSION,tunable:games?Object.keys(s.streams).filter(k=>{const v=R.locate(s.registry,k);return Multi.applies(s,k)&&!!(s.draftPages?.[k]||v.t.savedPreviewPath||R.preview(v.p,v.t).path)}):[],workbench:!!games,astra:vps?!!s.astra:undefined,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{waiting:Object.fromEntries(Object.keys(s.streams).map(k=>[k,implQ.list(k).length])),jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,games.get(k).get()])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});
+ if(route==='/api/state'&&req.method==='GET')return sendState(req,res,{version:VERSION,tunable:games?Object.keys(s.streams).filter(k=>{const v=R.locate(s.registry,k);return Multi.applies(s,k)&&!!(s.draftPages?.[k]||v.t.savedPreviewPath||R.preview(v.p,v.t).path)}):[],workbench:!!games,astra:vps?!!s.astra:undefined,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{waiting:Object.fromEntries(Object.keys(s.streams).map(k=>[k,implQ.list(k).length])),jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,clientJob(k)])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});
  if(req.method==='POST'&&['/api/tune','/api/memory','/api/concept','/api/plan-check'].includes(route)){
   const b=await body(req,60000),k=b.stream,loc=R.locate(s.registry,k);
   if(!games||!loc||loc.t.archivedAt||broken||updating||publishing)return send(res,409,{error:'更新中、保存エラー、または対象外です'});
@@ -471,7 +480,7 @@ const srv=http.createServer(async(req,res)=>{
    const j=games.get(k).get();
    if(['part-save','save'].includes(b.op)&&(occupied(k+'|impl')||implQ.list(k).length||['planned','review','running','queued','waiting'].includes(j?.status)))return send(res,409,{error:'実装の完了後に調整を確定してください'});
    const target=Projects.target(s,k),source=Projects.latest(dir,s,k),repo=Projects.repo(dir,target);
-   const result=require('./tune.cjs').handle({b,s,dir:draftDir(),repo,source,target,tickets,save});
+   const result=require('./tune.cjs').handle({b,s,dir:draftDir(),repo,source,target,tickets:ticketsFor(target),save});
    if(['part-save','save'].includes(b.op)&&!result.same)implNote(k,'画面の調整を非公開で保存しました',{phase:'info',preview:true});
    return send(res,200,result);
   }catch(e){return send(res,400,{error:/^(調整|画面|この|正式版|素材|画像|ファイル内容|変更量)/.test(e.message)?e.message:'画面や資料を準備できません。接続と保存状態を確認してください'})}
@@ -482,7 +491,9 @@ const srv=http.createServer(async(req,res)=>{
 
  if(route==='/api/multi-release'&&req.method==='POST'){
   const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'処理中または対象外'});
-  const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const releases=Release.store(path.join(dir,target.id==='horror'?'multi-releases':'bakusoku-releases'));
+  const target=Projects.target(s,b.stream);
+  if(target?.localApp)return send(res,403,{error:'このアプリは非公開です'});
+  const sourceRepo=Projects.repo(dir,target);const releases=Release.store(path.join(dir,target.id==='horror'?'multi-releases':'bakusoku-releases'));
   try{
    if(b.op==='list')return send(res,200,{items:releases.list(b.stream).map(Release.summary)});
    if(b.op==='prepare'){const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);return send(res,200,Release.summary(releases.set(Release.prepare(b.stream,source.revision,changes,target.name,Multi.activeSnapshots(draftDir(),b.stream).map(j=>j.id)))))}
@@ -528,7 +539,7 @@ const srv=http.createServer(async(req,res)=>{
    const page=present(oldPage)?oldPage:present(R.preview(loc.p,loc.t).path)?R.preview(loc.p,loc.t).path:pages.length===1?pages[0].path:null;
    if(b.op==='plan'){
     let url=null;
-    if(page)try{url=tickets.issue(Multi.previewPage(repo,revision,paths,plan.preview,page,target.root))}catch{}
+    if(page)try{url=ticketsFor(target).issue(Multi.previewPage(repo,revision,paths,plan.preview,page,target.root))}catch{}
     return send(res,200,{url,page,affected:plan.affected,files:plan.files,token:plan.token});
    }
    const restored=H.apply(folder,k,b,plan);
@@ -545,13 +556,13 @@ const srv=http.createServer(async(req,res)=>{
  if(route==='/api/draft-preview'&&req.method==='POST'){
   const b=await body(req);if(!games||!Multi.applies(s,b.stream)||broken||updating||publishing)return send(res,409,{error:'処理中または対象外'});
   try{const target=Projects.target(s,b.stream),sourceRepo=Projects.repo(dir,target);const source=Projects.latest(dir,s,b.stream),paths=Multi.catalog(sourceRepo,source.revision),changes=Multi.overlay(draftDir(),b.stream);
-   if(!changes.length){if(b.op==='inline')return send(res,200,{url:null});return send(res,400,{error:'非公開保存済みの変更がありません'})}
+   if(!changes.length&&!target.localApp){if(b.op==='inline')return send(res,200,{url:null});return send(res,400,{error:'非公開保存済みの変更がありません'})}
    for(const c of changes)Multi.working(sourceRepo,source.revision,paths,changes,c.path);
    const pages=[...new Set([...paths,...changes.map(c=>c.path)])].filter(p=>p.endsWith('.html'));
-   if(b.op==='inline'){const located=R.locate(s.registry,b.stream),selected=s.draftPages?.[b.stream];if(!located||located.t.archivedAt||!selected||!pages.includes(selected)||located.t.preferredOrientation==='none')return send(res,200,{url:null});return send(res,200,{url:tickets.issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,selected,target.root)),revision:source.revision})}
+   if(b.op==='inline'){const located=R.locate(s.registry,b.stream),selected=s.draftPages?.[b.stream]||(target.localApp?'index.html':null);if(!located||located.t.archivedAt||!selected||!pages.includes(selected)||located.t.preferredOrientation==='none')return send(res,200,{url:null});return send(res,200,{url:ticketsFor(target).issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,selected,target.root)),revision:source.revision})}
    if(!b.path)return send(res,200,{pages,changed:changes.filter(c=>c.path.endsWith('.html')).map(c=>c.path),selected:s.draftPages?.[b.stream]||null});
    if(b.op==='pin'){if(!pages.includes(b.path))return send(res,400,{error:'画面が見つかりません'});s.draftPages??={};s.draftPages[b.stream]=b.path;save();return send(res,200,{ok:true})}
-   return send(res,200,{url:tickets.issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,b.path,target.root)),revision:source.revision});
+   return send(res,200,{url:ticketsFor(target).issue(Multi.previewPage(sourceRepo,source.revision,paths,changes,b.path,target.root)),revision:source.revision});
   }catch(e){
    const why=/正式版との競合|継続編集の履歴競合/.test(e.message)?'未公開変更と正式版が競合しています。変更は保持しています。':
     /保存データ不一致|公開履歴不正/.test(e.message)?'未公開の履歴を照合できません。上書きせず停止しました。':
@@ -595,9 +606,22 @@ const srv=http.createServer(async(req,res)=>{
  }catch(e){const known=I.safeError(e);console.error('IMPLEMENTATION FAILURE '+(typeof b.op==='string'&&['plan','run','accept','cancel'].includes(b.op)?b.op:'unknown')+' '+(typeof e.code==='string'&&/^[A-Z0-9_]+$/.test(e.code)?e.code:'validation'));return send(res,400,{error:known});}
  }
  if(route==='/api/registry'&&req.method==='POST'){
- const b=await body(req);if(broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'処理中または保存停止・更新中です'});
+ const b=await body(req,1200000);if(broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'処理中または保存停止・更新中です'});
  if(b.op==='archive'&&(implQ?.list(b.tab)?.length||['running','queued','waiting'].includes(games?.get(b.tab)?.get()?.status)))return send(res,409,{error:'制作処理が終わってからアーカイブしてください'});
- try{const next=structuredClone(s);next.registry=R.change(s.registry,b,'item-'+crypto.randomUUID());R.init(next);const prior=s;s=next;try{save()}catch(e){s=prior;broken=true;throw e}return send(res,200,{ok:true})}catch(e){return send(res,400,{error:broken?'保存失敗のため停止しました':e.message})}
+ try{
+  const id='item-'+crypto.randomUUID(),next=structuredClone(s);
+  const appOp=b.op==='app-add'||b.op==='app-import';
+  if(appOp&&!games)throw Error('アプリの追加は本人用の制作AIで行えます');
+  if(b.op==='app-import'){
+   const project=s.registry.projects.find(p=>p.id===b.project);
+   if(project?.tabs.some(t=>games.get(t.id).get()||implQ.list(t.id).length||games.get(t.id).history(t.id).length||Multi.activeSnapshots(draftDir(),t.id).length))throw Error('制作済みの変更を保護するため、別のアプリとして追加してください');
+  }
+  next.registry=R.change(s.registry,b,id);R.init(next);
+  if(b.op==='app-import')require('./private-app.cjs').store(dir,b.project,b.html);
+  const prior=s;s=next;
+  try{save()}catch(e){s=prior;broken=true;throw e}
+  return send(res,200,{ok:true,...(b.op==='app-add'?{project:id,tab:'main-'+id}:b.op==='tab-add'?{tab:id}:{})});
+ }catch(e){return send(res,400,{error:broken?'保存失敗のため停止しました':e.code?'アプリを保存できませんでした':e.message})}
  }
  if(route==='/api/read'&&req.method==='POST'){const b=await body(req);if(!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'制作区分が不明です'});if(broken||updating)return send(res,409,{error:'保存停止または更新中です'});const latest=s.streams[b.stream].turns.at(-1);if(!latest||latest.id!==b.turnId||['running','queued'].includes(latest.status))return send(res,409,{error:'新しい返信があります'});const tab=s.streams[b.stream],old=tab.unreadIds;if(b.unreadCount!==undefined&&b.unreadCount!==(old?.length||0))return send(res,409,{error:'新しい返信があります'});tab.unread=false;tab.unreadIds=[];try{save()}catch(e){tab.unreadIds=old;tab.unread=true;broken=true;throw e};return send(res,200,{ok:true})}
  if(route==='/api/job-retry'&&req.method==='POST'){
@@ -625,7 +649,14 @@ const srv=http.createServer(async(req,res)=>{
  for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))return send(res,403,{error:readyError(pv)});
  if(occupied(b.stream)||publishing)return send(res,409,{error:'同じタブで処理中、または公開中です'});if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});
  let source=null;
- if(vps&&Projects.target(s,b.stream)){try{source=Projects.latest(dir,s,b.stream)}catch(_){return send(res,400,{error:'最新の正式資料を取得できませんでした。古い資料で回答せず停止しました。再試行してください'})}}
+ if(vps&&Projects.target(s,b.stream)){try{
+  source=Projects.latest(dir,s,b.stream);
+  if(source.localApp){
+   const repo=Projects.repo(dir,Projects.target(s,b.stream)),changes=Multi.overlay(draftDir(),b.stream);
+   const html=Multi.working(repo,source.revision,['index.html'],changes,'index.html');
+   source.excerpt=html.slice(0,16000);source.truncated=source.excerpt.length<html.length;
+  }
+ }catch(_){return send(res,400,{error:Projects.target(s,b.stream)?.localApp?'アプリ本体と変更履歴を確認できません。元のデータを保持して停止しました。':'最新の正式資料を取得できませんでした。古い資料で回答せず停止しました。再試行してください'})}}
  let refs;try{refs=attachments.resolve(b.stream,b.attachments);
  if(!refs.length&&b.kind!=='image'&&b.reuse!==false)refs=attachments.resolve(b.stream,Attachments.references(s.streams[b.stream].turns,b.message))
  }catch(e){return send(res,400,{error:Attachments.reason(e)})}if(b.art&&!refs.some(a=>a.id===b.art.id&&['png','jpeg'].includes(a.kind)))return send(res,400,{error:'素材にする画像を添付してください'});

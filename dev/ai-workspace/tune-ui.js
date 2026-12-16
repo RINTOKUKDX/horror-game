@@ -162,10 +162,11 @@ window.TuneUI=(()=>{
   }catch(e){info(e.message)}finally{$('tune-save').disabled=false}
  };
  function sync(){
-  const linked=!window.StudioLayout.integrated()&&data?.gameDraft?.files?.[stream]?.length&&data?.tunable?.includes(stream);
+  const simple=document.body.classList.contains('simple-tab');
+  const linked=!simple&&!window.StudioLayout.integrated()&&data?.gameDraft?.files?.[stream]?.length&&data?.tunable?.includes(stream);
   $('tune-open').hidden=!linked||(document.body.dataset.mode||'overview')!=='overview';
   $('tune-menu').hidden=!linked||!$('tune-open').hidden;
-  const selected=pending.get(stream);
+  const selected=!simple&&pending.get(stream);
   $('tune-target').hidden=!selected;
   const marked=selected?.parts?.[0]?.label?.startsWith('○ ');
   document.body.classList.toggle('review-chat',!!selected);
@@ -194,5 +195,5 @@ window.TuneUI=(()=>{
   pending.set(owner,{page,parts,events});view('chat');sync();$('message').focus();
  }
  function modeForPage(){return document.body.dataset.mode||'overview'}
- return {sync,receive,get:k=>pending.get(k),clear:k=>pending.delete(k)};
+ return {sync,receive,get:k=>document.body.classList.contains('simple-tab')?undefined:pending.get(k),clear:k=>pending.delete(k)};
 })();

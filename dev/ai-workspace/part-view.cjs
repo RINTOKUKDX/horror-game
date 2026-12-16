@@ -78,7 +78,10 @@ function bootstrap(id,token){
  }
  addEventListener('message',e=>{
   if(e.source!==parent||e.data?.token!==bridge.token||e.data.type!=='studio-layout-v1')return;
-  root.classList.toggle('studio-playing',!!e.data.playing);
+  const simple=!!e.data.simple,enter=simple&&!root.classList.contains('studio-simple');
+  root.classList.toggle('studio-simple',simple);
+  root.classList.toggle('studio-playing',simple||!!e.data.playing);
+  if(enter)window.dispatchEvent(new Event('studio-simple'));
   window.dispatchEvent(new Event('resize'));
  });
 }

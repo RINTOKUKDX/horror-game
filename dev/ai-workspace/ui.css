@@ -170,3 +170,114 @@ body.integrated-adjustment:not(.playing) #device-line:not([hidden]){display:flex
 #device-line iframe{width:110px;height:36px;flex:none;border:0}
 #device-line:has(iframe){flex-wrap:wrap}
 #device-line:has(iframe) small{flex:1 0 100%}
+
+/* App management and per-tab view options. */
+#management .management-heading h2{overflow-wrap:anywhere;min-width:0}
+#management .management-close{flex:none}
+#management :is(.app-add,.app-list-entry){display:block;width:100%;min-height:48px;margin:10px 0;text-align:left;padding:12px 16px}
+#management .app-list-entry{overflow-wrap:anywhere}
+.app-list-entry::after{content:"›";float:right;font-size:20px;line-height:1;color:#b9bebc}
+.app-form{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);max-width:520px;margin:12px auto;text-align:left}
+.app-form label{display:grid;gap:7px;grid-template-columns:minmax(0,1fr)}
+.app-form input{box-sizing:border-box;width:100%;min-width:0;background:#222426;color:#eee;border:1px solid #666;border-radius:9px;padding:10px;font:inherit;font-size:16px;min-height:46px}
+.app-choose{display:flex;position:relative;gap:10px;align-items:center;border:1px solid #62676a;background:#222426;border-radius:9px;padding:6px;min-height:48px;font-size:14px}
+.app-choose strong{border-radius:5px;background:#383b3d;padding:7px;font-weight:500;flex:none}
+.app-choose span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-choose:focus-within{outline:2px solid #7ad6bb}
+.app-choose input[type=file]{position:absolute;box-sizing:border-box;inset:0;width:100%;min-width:0;height:100%;opacity:0;cursor:pointer}
+.app-form small,.view-picker small,.compact-settings>small{color:#bcbfc1;line-height:1.55;font-size:12px}
+.app-form-status{margin:0;color:#ffb2a5}
+.app-form-status:empty{display:none}
+.app-form button{min-height:44px}
+#management .app-confirm,#management .app-add,#tools-menu #add-app{background:#235247;color:#effffb;border:1px solid #569b87}
+#management .app-confirm,#management .app-add{font-weight:600;text-align:center}
+.view-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+.view-picker button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;margin:0;min-width:0;padding:10px 4px;min-height:64px;white-space:normal;font-size:14px}
+.view-picker button[aria-pressed=true],body.simple-tab #open-chat{background:#21483f;border-color:#7ad6bb;color:#cdffee}
+.view-picker button[aria-pressed=true] small{color:#c1e6d9}
+.view-picker button[aria-pressed=true] strong::before{content:"✓ ";color:#88e1c7}
+.compact-settings .view-picker{margin:6px 0 12px}
+@media(max-width:420px){#management .compact-settings{padding-left:0}}
+/* Keep the live preview mounted while using chat. */
+body.simple-tab #open-chat{min-height:40px;padding-inline:10px;white-space:nowrap}
+body.simple-tab:not(.playing) #overview{overflow:hidden}
+body.simple-tab:not(.playing) #preview-frame{width:calc(100% + 24px);margin-inline:-12px;display:flex;flex-direction:column;flex:1 1 0;min-height:0}
+body.simple-tab:not(.playing) #preview-slot{flex:1 1 0;min-height:0;aspect-ratio:auto}
+body.simple-tab #preview-frame[hidden],body.simple-tab #adjustment-frame,body.simple-tab #preview-frame #device-line,body.simple-tab #preview-caption:not(:has(button)),body.simple-tab #legacy-trial{display:none!important}
+#empty-simple{margin:auto;text-align:center;background:#202224;border-radius:14px;padding:22px 16px}
+#empty-simple p{color:#c3c5c6;margin-bottom:0}
+
+/* A new app starts in its own chat. The file picker exists only while importing. */
+#attach-menu #app-import-open{min-height:44px;width:100%;border:0;border-bottom:1px solid #444;border-radius:0;padding:10px 12px;text-align:left;font-size:15px;color:#a9ead3;white-space:nowrap;background:none}
+#chat .app-chat{box-sizing:border-box;flex:none;align-self:center;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);width:min(100%,440px);padding:18px;margin:12px 0;background:#222426;border:1px solid #3d4544;border-radius:16px;overflow-wrap:anywhere}
+#app-start:only-child{margin-block:auto}
+#app-start h2{font-size:18px;line-height:1.5;margin:0;color:#f0f4f3}
+#app-start p{margin:0;color:#cdd4d2;font-size:14px;line-height:1.65}
+#app-start small{font-size:12px;line-height:1.55;color:#bdc4c2}
+#app-start label{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);font-size:14px}
+#app-start .app-form-status{color:#ffb2a5}
+#app-start button{width:100%;font-size:15px;min-height:46px;margin:0}
+#app-start button.app-primary{background:#235247;border:1px solid #569b87;color:#effffb;font-weight:600}
+
+/* Home uses the same update, settings and progress controls as the editor. */
+header .head-title{display:flex;align-items:center;gap:5px;min-width:100px;flex:1;container:studio-title / inline-size}
+header .head-title strong{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .head-title small{flex:none;color:#a4a6ab;font-size:11px}
+#home-open,.home-mark{flex:none;width:44px;height:44px;min-height:44px;display:inline-grid;place-items:center;color:#d3eae4;padding:0;background:#252c2b;border:1px solid #46534f;border-radius:11px;margin:0 3px 0 0}
+.home-mark{color:#8ae2c2;background:#203c35;border:0;width:36px;height:36px;min-height:36px}
+#home-open svg,.home-mark svg,#home-screen svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header{flex-wrap:wrap;gap:5px}
+header .head-actions{flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end}
+header #studio-actions button{white-space:nowrap}
+body:not(.home-context) .home-tools,.home-context .editor-tools,.home-context header #studio-actions,.home-context header #ack,.home-context header #tools-menu>:is(#studio-open,#progress-open,#tune-menu,#history-open,#live,#attach-manage,#open-edit,#draft-tab-open,#preview-retry,#play,#device-line,#show-legacy,#add-app){display:none!important}
+.home-context header{background:#191b1d;border-bottom-color:#303437;padding:9px 14px}
+.home-context header #app-title{font-size:17px;color:#f2f5f4}
+.home-context #tools-menu summary{padding:10px 5px;white-space:nowrap}
+.home-context #tools-menu[open]{width:min(300px,92vw);background:#202327}
+.home-context #tools-menu[open] button{min-height:44px;text-align:left;padding-inline:13px;font-size:14px}
+.home-context #tools-menu[open] #astra-setting:not([hidden]){min-height:44px;display:flex;align-items:center;gap:8px}
+#home-screen{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;background:#151719;color:#f3f5f6;scrollbar-width:thin}
+.home-inner{width:min(100%,690px);margin:auto;padding:20px 16px 34px}
+.home-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 12px}
+.home-heading h1{margin:0;display:flex;align-items:center;gap:8px;font-size:20px;line-height:1.45;font-weight:680}
+#home-count{display:inline-grid;place-items:center;min-width:24px;height:24px;border-radius:12px;background:#2a3033;color:#ccd6d7;font-weight:500;font-size:13px;font-variant-numeric:tabular-nums}
+#home-progress,#home-add,.home-manage,.home-stat{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:transparent;border:0;color:#bbc6c9;margin:0;padding:0;font:inherit}
+#home-progress{font-size:13px;min-height:44px;color:#a8dccc;flex:none}
+#home-screen #home-progress svg{width:17px;height:17px}
+#home-add{min-height:50px;width:100%;background:#265a4c;border:1px solid #559d86;font-size:16px;font-weight:600;color:#f1fff9;border-radius:14px;margin:0 0 20px}
+#home-add span{font-size:21px;font-weight:400;line-height:1}
+#home-list{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.home-card{border:1px solid #373d40;border-radius:17px;background:#202326;overflow:hidden}
+.home-project{display:flex;align-items:center;gap:13px;text-align:left;padding:17px 15px;margin:0;width:100%;min-height:86px;border:0;background:transparent;color:#f3f6f7;border-radius:0}
+.home-icon{display:grid;place-items:center;border-radius:14px;width:52px;height:52px;flex:none;background:#1f433d;color:#97e1cb}
+.home-icon.moon{background:#38334f;color:#c6b8ff}
+.home-icon.video{background:#4c3035;color:#ffa498}
+#home-screen .home-icon svg{width:28px;height:28px;stroke-width:1.65}
+.home-name{flex:1;min-width:0;display:grid;gap:5px;overflow-wrap:anywhere}
+.home-name strong{font-size:17px;line-height:1.45}
+.home-name small{color:#aeb5bb;font-size:13px;line-height:1.4}
+#home-screen .home-project>svg{width:18px;height:18px;color:#a1a9ae}
+.home-card-footer{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:0 15px;border-top:1px solid #33383b;min-height:47px}
+.home-stats{display:flex;align-items:center;flex-wrap:wrap;gap:0 12px}
+.home-stat,.home-manage{font-size:13px;min-height:44px;font-weight:500}
+.home-stat::before{content:"";width:7px;height:7px;flex:none;border-radius:50%;background:currentColor}
+.home-stat.quiet{color:#a9b1b7;font-size:12px;font-weight:400}
+.home-stat.quiet::before{background:#748188}
+.home-stat.active{color:#84dfbe}
+.home-stat.check{color:#f4cf7b}
+.home-stat.error{color:#ffa596}
+.home-stat.waiting{color:#b2caff}
+.home-manage{flex:none;gap:5px;padding-inline:4px}
+#home-screen .home-manage svg{width:17px;height:17px}
+#home-screen button:active,#home-open:active{background:#303e3c}
+#home-screen button:focus-visible{outline:2px solid #7edabb;outline-offset:-3px}
+@container studio-title (max-width:178px){body:not(.home-context) header .head-title small{display:none}}
+@media(max-width:380px){
+ header{padding-inline:6px}
+ .home-context header{padding-inline:10px}
+ .home-inner{padding:15px 13px 30px}
+ .home-heading h1{font-size:18px}
+ header .head-actions button{padding-inline:5px}
+}
+@media(max-width:340px){.home-icon{width:44px;height:44px}.home-heading h1{font-size:17px}}
+@media(min-width:620px){#home-list{grid-template-columns:repeat(2,minmax(0,1fr))}.home-inner{padding-top:28px}}

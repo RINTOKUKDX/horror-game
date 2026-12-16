@@ -31,7 +31,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
 (async()=>{let browser;try{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});const errors=[];
  const page=await browser.newPage({viewport:{width:320,height:640},isMobile:true,hasTouch:true});await page.route('**/*',r=>r.request().url().startsWith(url)?r.continue():r.abort());page.on('pageerror',e=>errors.push(e.message));
- await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('#streams button.active').click();
+ await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('.home-project[data-project="horror"]').tap();await page.locator('#streams button.active').click();
  assert.equal(await page.locator('.impl-list,.impl-item,.impl-ask,#impl-actions,#impl-re').count(),0);
  const text=await page.locator('#chat .message.reply').first().textContent();
  assert(!text.includes('[実装一覧]'));assert(text.includes('一時停止の画面に設定を置きます'));

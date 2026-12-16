@@ -66,6 +66,17 @@ if(a.includes('app-server')){
  if(t.includes('スマホ専用の制作AIの画面だけ'))console.log(JSON.stringify({edits:[{file:'ui.css',old:'color-scheme:dark',new:'color-scheme:dark;letter-spacing:1px'}]}));
  else if(a.includes('workspace-write')){
   if(t.includes('見た目の確認'))console.log('確認OK');
+  else if(t.includes('非公開アプリの index.html')){
+   if(!t.includes('シンプルモード')||!fs.existsSync('index.html'))throw Error('missing private source');
+   const body=fs.readFileSync('index.html','utf8');
+   if(t.includes('新規の計算画面')&&body.includes('ここにアプリが表示されます')){
+    fs.writeFileSync('index.html',body.replace(/<p>[\s\S]*?<\/p>/,'<button style="height:54px" onclick="this.textContent=2">計算を始める</button>'));
+    console.log('計算画面を作成');
+   }else{
+    if(!body.includes('付せんを追加'))throw Error('wrong app');
+    fs.writeFileSync('index.html',body.replace('付せんを追加','付せんを表示'));console.log('点を変更');
+   }
+  }
   else if(t.includes('工程 2/')){
    if(!fs.existsSync('tools/scene.html'))throw Error('checkpoint missing');
    if(!fs.existsSync(h+'/resumed')){fs.writeFileSync(h+'/resumed','1');setTimeout(()=>{},20000)}
@@ -77,7 +88,8 @@ if(a.includes('app-server')){
    fs.writeFileSync('tools/scene.html',art?html.replace('</body>','<script src="../assets/studio/'+art+'"></script><script>const icon=new Image();icon.src=window.studioArt.'+art.slice(0,-3)+';document.body.append(icon)</script></body>'):html);
    console.log('最初の工程');
   }
- }else console.log('明るい緑色で画面を作ります。');
+ }else if(t.includes('付せんを追加')&&t.includes('シンプルモード'))console.log('作図画面のボタン名を変更します。');
+ else console.log('明るい緑色で画面を作ります。');
 }`);
 function unit(){
  const s=M.fresh(),k='map';
@@ -151,6 +163,7 @@ async function launchTest(browser){
   const warm=await context.newPage();
   await warm.goto(host);
   await warm.waitForFunction(()=>window.StudioPWA?.protection()==='有効'&&navigator.serviceWorker.controller);
+  await warm.locator('.home-project[data-project="horror"]').tap();
   await warm.locator('#streams button[data-tab-id="map"]').click();
   await warm.locator('#streams button.active[data-tab-id="map"]').click();
   await warm.fill('#message','端末だけの下書き');
@@ -183,6 +196,130 @@ async function launchTest(browser){
   assert.deepEqual(errors,[]);
   console.log('PASS: installed and legacy launches offline, live reconnect, no cache/replay, draft and sign-in guard');
  }finally{await context.close()}
+}
+async function appTest(browser){
+ const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+ page.setDefaultTimeout(6500);
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.context().addCookies([{name:'horror_session',value:cookie.split('=')[1],url:host,httpOnly:true}]);
+ await page.route('**/*',async r=>{
+  const req=r.request();
+  if(!req.url().startsWith(host+'/'))return r.abort();
+  if(req.method()!=='POST')return r.continue();
+  const res=await request(req.url().slice(host.length+5),req.postDataJSON());
+  await r.fulfill({status:res.status,json:res.data});
+ });
+ const q=s=>page.locator(s),tap=async s=>q(s).tap();
+ const html='<!doctype html><html lang="ja"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><button style="height:50px" id="draw" onclick="this.textContent=123">付せんを追加</button></body></html>';
+ const file={name:'付せん.html',mimeType:'text/html',buffer:Buffer.from(html)};
+ const menu=async s=>{await tap('#tools-menu summary');await tap(s)};
+ const manage=async()=>{await menu('#manage');await q('.app-list-entry').filter({hasText:/^付せん$/}).tap()};
+ const mode=async v=>{await manage();await tap('.compact-gear[aria-label="付せん 設定"]');await tap('.compact-settings [data-view="'+v+'"]');await page.waitForFunction(v=>document.body.classList.contains('simple-tab')===(v==='simple'),v);await tap('.management-close');await q('#overview').waitFor()};
+ const go=async()=>{await page.goto(host);await q('#workspace').waitFor()};
+ const registryPosts=[],sends=[];
+ page.on('request',req=>{
+  if(req.method()!=='POST')return;
+  if(req.url()===host+'/api/registry')registryPosts.push(req.postDataJSON());
+  if(req.url()===host+'/api/send')sends.push(req.postDataJSON());
+ });
+ await go();await tap('#home-add');
+ const name=q('.app-form input:not([type=file])'),upload=q('#app-source');
+ assert.equal(await q('.app-form input').count(),1);
+ assert.equal(await q('.app-form [type=file]').count(),0);
+ assert(!/読み込|HTML|引き継|ファイル/.test(await q('.app-form').innerText()));
+ await name.fill('キャンセル用');await name.press('Enter');
+ await q('.app-form').getByRole('button',{name:'キャンセル'}).tap();
+ assert.equal(registryPosts.length,0);
+ await tap('#management .app-add');await name.fill('付せん');
+ assert.equal(await q('.app-form [data-view="simple"]').getAttribute('aria-pressed'),'true');
+ await q('.app-form').getByRole('button',{name:'アプリを登録'}).tap();
+ await q('#chat #app-inherit').waitFor();
+ assert.deepEqual(registryPosts,[{op:'app-add',name:'付せん',viewMode:'simple'}]);
+ const project=(await ok('state')).registry.projects.find(x=>x.name==='付せん'),stream=project.tabs[0].id;
+ assert.equal(project.tabs.length,2);assert(project.tabs[1].summary);assert(!project.sourceDigest);
+ assert.equal((await request('registry',{op:'app-import',project:project.id,tab:project.tabs[1].id,html})).status,400);
+ await tap('#app-inherit');await upload.setInputFiles(file);
+ await tap('#app-return');assert.equal(registryPosts.length,1);
+ await q('#message').fill('付せんを呼び出して');await tap('#submit');
+ await upload.setInputFiles({...file,name:'図面.dxf'});
+ assert(await q('#app-import-confirm').isDisabled());assert.equal(sends.length,0);
+ await upload.setInputFiles(file);
+ await tap('#app-import-confirm');
+ await q('#app-view').waitFor();assert.equal(registryPosts.length,2);
+ assert.deepEqual(registryPosts[1],{op:'app-import',project:project.id,tab:stream,html});
+ assert.equal(sends.length,0);
+ await tap('#app-view');
+ const draw=page.frameLocator('#inline-preview').locator('#draw');
+ await draw.waitFor();assert.equal(await draw.textContent(),'付せんを追加');
+ assert(!(JSON.stringify(await ok('state'))).includes('付せんを追加'));
+ assert.equal((await request('multi-release',{stream,op:'prepare'})).status,403);
+ const url=await q('#inline-preview').getAttribute('src');
+ const res=await fetch(host+url,{headers:{Cookie:cookie}});
+ assert.equal(res.status,200);assert(!res.headers.get('content-security-policy').includes('https:'));
+ assert.match(res.headers.get('content-security-policy'),/sandbox allow-scripts/);
+ assert.equal(await q('#adjustment-frame:visible,#tune-menu:visible,#tune-open:visible,#draft-tab-open:visible').count(),0);
+ assert((await q('#inline-preview').boundingBox()).height>450);
+ await draw.tap();
+ await tap('#open-chat');
+ await q('#message').fill('作図テスト');
+ await tap('#open-chat');
+ assert.equal(await draw.textContent(),'123');
+ await mode('standard');assert(await q('#open-chat').isVisible());assert(await q('#tune-open').isVisible());
+ await mode('simple');assert.equal(await draw.textContent(),'123');
+ await go();
+ await tap('.home-project[data-project="'+project.id+'"]');await draw.waitFor();
+ assert(await q('body.simple-tab').count());await tap('#open-chat');
+ assert.equal(await q('#message').inputValue(),'作図テスト');await tap('#open-chat');
+ await manage();await tap('.new-tab');
+ await q('.app-form input:not([type=file])').fill('寸法');
+ await tap('.app-form [data-view="standard"]');await tap('.app-confirm');
+ await page.waitForFunction(()=>document.getElementById('app-title').textContent==='寸法');
+ assert(!await q('body.simple-tab').count());
+ const second=(await ok('state')).registry.projects.find(x=>x.id===project.id).tabs.at(-1);
+ assert.equal(second.viewMode,'standard');
+ await draw.waitFor();
+ await ok('send',{stream,id:crypto.randomUUID(),message:'図面の作成画面を確認したい',ai:'chatgpt'});
+ const chat=await until(async()=>{const t=(await ok('state')).streams[stream].turns.at(-1);if(t.status==='failed')throw Error(t.reply);return t.status==='done'&&t});
+ assert.match(chat.reply,/作図画面のボタン名/);
+ await ok('send',{stream,id:crypto.randomUUID(),message:'点のボタン名の変更を実装して',ai:'chatgpt'});
+ const job=await until(async()=>{const j=(await ok('state')).gameDraft.jobs[stream];if(j?.status==='failed')throw Error(j.error+' '+JSON.stringify(j.agent));return j?.status==='accepted'&&j},60000);
+ assert.deepEqual(job.changes,[{path:'index.html',privateChange:true,created:false}]);
+ assert(!JSON.stringify(job).includes('<!doctype html>'));
+ assert.equal(await draw.textContent(),'付せんを追加');
+ await tap('[data-tab-id="'+stream+'"]');
+ await page.frameLocator('#inline-preview').getByText('付せんを表示').waitFor();
+ assert.equal((await request('registry',{op:'app-import',project:project.id,tab:stream,html})).status,400);
+ assert.equal(fs.readFileSync(path.join(root,'private-apps',project.id+'.html'),'utf8'),html);
+ console.log('PASS: mocked consultation and implementation, private draft isolated from sibling and original');
+ await tap('#open-chat');await menu('#add-app');await name.fill('図面');
+ await tap('.app-form [data-view="standard"]');await tap('.app-confirm');
+ await tap('#app-create');assert(await q('#message').evaluate(n=>n===document.activeElement));
+ assert.equal(sends.length,0);await q('#message').fill('製図用のアプリを相談したい');
+ await tap('#submit');await q('#chat .message.user').waitFor();
+ await until(async()=>{const s=await ok('state'),p=s.registry.projects.find(x=>x.name==='図面');return s.streams[p.tabs[0].id].turns.at(-1)?.status==='done'});
+ assert.equal(sends.length,1);assert.equal(await q('#app-source').count(),0);
+ await tap('#attach-plus');await tap('#app-import-open');
+ await upload.setInputFiles(file);await tap('#app-import-confirm');await tap('#app-view');
+ await draw.waitFor();
+ const blank=(await ok('state')).registry.projects.find(x=>x.name==='図面');
+ assert.equal((await request('registry',{op:'app-import',project:blank.id,tab:blank.tabs[0].id,html})).status,400);
+ assert.equal((await request('registry',{op:'app-add',name:'直接',html})).status,400);
+ console.log('PASS: name and mode only, import explicitly confirmed from the chat, new consultation, later import, blocked cross-tab write');
+ await menu('#add-app');await name.fill('計算');await tap('.app-confirm');await tap('#app-create');
+ await q('#message').fill('新規の計算画面を実装して');await tap('#submit');
+ const empty=(await ok('state')).registry.projects.find(x=>x.name==='計算'),key=empty.tabs[0].id;
+ const created=await until(async()=>{const j=(await ok('state')).gameDraft.jobs[key];if(j?.status==='failed')throw Error(j.error+' '+JSON.stringify(j.agent));return j?.status==='accepted'&&j},60000);
+ assert.equal(created.changes[0].path,'index.html');
+ assert.equal((await request('registry',{op:'app-import',project:empty.id,tab:key,html})).status,400);
+ await tap('#open-chat');
+ await page.frameLocator('#inline-preview').getByText('計算を始める').waitFor();
+ assert.equal(registryPosts.filter(x=>x.op==='app-import').length,2);
+ assert(!fs.existsSync(path.join(root,'private-apps',empty.id+'.html')));
+ console.log('PASS: first implementation from a blank chat and protection against later import');
+ assert.equal((await request('registry',{op:'tab-view',project:project.id,tab:stream,viewMode:'unknown'})).status,400);
+ assert.deepEqual(errors,[]);
+ await page.close();
+ console.log('PASS: private HTML, blank app, mode selection and persistence, chat draft and live preview, disabled release');
 }
 async function run(){
  const CI=require('./chat-implement.cjs');
@@ -263,6 +400,7 @@ async function run(){
  await page.addInitScript(()=>{try{localStorage.setItem('horror-ai-stream','map')}catch{}});
  await page.goto(host);
  await page.locator('#workspace').waitFor({state:'visible'});
+ await page.locator('.home-project[data-project="horror"]').tap();
  assert.deepEqual(errors,[]);
  await page.locator('#tune-open').click();
  await page.locator('#tune-save:enabled').waitFor();
@@ -347,6 +485,7 @@ async function run(){
  assert.deepEqual(errors,[]);
  console.log('PASS: stale save blocked, actual mobile editor save, opaque lab with mock data only');
  await page.close();
+ await appTest(browser);
  await launchTest(browser);
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await stop()});

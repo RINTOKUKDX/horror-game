@@ -24,5 +24,5 @@ return {connect,render,closeLibrary,thumbs,pick:(k,m)=>{if(k!==key())return;cons
 (()=>{const $=id=>document.getElementById(id),b=$('attach-plus'),m=$('attach-menu');if(!b||!m)return;
  const close=()=>{if(m.hidden)return;m.classList.remove('open');b.setAttribute('aria-expanded','false');setTimeout(()=>{if(!m.classList.contains('open'))m.hidden=true},150)};
  b.onclick=e=>{e.stopPropagation();if(!m.hidden&&m.classList.contains('open'))return close();m.hidden=false;b.setAttribute('aria-expanded','true');requestAnimationFrame(()=>m.classList.add('open'))};
- for(const l of m.querySelectorAll('label'))l.addEventListener('click',()=>setTimeout(close,0));
+ for(const l of m.querySelectorAll('label,button'))l.addEventListener('click',()=>setTimeout(close,0));
  document.addEventListener('click',e=>{if(!e.target.closest('#attach-menu-wrap'))close()});})();

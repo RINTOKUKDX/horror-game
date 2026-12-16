@@ -23,13 +23,14 @@ window.Progress=(()=>{
  $('progress-close').onclick=close;
  box.oncancel=e=>{e.preventDefault();close()};
  function state(t){
-  const k=t.id,d=ctx.data,tab=d.streams[k],j=d.gameDraft?.jobs[k],last=tab.turns.at(-1),status=j?.status;
+  const k=t.id,d=ctx.data,tab=d.streams[k],j=d.gameDraft?.jobs?.[k],last=tab?.turns?.at(-1),status=j?.status;
+  if(!tab?.turns)return ['準備中','overview',''];
   if(['running','queued','waiting'].includes(status)||d.gameDraft?.waiting?.[k]||tab.turns.some(x=>['queued','running'].includes(x.status)))
    return [status==='waiting'?'利用枠待ち':'作業中','chat','active'];
   if(['planned','review'].includes(status))return ['内容を確認','edit','check'];
   if(last?.phase==='failed'||['failed','interrupted'].includes(last?.status)||['interrupted','failed'].includes(status))return ['要対応','chat','error'];
   if(tab.unread)return ['返信を確認','chat','check'];
-  if(status==='accepted'||last?.preview||d.gameDraft?.draftPages[k])return ['試遊・結果','overview','done'];
+  if(status==='accepted'||last?.preview||d.gameDraft?.draftPages?.[k])return ['試遊・結果','overview','done'];
   return [tab.turns.length?'相談済み':'未着手','chat',''];
  }
  function go(k,to){
@@ -144,6 +145,8 @@ window.Progress=(()=>{
   const id=screen('変更する部品を確認','route');
   body.append(el('p',t?.archivedAt?'「'+t.name+'」は保管中です。管理から戻せます。':t?'「'+t.name+'」のタブに移動しますか？':'「'+name+'」のタブを作りますか？'),
    el('p','移動先に依頼文をコピーします。送信は移動後に確認できます。'));
+  let viewMode='standard';
+  if(!t)body.append(el('p','新しいタブの表示モード'),window.RegistryUI.modePicker(viewMode,v=>{viewMode=v}));
   const move=dest=>{
    if(seq!==id||ctx.stream!==k||!visible(dest))return;
    if(!ctx.empty(dest))return notice('移動先に下書きや選択中の内容があります。制作状況から開いて確認してください。');
@@ -151,7 +154,7 @@ window.Progress=(()=>{
   };
   if(!t?.archivedAt)body.append(btn(t?'はい、移動する':'はい、作成する',async()=>{
    if(t)return move(t.id);
-   if(!await ctx.changeRegistry({op:'tab-add',project:project.id,name}))return notice('作成できませんでした');
+   if(!await ctx.changeRegistry({op:'tab-add',project:project.id,name,viewMode}))return notice('作成できませんでした');
    const created=ctx.data.registry.projects.find(p=>p.id===project.id)?.tabs.find(t=>t.name===name);
    if(created)move(created.id);
   }));
@@ -177,5 +180,5 @@ window.Progress=(()=>{
   ctx=next;$('progress-open').hidden=false;$('history-open').hidden=!ctx.data.gameDraft?.files[ctx.stream]?.length;
   if(section==='board'&&box.open)renderBoard();
  }
- return {sync,intercept,dashboard};
+ return {sync,intercept,dashboard,tabState:state};
 })();

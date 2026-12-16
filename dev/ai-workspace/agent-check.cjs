@@ -37,8 +37,9 @@ function loadPlaywright(){
        return r.fulfill({status:200,headers:{'Content-Type':TYPES[path.extname(local)]},body:fs.readFileSync(local)});
       }
       if(!/^[a-zA-Z0-9_./-]+$/.test(rel)||req.isNavigationRequest())return r.abort();
+      if(!['horror','bakusoku'].includes(source))return r.abort();
       address=PUBLIC+rel;
-     }else if(!req.isNavigationRequest()&&(u.href.startsWith(PUBLIC)||['https://cdn.jsdelivr.net','https://unpkg.com'].includes(u.origin)))address=u.href;
+     }else if(['horror','bakusoku'].includes(source)&&!req.isNavigationRequest()&&(u.href.startsWith(PUBLIC)||['https://cdn.jsdelivr.net','https://unpkg.com'].includes(u.origin)))address=u.href;
      else return r.abort();
      const res=await ctx.request.get(address,{timeout:9000,maxRedirects:0});
      if(!res.ok()){problem('資料を取得できません：'+u.pathname);return r.abort()}
