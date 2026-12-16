@@ -38,6 +38,7 @@ let cachedState=null,stateTag='';
 async function api(path,body){
  const cached=path==='/api/state'&&!body&&stateTag?{state:cachedState,tag:stateTag}:null;
  const r=await fetch(path,{...(cached?{headers:{'If-None-Match':cached.tag}}:{}),...((path==='/api/state'||path==='/api/draft-history'||path==='/api/registry'||path==='/api/draft-preview'||path==='/api/send'||path.startsWith('/api/update/'))?{signal:AbortSignal.timeout(20000)}:{}),credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});if(r.status===304&&cached)return cached.state;
+ if(path==='/api/state'&&r.status>=500)throw Object.assign(Error('サーバーの応答を待っています。'),{status:r.status});
  const x=await r.json();
  if(path==='/api/state'){cachedState=r.ok?x:null;stateTag=r.ok?r.headers.get('etag')||'':''}
  if(!r.ok){const e=Error(x.error||'通信に失敗しました');e.status=r.status;throw e}return x}
@@ -137,6 +138,7 @@ let started=false,nextAttempt=0,retryDelay=2500;
 async function refresh(){
  if(polling||registryBusy||(started&&selecting())||!$('report-box').hidden)return;
  polling=true;
+ if(!started)$('boot').dataset.contacting='1';
  let received=false;
  try{
   const next=await api('/api/state');
@@ -147,19 +149,28 @@ async function refresh(){
   $('boot').hidden=$('pair').hidden=true;$('workspace').hidden=false;
   render();window.StudioLayout.connection(true);
   started=true;nextAttempt=0;retryDelay=2500;
+  if(data.workbench)window.StudioPWA?.protect?.();
   if(/^(再接続待ち：|更新中・再接続しています…)/.test($('notice').textContent))note('');
   composerViewport.schedule();
  }catch(e){
   if(e.status===401){
    $('boot').hidden=$('workspace').hidden=true;$('pair').hidden=false;
    started=false;nextAttempt=0;
-  }else if(!started){
-   $('workspace').hidden=$('pair').hidden=true;$('boot').hidden=false;
-   $('boot-info').textContent=received?'画面を開けませんでした。再読み込みしてください。':'接続できません。通信が戻ると自動で再接続します。';
-   nextAttempt=Date.now()+retryDelay;retryDelay=Math.min(30000,retryDelay*2);
   }else{
-   window.StudioLayout.connection(false);
-   note(window.WorkspaceUpdate.isUpdating()?'更新中・再接続しています…':'再接続待ち：'+e.message);
+   const reason=!navigator.onLine?'Wi-Fi またはモバイル通信を確認してください。':
+    e.status>=500?'サーバーの応答を待っています。':'Tailscale の接続を確認してください。';
+   if(!started){
+    $('workspace').hidden=$('pair').hidden=true;$('boot').hidden=false;
+    if(received)delete $('boot').dataset.contacting;
+    $('boot-info').textContent=received?'画面を開けませんでした。再読み込みしてください。':reason+'通信が戻ると自動で再接続します。';
+   }else{
+    window.StudioLayout.connection(false);
+    const hint=received?'画面を更新できません。その他から再読み込みしてください。':reason;
+    note(window.WorkspaceUpdate.isUpdating()?'更新中・再接続しています…':'再接続待ち：'+hint);
+   }
+   if(!window.WorkspaceUpdate?.isUpdating()){
+    nextAttempt=Date.now()+retryDelay;retryDelay=Math.min(30000,retryDelay*2);
+   }
   }
  }finally{polling=false}
 }
@@ -244,6 +255,7 @@ $('report-copy').onclick=async()=>{
  if(j&&j.stream===stream&&!data?.gameDraft?.jobs?.[stream]){lines.push('実装：'+(status[j.status]||j.status),'対象ファイル：'+j.file,'基準版：'+j.revision,'作業ID：'+j.id);if(j.tests)lines.push('検査：'+j.tests.join('、'));if(j.error)lines.push('実装エラー：'+j.error);if(j.resultHash)lines.push('変更ハッシュ：'+j.resultHash)}
  const g=data?.gameDraft?.jobs?.[stream];if(g&&g.stream===stream){lines.push('ゲームコード編集：'+(g.status==='accepted'?'非公開ソース保存成功':status[g.status]||g.status),'対象：'+g.file,'基準版：'+g.revision);if(g.tests)lines.push('検査：'+g.tests.join('、'));if(g.publishTrial)lines.push('GitHub試験：'+g.publishTrial.status,'試験ブランチ：'+g.publishTrial.branch,'変更コミット：'+(g.publishTrial.changed||'なし'),'復元コミット：'+(g.publishTrial.restored||'なし'),...(g.publishTrial.checks||[]),g.publishTrial.error||'');if(g.handoff)lines.push('正式反映準備：完了（未公開）','反映準備基準版：'+g.handoff.baseRevision);if(g.verification)lines.push('追加検査：'+g.verification.status+' / '+g.verification.checks.join('、'));if(g.error)lines.push('編集エラー：'+g.error);if(g.resultHash)lines.push('変更ハッシュ：'+g.resultHash)}const ge=window.GameDraft.reportError();if(ge)lines.push('編集操作エラー：'+ge);
  if(t)lines.push('直近の相談：'+(status[t.status]||t.status),'参照版：'+(t.sourceRevision||'なし'));
+ if(data?.workbench)lines.push('起動時の自動再接続　'+(window.StudioPWA?.protection?.()||'未確認'));
  const err=window.ImplementationTrial.reportError();if(err&&stream==='horror-main')lines.push('操作エラー：'+err);if(lastIssue)lines.push('直近の画面警告：'+lastIssue);
  lines.push('保存状態：'+(data?.broken?'停止':'正常'),'※会話本文・認証情報・接続先は含みません');
  const report=lines.join('\n');

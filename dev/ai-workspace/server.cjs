@@ -15,7 +15,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.23.1',PORT=8765;
+const VERSION='0.23.2',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -339,9 +339,14 @@ function cleanTarget(t){
  })),events:(Array.isArray(t.events)?t.events:[]).slice(-10).map(x=>AI.detail(x))};
 }
 const srv=http.createServer(async(req,res)=>{
- res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; img-src 'self'; frame-src 'self' https://rintokukdx.github.io; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+ res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('X-Frame-Options','DENY');res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; connect-src 'self'; manifest-src 'self'; img-src 'self'; frame-src 'self' https://rintokukdx.github.io; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
  try{
  const u=new URL(req.url,'http://localhost'),route=u.pathname;
+ if(vps&&req.method==='GET'&&route==='/studio-launch-worker.js'){
+  const script=fs.readFileSync(path.join(__dirname,'studio-launch-worker.js'));
+  res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8'});
+  return res.end(script);
+ }
  if(req.method==='GET'&&route==='/studio-icon.svg'){res.writeHead(200,{'Content-Type':'image/svg+xml; charset=utf-8'});return res.end("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 512 512\"><rect width=\"512\" height=\"512\" rx=\"96\" fill=\"#171717\"/><g fill=\"none\" stroke=\"#d6bd88\" stroke-width=\"24\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"112\" y=\"124\" width=\"288\" height=\"218\" rx=\"24\"/><path d=\"M164 398h184M256 342v56M198 194l-42 39 42 39m116-78 42 39-42 39m-42-94-32 110\"/></g></svg>")}
  if(req.method==='GET'&&Object.hasOwn(assets,route)){const [name,type]=assets[route];res.writeHead(200,{'Content-Type':type});return res.end(fs.readFileSync(path.join(__dirname,name)))}
  if(req.method==='POST'&&(!(route==='/api/attachment-video'?validUpload(req.headers):validPost(req.headers))||(vps&&req.headers.origin!==origin)))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});

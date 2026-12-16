@@ -135,6 +135,55 @@ async function labTest(){
  ci='success';assert((await Lab.register(candidate,api,true)).registered);assert.equal(current,commit);
  console.log('PASS: simulated lab branch, failed CI block and approved fast-forward');
 }
+// Exercise a real worker and the actual server on loopback. There is no device,
+// external network, VPN, or real account here. Disconnect before the first byte.
+async function launchTest(browser){
+ const context=await browser.newContext({viewport:{width:360,height:760},isMobile:true,hasTouch:true});
+ const errors=[],posts=[];
+ try{
+  const manifest=await (await fetch(host+'/studio-manifest.json')).json();
+  assert.equal(manifest.id,'/');
+  assert.equal(manifest.start_url,'/?studio=launch');
+  await context.addCookies([{name:'horror_session',value:cookie.split('=')[1],url:host,httpOnly:true}]);
+  await context.route('**/*',r=>r.request().url().startsWith(host+'/')?r.continue():r.abort());
+  context.on('request',r=>{if(r.method()==='POST')posts.push(new URL(r.url()).pathname)});
+  context.on('page',p=>p.on('pageerror',e=>errors.push(e.message)));
+  const warm=await context.newPage();
+  await warm.goto(host);
+  await warm.waitForFunction(()=>window.StudioPWA?.protection()==='有効'&&navigator.serviceWorker.controller);
+  await warm.locator('#streams button[data-tab-id="map"]').click();
+  await warm.locator('#streams button.active[data-tab-id="map"]').click();
+  await warm.fill('#message','端末だけの下書き');
+  await warm.evaluate(()=>{
+   localStorage.setItem('horror-ai-pending:map',JSON.stringify({stream:'map',message:'未確認の依頼',id:'no-replay-000001'}));
+  });
+  await warm.close();
+  await stop();
+  // Previously installed icons still navigate to /. New icons use a different launch URL.
+  const phone=await context.newPage();
+  phone.setDefaultTimeout(18000);
+  for(const launch of ['/',manifest.start_url]){
+   await phone.goto(host+launch);
+   await phone.locator('#waiting').waitFor();
+   assert.equal(await phone.locator('#pair,#workspace,input,textarea').count(),0);
+   assert.doesNotMatch(await phone.content(),/端末だけの下書き|未確認の依頼|明るい緑色/);
+   assert.deepEqual(await phone.evaluate(()=>caches.keys()),[]);
+   assert(await phone.evaluate(()=>fetch('/api/state').then(()=>false,()=>true)));
+  }
+  await start();
+  // VPN recovery will not necessarily trigger an online event.
+  await phone.locator('#streams button.active').waitFor();
+  assert.equal(await phone.inputValue('#message'),'端末だけの下書き');
+  assert.equal(await phone.evaluate(()=>JSON.parse(localStorage.getItem('horror-ai-pending:map')).id),'no-replay-000001');
+  assert.deepEqual(posts.filter(x=>x==='/api/send'||x.startsWith('/api/update/')),[]);
+  await context.clearCookies();
+  await phone.goto(host+manifest.start_url);
+  await phone.locator('#pair').waitFor();
+  assert(await phone.locator('#workspace').isHidden());
+  assert.deepEqual(errors,[]);
+  console.log('PASS: installed and legacy launches offline, live reconnect, no cache/replay, draft and sign-in guard');
+ }finally{await context.close()}
+}
 async function run(){
  const CI=require('./chat-implement.cjs');
  for(const msg of ['実装できる？','実装していいですか','まだ実装しないで','それでお願いします','「実装して」と書いて','相談だけ','この内容で実装もいらない','制作AIの画面を実装して','実装してほしいけど、まず相談'])assert.equal(CI.intent(msg),'',msg);
@@ -297,5 +346,7 @@ async function run(){
  await page.frameLocator('#lab-screen').locator('#workspace').waitFor({state:'visible'});
  assert.deepEqual(errors,[]);
  console.log('PASS: stale save blocked, actual mobile editor save, opaque lab with mock data only');
+ await page.close();
+ await launchTest(browser);
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await stop()});
