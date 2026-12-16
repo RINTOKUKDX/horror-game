@@ -34,10 +34,28 @@ const draftKey=k=>'horror-ai-draft-v1:'+k;
 function get(k){try{return localStorage.getItem(k)||''}catch(_){return ''}}
 function put(k,v){try{localStorage.setItem(k,v);return true}catch(_){return false}}
 function note(t){const quiet=/^(送信を確認しました。|保存しました)$/.test(t);if(quiet)t='';if($('notice').textContent!==t)$('notice').textContent=t;if(t&&/失敗|できません|エラー|再接続待ち|中断/.test(t))lastIssue=t}
+// A send is owned by a single tab. Switching apps must not carry its warning over.
+const sendErrors=new Map();
+let noticeScope;
+function showTabNotice(k){
+ if(k===noticeScope)return;
+ noticeScope=k;
+ if(/^(再接続待ち：|更新中・再接続しています…)/.test($('notice').textContent))return;
+ lastIssue='';
+ note(sendErrors.get(k)||'');
+}
+function clearSendError(k){
+ const warning=sendErrors.get(k);
+ if(!warning)return;
+ sendErrors.delete(k);
+ if(noticeScope!==k)return;
+ if($('notice').textContent===warning)note('');
+ if(lastIssue===warning)lastIssue='';
+}
 let cachedState=null,stateTag='';
 async function api(path,body){
  const cached=path==='/api/state'&&!body&&stateTag?{state:cachedState,tag:stateTag}:null;
- const r=await fetch(path,{...(cached?{headers:{'If-None-Match':cached.tag}}:{}),...((path==='/api/state'||path==='/api/draft-history'||path==='/api/registry'||path==='/api/draft-preview'||path==='/api/send'||path.startsWith('/api/update/'))?{signal:AbortSignal.timeout(20000)}:{}),credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});if(r.status===304&&cached)return cached.state;
+ const r=await fetch(path,{...(cached?{headers:{'If-None-Match':cached.tag}}:{}),...((path==='/api/state'||path==='/api/draft-history'||path==='/api/registry'||path==='/api/draft-preview'||path==='/api/send'||path==='/api/private-github'||path.startsWith('/api/update/'))?{signal:AbortSignal.timeout(path==='/api/private-github'?90000:path==='/api/send'?45000:20000)}:{}),credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});if(r.status===304&&cached)return cached.state;
  if(path==='/api/state'&&r.status>=500)throw Object.assign(Error('サーバーの応答を待っています。'),{status:r.status});
  const x=await r.json();
  if(path==='/api/state'){cachedState=r.ok?x:null;stateTag=r.ok?r.headers.get('etag')||'':''}
@@ -148,6 +166,8 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
   openApp:k=>{setImageMode(false);navigate(k,'chat')}
  });
  const atHome=mode==='home'||mode==='manage'&&manageReturn==='home';
+ showTabNotice(atHome?null:stream);
+ window.PrivateGitHub.sync({data,project,stream,mode,atHome,api,refresh,notify:note});
  const versionNotice=()=>{
   if(data.version&&data.version!==document.querySelector('meta[name="page-ver"]').content&&data.update&&!window.WorkspaceUpdate.isUpdating()){
    const menu=atHome?'設定':'その他';
@@ -192,6 +212,7 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
  if(t.kind==='impl'){const report=window.ChatWork.report(t);if(highlight)report.classList.add('unread-gold');box.append(report);continue}for(const [cls,msg] of [['user',t.user],['reply '+(t.status==='running'?'pending':t.status==='done'?'':'error'),t.status==='queued'?'AIの空き待ち…':t.status==='running'?'回答中…':t.status==='interrupted'?'サーバー停止により中断。自動再送はしていません。':t.reply]]){if(cls!=='user'&&t.workOrder&&t.status==='done')continue;const el=document.createElement('div');el.className='message '+cls;if(highlight&&cls!=='user')el.classList.add('unread-gold');if(cls!=='user'&&t.kind!=='image'&&t.status==='done'&&window.ChatFormat)window.ChatFormat.fill(el,window.ChatWork.plain(msg));else el.textContent=msg;if(cls==='user'&&t.attachments?.length&&window.Attachments.thumbs)el.prepend(window.Attachments.thumbs(stream,t.attachments));if(cls!=='user'&&t.kind==='image'){renderImage(el,t,stream)}else if(cls!=='user'){window.AIChoice?.decorate(el,t,stream,t===active.turns.at(-1))}box.append(el)}}if(bottom||!signature)box.scrollTop=box.scrollHeight;else box.scrollTop=y;signature=sig}
  window.AppChat.sync({data,project,stream,mode,change:changeRegistry,preview:closeChat,writing:()=>setImageMode(false)});
  if(pending&&active.turns.some(t=>t.id===pending.id)){
+  clearSendError(stream);
   if($('message').value.trim()===pending.message){
    window.StudioTools.clear(stream);window.Attachments.clear(stream);
    put(draftKey(stream),'');$('message').value='';composerViewport.schedule();
@@ -271,7 +292,14 @@ if($('reload-studio'))$('reload-studio').onclick=e=>{
  e.currentTarget.href='/?reload='+Date.now();
 };
 
-$('message').oninput=()=>put(draftKey(stream),$('message').value);
+function protectKey(){
+ const m=$('message'),clean=m.value.replace(/(?:github_pat_|gh[pousr]_)[a-zA-Z0-9_]{16,}/g,'');
+ if(clean===m.value)return false;
+ m.value=clean;
+ note('GitHubの認証情報を入力欄から除きました。「非公開GitHub」の専用欄に入力してください。');
+ return true;
+}
+$('message').oninput=()=>{protectKey();put(draftKey(stream),$('message').value)};
 function renderNext(){
  const j=data.gameDraft?.jobs?.[stream], mine=j?.stream===stream?j:null;
  let label='',target=null;
@@ -300,7 +328,7 @@ $('chat-stop').onclick=async()=>{const k=stream,t=data?.streams[k]?.turns.at(-1)
 window.GameDraft.connect(api,refresh);
 window.ImplementationTrial.connect(api,refresh);
 window.WorkspaceUpdate.connect(api,()=>!busy&&!registryBusy&&put(draftKey(stream),$('message').value)&&put('studio-edit-draft:'+stream,$('game-request').value)&&put('horror-ai-stream',stream));
-$('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data||$('submit').disabled||window.WorkspaceUpdate.isUpdating())return;const message=$('message').value.trim();if(!message)return;if(!imageMode&&!pending&&!window.Attachments.busy()&&!window.Attachments.ids(stream).length&&window.AppChat.command(message)){
+$('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data||$('submit').disabled||window.WorkspaceUpdate.isUpdating())return;if(protectKey())return;const message=$('message').value.trim();if(!message)return;if(!imageMode&&!pending&&!window.Attachments.busy()&&!window.Attachments.ids(stream).length&&window.AppChat.command(message)){
  $('message').value='';$('message').dispatchEvent(new Event('input'));return;
 }
 if(!imageMode&&!pending&&window.Progress.intercept(message))return;if(window.Attachments.busy()){note('添付処理中です');return}if(pending&&pending.message!==message){
@@ -312,11 +340,13 @@ if(!imageMode&&!pending&&window.Progress.intercept(message))return;if(window.Att
  try{
   render();
   requested=true;
-  await api('/api/send',p);window.Attachments.clear(p.stream);await refresh();
+  await api('/api/send',p);clearSendError(p.stream);window.Attachments.clear(p.stream);await refresh();
  }catch(e){
   if(!requested){note('送信を開始できませんでした。下書きを残しました。その他から再読み込みしてください');return}
   if([400,403,409,429].includes(e.status)){clearPending(p);pending=null}
-  note(e.message+'。通信が不明な場合は同じ文で再試行してください。');
+  const warning=e.status?e.message:e.message+'。通信が不明な場合は同じ文で再試行してください。';
+  sendErrors.set(p.stream,warning);
+  if(noticeScope===p.stream)note(warning);
  }finally{
   busy=false;
   try{render()}catch{note('画面を更新できません。その他から再読み込みしてください')}

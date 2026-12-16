@@ -34,12 +34,12 @@ window.AppChat=(()=>{
   confirm.disabled=true;error.setAttribute('role','alert');
   file.onchange=()=>{
    const f=file.files[0];error.textContent='';filename.textContent=f?.name||'未選択';
-   if(f&&(!/\.html?$/i.test(f.name)||f.size>720000))error.textContent='18万文字以内の単体HTMLを選んでください。';
+   if(f&&(!/\.html?$/i.test(f.name)||f.size>4000000))error.textContent='100万文字以内の単体HTMLを選んでください。';
    confirm.disabled=!f||!!error.textContent;
   };
   card.append(node('h2','「'+target.name+'」に引き継ぐ'),
    node('p','単体で動くHTMLを本人用の制作AIにコピーします。元ファイルは変更しません。'),
-   caption,node('small','UTF-8・18万文字まで。相談や実装時に選んだAIがコードを参照します。秘密情報を含むものは選ばないでください。'),
+   caption,node('small','UTF-8・100万文字まで。相談や実装時に選んだAIがコードを参照します。秘密情報を含むものは選ばないでください。'),
    node('small','プレビューで作った図面などは保存されません。'),error,confirm,cancel);
   async function load(){
    const f=file.files[0];
@@ -51,7 +51,7 @@ window.AppChat=(()=>{
     try{html=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer())}
     catch{throw Error('UTF-8のHTMLを選んでください。')}
     if(!active())return;
-    if(html.length>180000)throw Error('18万文字以内のHTMLを選んでください。');
+    if(html.length>1000000)throw Error('100万文字以内のHTMLを選んでください。');
     const result=await target.change({op:'app-import',project:target.id,tab:target.key,html});
     if(!result&&active())error.textContent=$('notice').textContent||'引き継げませんでした。';
    }catch(e){if(active())error.textContent=e.message}finally{
@@ -70,6 +70,7 @@ window.AppChat=(()=>{
      node('p','今あるアプリを引き継ぐか、作りたいものをこのままチャットで伝えてください。'),
      action('app-inherit','アプリを引き継ぐ',()=>select('import')),
      action('app-create','新しく作る',create,true));
+    if(c.github)card.append(action('app-github','非公開GitHubから引き継ぐ',()=>window.PrivateGitHub.open()));
    }else if(page==='write'){
     card.append(node('h2','どんなアプリを作りますか？'),
      node('p','使う場面や、最初に作りたい機能を教えてください。'),
@@ -92,7 +93,7 @@ window.AppChat=(()=>{
    const draft=data.gameDraft;
    const used=project.tabs.some(t=>draft?.jobs?.[t.id]||draft?.history?.[t.id]?.length||draft?.draftPages?.[t.id]);
    current={key:stream,id:project.id,name:project.name,empty:!data.streams[stream].turns.length,
-    canImport:!!data.workbench&&!project.sourceDigest&&!used,imported:!!project.sourceDigest&&!used,change,preview,writing};
+    canImport:!!data.workbench&&!data.github?.links?.[project.id]&&!project.sourceDigest&&!used,imported:!!project.sourceDigest&&!used&&!data.github?.links?.[project.id]||!!(data.github?.links?.[project.id]&&draft?.draftPages?.[stream]),github:!!data.github,change,preview,writing};
   }
   if(!current||current.key!==previous?.key)step='';
   else if(!previous.imported&&current.imported&&step==='import')step='done';
@@ -102,6 +103,9 @@ window.AppChat=(()=>{
  }
  // Only explicit short requests open the same local chooser. Questions and change requests stay in chat.
  function command(message){
+  if(current?.github&&/^(?:非公開)?github(?:から引き継[ぐい]で?|に保存(?:して)?|と接続(?:して)?|を開いて|から読み込んで)[。！ ]*$/i.test(message.replace(/\s+/g,''))){
+   window.PrivateGitHub.open();return true
+  }
   if(!current?.canImport)return false;
   const text=message.replace(/\s+/g,'').replace(/[。！!]+$/,'');
   const name=current.name.replace(/\s+/g,'');

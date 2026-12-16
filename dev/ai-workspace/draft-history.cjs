@@ -35,7 +35,7 @@ function plan(dir,k,b,{repo,revision,paths}){
   if(Multi.read(repo,revision,p,paths)!==base.get(p))throw Error('正式版が変わったため復元できません');
   if(before===after)continue;
   if(after===null&&base.get(p)!==null)throw Error('正式ファイルの削除はできません');
-  if(after!==null)Multi.validateText(p,after);
+  if(after!==null)Multi.validateText(p,after,repo instanceof require('./private-app.cjs').Source);
   files.push({path:p,before,after,baseHash:hash(before),resultHash:hash(after),edits:null});
  }
  if(b.only!==undefined&&(!Array.isArray(b.only)||!b.only.length||new Set(b.only).size!==b.only.length||!b.only.every(p=>files.some(c=>c.path===p))))throw Error('復元内容を再確認してください');

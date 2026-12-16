@@ -13,15 +13,51 @@ window.RegistryUI=(()=>{
  l.textContent=left?'‹ '+left:'‹';r.textContent=right?right+' ›':'›';l.classList.toggle('attention',!!left);r.classList.toggle('attention',!!right);
  l.disabled=n.scrollLeft<2;r.disabled=n.scrollLeft+n.clientWidth>=n.scrollWidth-2;
  }
- function render(data,active,cb){model=data;selected=active;callbacks=cb;const n=document.getElementById('streams');const visible=!document.getElementById('tabbar').hidden;
- const changedActive=previousActive!==active||visible&&!barVisible;previousActive=active;barVisible=visible;
- if(changedActive)last='';
- const sig=JSON.stringify([data.registry,active,data.registry.projects.flatMap(p=>p.tabs.map(t=>[t.id,status(t)]))]);if(sig!==last){last=sig;const old=changedActive?0:n.scrollLeft;n.replaceChildren();
- for(const p of data.registry.projects){if(!p.tabs.some(t=>t.id===active))continue;const g=el('div','','tab-group');g.setAttribute('aria-label',p.name);const row=el('div','','tab-row');g.append(row);
- const hidden=0;
- const m=button('⚙'+(hidden?' '+hidden:''),()=>cb.manage(p.id),'group-manage'+(hidden?' attention':''));m.setAttribute('aria-label',p.name+' 管理');if(!p.tabs.some(t=>t.main&&!t.archivedAt))row.append(m);
- for(const t of p.tabs.filter(t=>!t.archivedAt)){const b=button(t.name,()=>cb.select(t.id),[active===t.id?'active':'',status(t)].join(' '));if(t.main){long(b,()=>cb.manage(p.id));b.title='長押しで管理'}b.setAttribute('aria-label',t.name+(status(t)==='attention'?' 要確認':status(t)==='running'?' 処理中':''));b.dataset.tabId=t.id;row.append(b)}if(p.tabs.some(t=>t.main&&!t.archivedAt))row.append(m);n.append(g)}
- n.scrollLeft=old;requestAnimationFrame(()=>{if(changedActive){const b=[...n.querySelectorAll('[data-tab-id]')].find(b=>b.dataset.tabId===active);if(b){const a=n.getBoundingClientRect(),q=b.getBoundingClientRect();if(q.left<a.left||q.right>a.right)n.scrollLeft+=q.left-a.left}}edges()})}
+ function revealActive(){
+  const b=n.querySelector('[data-tab-id].active');
+  if(!b||!n.clientWidth)return;
+  const a=n.getBoundingClientRect(),q=b.getBoundingClientRect();
+  // Keep the strip still when tapping a visible tab. Scroll this row only.
+  if(q.left<a.left||q.right>a.right)n.scrollLeft+=(q.left+q.right-a.left-a.right)/2;
+  edges();
+ }
+ function group(p,tabs,active,duplicates){
+  const g=el('div','','tab-group'),row=el('div','','tab-row');
+  g.setAttribute('role','group');g.setAttribute('aria-label',p.name);g.dataset.project=p.id;
+  const settings=button('⚙',()=>callbacks.manage(p.id),'group-manage');
+  settings.setAttribute('aria-label',p.name+' 管理');
+  for(const t of tabs){
+   const state=status(t),current=t.id===active,showApp=duplicates.has(t.name);
+   const b=button('',()=>callbacks.select(t.id),[current?'active':'',state].join(' '));
+   if(t.main)long(b,()=>callbacks.manage(p.id));
+   if(showApp)b.append(el('small',p.name,'tab-app'));
+   b.append(el('span',t.name,'tab-name'));
+   b.title=p.name+' / '+t.name+(t.main?'（長押しで管理）':'');
+   b.setAttribute('aria-label',(showApp?p.name+' ':'')+t.name+(state==='attention'?' 要確認':state==='running'?' 処理中':''));
+   if(current)b.setAttribute('aria-current','true');
+   b.dataset.tabId=t.id;row.append(b);
+  }
+  row.append(settings);g.append(row);return g;
+ }
+ function render(data,active,cb){
+  model=data;selected=active;callbacks=cb;
+  const visible=!document.getElementById('tabbar').hidden;
+  const changedActive=previousActive!==active||visible&&!barVisible;
+  previousActive=active;barVisible=visible;
+  const sig=JSON.stringify([data.registry,active,data.registry.projects.flatMap(p=>p.tabs.map(t=>[t.id,status(t)]))]);
+  if(sig!==last){
+   last=sig;
+   const old=n.scrollLeft,seen=new Set(),duplicates=new Set();
+   const groups=data.registry.projects.map(p=>({p,tabs:p.tabs.filter(t=>!t.archivedAt)})).filter(g=>g.tabs.length);
+   for(const {tabs} of groups)for(const t of tabs){
+    if(seen.has(t.name))duplicates.add(t.name);
+    seen.add(t.name);
+   }
+   n.replaceChildren(...groups.map(({p,tabs})=>group(p,tabs,active,duplicates)));
+   n.scrollLeft=old;
+   if(visible)requestAnimationFrame(edges);
+  }
+  if(visible&&changedActive)requestAnimationFrame(revealActive);
  if(manageId!==null&&!editing&&!dragging){const ms=JSON.stringify([manageId,data.registry,data.registry.projects.flatMap(p=>p.tabs.map(t=>[t.id,status(t)]))]);if(ms!==manageSig){manageSig=ms;drawManagement()}}
  }
  function doubleTap(b,fn){let at=0;b.style.touchAction='manipulation';b.onclick=()=>{const now=Date.now();if(at&&now-at<450){at=0;fn()}else at=now}}
@@ -102,7 +138,7 @@ window.RegistryUI=(()=>{
  }
  function open(id){manageId=id||'all';archiveView=false;settingsId=null;editing=false;manageSig='';drawManagement()}
  function close(){manageId=null;editing=false;dragging=false;manageSig=''}
- const n=document.getElementById('streams');n.addEventListener('scroll',edges,{passive:true});window.addEventListener('resize',edges);
+ const n=document.getElementById('streams');n.addEventListener('scroll',edges,{passive:true});window.addEventListener('resize',()=>requestAnimationFrame(revealActive));
  document.getElementById('left-tab').onclick=()=>n.scrollBy({left:-n.clientWidth*.8,behavior:'smooth'});document.getElementById('right-tab').onclick=()=>n.scrollBy({left:n.clientWidth*.8,behavior:'smooth'});
  return {render,open,close,modePicker};
 })();

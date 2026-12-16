@@ -8,6 +8,71 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  if(b.unreadCount===2&&b.turnId===tab.turns.at(-1).id){tab.unread=false;tab.unreadIds=[]}
  res.setHeader('Content-Type','application/json');res.end('{}')});return
 }if(p==='/api/state'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify(payload))}if(p==='/api/attachment-manage'){res.setHeader('Content-Type','application/json');return res.end('{"items":[]}')}if(p.startsWith('/api/')){res.writeHead(400,{'Content-Type':'application/json'});return res.end('{"error":"fixture only"}')}const n=p==='/'?'index.html':p.slice(1);if(!/^[a-zA-Z0-9_.-]+$/.test(n)||!fs.existsSync(path.join(__dirname,n))){res.writeHead(404);return res.end()}res.setHeader('Content-Type',n.endsWith('.js')?'text/javascript':n.endsWith('.css')?'text/css':n.endsWith('.html')?'text/html':'application/json');res.end(fs.readFileSync(path.join(__dirname,n)))});
+async function sharedBarTest(browser,url){
+ const mock=structuredClone(payload),id='item-11111111-2222-3333-4444-555555555555',key='main-'+id;
+ mock.registry=R.change(mock.registry,{op:'app-add',name:'設計ノート',viewMode:'simple'},id);
+ mock.registry=R.change(mock.registry,{op:'archive',project:'bakusoku',tab:'timeline'},'unused');
+ R.init(mock);mock.labels=R.labels(mock.registry);mock.workbench=true;
+ mock.github={connected:false,links:{}};
+ const page=await browser.newPage({viewport:{width:320,height:690},isMobile:true,hasTouch:true});
+ page.setDefaultTimeout(8000);
+ const errors=[],sent=[],q=s=>page.locator(s),tap=s=>q(s).tap();
+ const tab=k=>'#streams [data-tab-id="'+k+'"]';
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{
+  const req=r.request(),p=req.url().slice(url.length);
+  if(!req.url().startsWith(url+'/'))return r.abort();
+  if(p==='/api/state')return r.fulfill({json:mock});
+  if(p==='/api/draft-preview')return r.fulfill({json:{url:'/draft-view/local'}});
+  if(p==='/draft-view/local')return r.fulfill({contentType:'text/html',body:'<html><body>Preview</body></html>'});
+  if(p==='/api/send'){
+   const b=req.postDataJSON();sent.push(b.stream);
+   if(sent.length===1)return r.fulfill({status:400,json:{error:'最新の正式資料を取得できませんでした。'}});
+   mock.streams[b.stream].turns.push({id:b.id,user:b.message,reply:'成功',status:'done'});
+   return r.fulfill({json:{ok:true}});
+  }
+  if(req.method()==='POST')return r.fulfill({json:{items:[]}});
+  return r.continue();
+ });
+ const reach=async(side,k)=>{
+  const arrow=q('#'+side+'-tab');
+  for(let i=0;i<12&&await arrow.isEnabled();i++){
+   await arrow.tap();await page.waitForTimeout(360);
+  }
+  assert(await arrow.isDisabled());
+  const row=await q('#streams').boundingBox(),b=await q(tab(k)).boundingBox();
+  assert(b.x>=row.x-1&&b.x+b.width<=row.x+row.width+1,'end of tab strip unreachable');
+ };
+ await page.goto(url);await tap('.home-project[data-project="bakusoku"]');
+ await q(tab('baku-main')+'.active').waitFor();
+ assert.equal(await q('#streams .tab-group').count(),3);
+ assert.equal(await q(tab('timeline')).count(),0);
+ assert.equal(await q('#streams [data-tab-id]').count(),mock.registry.projects.flatMap(p=>p.tabs.filter(t=>!t.archivedAt)).length);
+ assert.deepEqual(await q('#streams .tab-app').allTextContents(),mock.registry.projects.map(p=>p.name));
+ await tap(tab('baku-main'));await q('#message').fill('資料を確認したい');await tap('#submit');
+ await q('#notice').filter({hasText:'最新の正式資料'}).waitFor();
+ await tap('#home-open');await q('#home-screen').waitFor();assert.equal(await q('#notice').textContent(),'');
+ await tap('.home-project[data-project="'+id+'"]');await q(tab(key)+'.active').waitFor();
+ assert.equal(await q('#notice').textContent(),'');
+ await tap('#open-chat');assert.equal(await q('#message').inputValue(),'');
+ await q('#message').fill('このアプリの下書き');await tap('#open-chat');await q('#tabbar').waitFor();
+ await reach('left','baku-main');await tap(tab('baku-main'));await q(tab('baku-main')+'.active').waitFor();
+ assert.match(await q('#notice').textContent(),/最新の正式資料/);
+ await tap(tab('baku-main'));assert.equal(await q('#message').inputValue(),'資料を確認したい');
+ await tap('#submit');await q('#chat .reply').filter({hasText:'成功'}).waitFor();
+ assert.equal(await q('#notice').textContent(),'');
+ await page.goBack();await q('#tabbar').waitFor();
+ await reach('right',key);await tap(tab(key));await q(tab(key)+'.active').waitFor();
+ assert.equal(await q('#streams [aria-current="true"]').count(),1);
+ assert.equal(await q('#notice').textContent(),'');
+ await tap('#streams [aria-label="設計ノート 管理"]');
+ await q('#management h2').filter({hasText:'設計ノート'}).waitFor();await tap('.management-close');
+ await q('#overview').waitFor();await tap('#open-chat');
+ assert.equal(await q('#message').inputValue(),'このアプリの下書き');
+ assert.deepEqual(sent,['baku-main','baku-main']);assert.deepEqual(errors,[]);
+ await page.close();
+ console.log('PASS: all apps on one strip, archived tab hidden, both arrows, duplicate names, targeted settings, isolated drafts and warnings, successful retry');
+}
 async function homeTest(browser,url){
  const mock=structuredClone(payload),posts=[],errors=[];
  mock.version=fs.readFileSync(path.join(__dirname,'index.html'),'utf8').match(/name="page-ver" content="([^"]+)"/)[1];
@@ -35,8 +100,8 @@ async function homeTest(browser,url){
  const app=id=>'.home-project[data-project="'+id+'"]',tab=id=>'#streams [data-tab-id="'+id+'"]';
  const active=async(id,other)=>{
   await q(tab(id)+'.active').waitFor();
-  assert.equal(await q(tab(other)).count(),0);
-  assert.equal(await q('#streams .tab-group').count(),1);
+  assert.equal(await q(tab(other)).count(),1);
+  assert.equal(await q('#streams .tab-group').count(),mock.registry.projects.length);
   assert(await q('#home-open').isVisible());
  };
  await page.addInitScript(()=>{try{if(!localStorage.getItem('horror-ai-stream'))localStorage.setItem('horror-ai-stream','baku-main')}catch{}});
@@ -68,9 +133,9 @@ async function homeTest(browser,url){
  assert(!posts.some(p=>['/api/send','/api/registry'].includes(p)));
  await tap('.home-stat.active');await q('#chat').waitFor();assert.equal(await q('#chat-title').textContent(),'カット');
  assert.deepEqual(errors,[]);
- await page.close();console.log('PASS: home, per-app tabs, recent selection, phone back and reload, unsent text, review and active shortcuts without unsolicited writes');
+ await page.close();console.log('PASS: home, shared tabs, recent selection, phone back and reload, unsent text, review and active shortcuts without unsolicited writes');
 }
-(async()=>{let browser;try{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});await homeTest(browser,url);const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(()=>{try{if(!localStorage.getItem('horror-ai-stream'))localStorage.setItem('horror-ai-stream','evidence')}catch{}});
+(async()=>{let browser;try{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;browser=await chromium.launch({headless:true});await homeTest(browser,url);await sharedBarTest(browser,url);const page=await browser.newPage({viewport:{width:360,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:2});await page.route('**/*',route=>route.request().url().startsWith(url)?route.continue():route.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.addInitScript(()=>{try{if(!localStorage.getItem('horror-ai-stream'))localStorage.setItem('horror-ai-stream','evidence')}catch{}});
  await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});await page.locator('.home-project[data-project="horror"]').tap();await page.locator('#streams button.active').click();page.setDefaultTimeout(8000);const startTab=await page.locator('#chat-title').textContent();
 await page.locator('#tools-menu summary').click();
 await page.locator('#progress-open').click();

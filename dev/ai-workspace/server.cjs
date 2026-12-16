@@ -16,7 +16,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.23.3',PORT=8765;
+const VERSION='0.24.0',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -39,6 +39,35 @@ const screens=vps?Vision.store(dir):null;
 const lab=vps?Lab.store(dir):null;
 const checkpoints=vps?Core.store(dir):null;
 const games=vps?G.stores(path.join(dir,'game-drafts')):null,implQ=vps?CI.store(dir):null,sourceRepo=path.join(dir,'update-repo.git');
+const GitHub=require('./private-github.cjs'),account=GitHub.connect();
+Projects.enablePrivateRead(account.videoCredential);
+let syncing=false;
+const shared=vps?require('./app-sync.cjs').service({github:account,state:()=>s,dir,drafts:draftDir(),
+ save(){try{save()}catch(e){broken=true;throw e}},
+ busy(k){
+  const j=games.get(k).get();
+  return broken||updating||ending||publishing||occupied(k)||occupied(k+'|impl')||implQ.list(k).length||
+   j&&(!['accepted','failed','cancelled'].includes(j.status)||j.auto&&!j.reported);
+ }
+}):null;
+async function withGitHub(task){
+ if(syncing||updating||publishing||ending||broken)GitHub.fail('GitHubの確認または別の処理が進行中です。完了後にお試しください。');
+ syncing=true;
+ try{return await task()}finally{syncing=false}
+}
+// Share an in-flight tab check with a send on that tab. Never queue writes.
+let pendingCheck=null;
+function checkShared(k,peek=false){
+ if(pendingCheck?.k===k)return pendingCheck.promise;
+ const promise=withGitHub(()=>shared.check(k,peek)).finally(()=>{
+  if(pendingCheck?.promise===promise)pendingCheck=null;
+ });
+ if(!pendingCheck)pendingCheck={k,promise};
+ return promise;
+}
+function githubError(res,e){
+ return send(res,409,{error:e instanceof GitHub.Problem?e.message:'GitHubと手元の履歴を照合できませんでした。保存結果を確認してください。'});
+}
 function autoCheck(game){const j=game?.get();if(j?.kind==='multi')return;if(j?.status!=='accepted'||j.file!=='assets/haptic/haptic.js'||j.verification?.hash===j.resultHash)return;let verification;try{verification=C.verify(j)}catch(e){verification={hash:j.resultHash,status:'failed',checks:[e.message]}}game.set({...j,verification})}
 if(games)for(const k of Object.keys(s.streams))autoCheck(games.get(k));
 const supervised=process.env.HORROR_SUPERVISED==='1'&&typeof process.send==='function';
@@ -62,7 +91,7 @@ let updateInfo={phase:'idle',target:null,current:process.env.HORROR_RELEASE_COMM
 if(supervised)process.on('message',m=>{if(m?.type==='update-info'){updateInfo=m.info;updating=updateInfo.phase==='applying'}});
 function notify(type,target){if(supervised&&process.connected)process.send({type,target})}
 
-const assets={'/device-reader.js':['device-reader.js','text/javascript; charset=utf-8'],'/progress.js':['progress.js','text/javascript; charset=utf-8'],'/progress.css':['progress.css','text/css; charset=utf-8'],'/tune-ui.js':['tune-ui.js','text/javascript; charset=utf-8'],'/studio-tools.js':['studio-tools.js','text/javascript; charset=utf-8'],'/lab-ui.js':['lab-ui.js','text/javascript; charset=utf-8'],'/impl-list-ui.js':['impl-list-ui.js','text/javascript; charset=utf-8'],'/chat-format.js':['chat-format.js','text/javascript; charset=utf-8'],'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/studio-home.js':['studio-home.js','text/javascript; charset=utf-8'],'/app-chat.js':['app-chat.js','text/javascript; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
+const assets={'/device-reader.js':['device-reader.js','text/javascript; charset=utf-8'],'/progress.js':['progress.js','text/javascript; charset=utf-8'],'/progress.css':['progress.css','text/css; charset=utf-8'],'/tune-ui.js':['tune-ui.js','text/javascript; charset=utf-8'],'/studio-tools.js':['studio-tools.js','text/javascript; charset=utf-8'],'/lab-ui.js':['lab-ui.js','text/javascript; charset=utf-8'],'/impl-list-ui.js':['impl-list-ui.js','text/javascript; charset=utf-8'],'/chat-format.js':['chat-format.js','text/javascript; charset=utf-8'],'/ai-choice-ui.js':['ai-choice-ui.js','text/javascript; charset=utf-8'],'/attachment-ui.js':['attachment-ui.js','text/javascript; charset=utf-8'],'/release-ui.js':['release-ui.js','text/javascript; charset=utf-8'],'/draft-preview-ui.js':['draft-preview-ui.js','text/javascript; charset=utf-8'],'/studio-manifest.json':['studio-manifest.json','application/manifest+json; charset=utf-8'],'/studio-pwa.js':['studio-pwa.js','text/javascript; charset=utf-8'],'/studio-layout.js':['studio-layout.js','text/javascript; charset=utf-8'],'/':['index.html','text/html; charset=utf-8'],'/ui.js':['ui.js','text/javascript; charset=utf-8'],'/ui.css':['ui.css','text/css; charset=utf-8'],'/update-panel.js':['update-panel.js','text/javascript; charset=utf-8'],'/registry-ui.js':['registry-ui.js','text/javascript; charset=utf-8'],'/studio-home.js':['studio-home.js','text/javascript; charset=utf-8'],'/app-chat.js':['app-chat.js','text/javascript; charset=utf-8'],'/github-ui.js':['github-ui.js','text/javascript; charset=utf-8'],'/github-ui.css':['github-ui.css','text/css; charset=utf-8'],'/implementation-ui.js':['implementation-ui.js','text/javascript; charset=utf-8'],'/game-draft-ui.js':['game-draft-ui.js','text/javascript; charset=utf-8']};
 // A private app is previewed via an authenticated ticket. Poll for its change list only.
 function clientJob(k){
  const j=games.get(k).get();
@@ -220,7 +249,7 @@ function runAgent(j,source,game){
   folder=fs.mkdtempSync(path.join(os.tmpdir(),'studio-agent-'));
   let total=0;for(const f of all){let c;try{c=Multi.working(sourceRepo,j.revision,paths,changes,f)}catch(e){if(String(e.message).startsWith('18万文字制限')){skipped.push(f);continue}throw e}total+=Buffer.byteLength(c);if(total>32*1024*1024)throw Error('ソース容量上限');const dest=path.join(folder,f);fs.mkdirSync(path.dirname(dest),{recursive:true,mode:0o700});fs.writeFileSync(dest,c,{mode:0o600})}
   let input;try{input=attachments.input(j.stream,j.attachments?.map(a=>a.id),folder)}catch(e){throw Error(Attachments.reason(e))}j={...j,excluded:skipped,mode:'agent'};game.set(j);
-  const before=Agent.snapshot(folder),imgs=input.images||[],page=s.draftPages?.[j.stream]||pv.path||loc.t.savedPreviewPath||'';
+  const before=Agent.snapshot(folder,loc.p.localApp),imgs=input.images||[],page=s.draftPages?.[j.stream]||pv.path||loc.t.savedPreviewPath||'';
   const docs=require('./doc-select.cjs').pick(source,{user:j.request,tabName:loc.t.name,previewPath:page});
   const approvedRequest=j.request+(j.proposal?'\n本人が実装を承認した直前の回答：'+j.proposal+'\n依頼に沿う具体的な変更だけを実施。未確定の案、質問、別案は実施しない。':'');
   const simple=loc.t.viewMode==='simple';
@@ -361,6 +390,15 @@ const srv=http.createServer(async(req,res)=>{
  if(req.method==='POST'&&(!(route==='/api/attachment-video'?validUpload(req.headers):validPost(req.headers))||(vps&&req.headers.origin!==origin)))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
  if(route==='/api/pair'&&req.method==='POST'){if(session.paired||Date.now()>deadline||session.attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});session.attempts++;saveSession();const b=await body(req);if(session.paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});session.paired=true;saveSession();res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000');return send(res,200,{ok:true})}
  if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
+ if(shared&&route==='/api/private-github'&&req.method==='POST'){
+  const b=await body(req,1600);
+  try{
+   const result=await (['check','peek'].includes(b.op)?checkShared(b.stream,b.op==='peek'):withGitHub(()=>shared.run(b)));
+   return send(res,200,result);
+  }catch(e){return githubError(res,e)}
+ }
+ if(syncing&&req.method==='POST'&&['/api/update/apply','/api/registry','/api/game-draft','/api/draft-history','/api/multi-release','/api/worker-resume'].includes(route))
+  return send(res,409,{error:'GitHubの確認が終わってからお試しください。'});
  if(req.method==='POST'&&route==='/api/astra'){
   const b=await body(req);
   if(!vps||broken||updating||typeof b.enabled!=='boolean')return send(res,400,{error:'モデル設定を保存できません'});
@@ -450,7 +488,7 @@ const srv=http.createServer(async(req,res)=>{
   catch(e){out.destroy();try{fs.rmSync(tmp,{force:true})}catch(_){}return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/attachment'&&req.method==='POST'){const b=await body(req,5700000);if(!vps||broken||updating||!Object.hasOwn(s.streams,b.stream))return send(res,400,{error:'添付対象外'});try{return send(res,200,attachments.put(b.stream,b))}catch(e){return send(res,400,{error:String(e.message).slice(0,100)})}}
  if(route==='/api/diagnostics'&&req.method==='POST'){const b=await body(req);const authentication=children.size||queue.size||publishing||updating?'not-checked':loggedIn()?'verified':'failed';const claude=children.size||queue.size||publishing||updating?null:claudeLogin(true);return send(res,200,{...require('./diagnostics.cjs').collect({version:VERSION,stateFile:file,dataDir:vps?dir:null,supervised,authentication,broken,active:children.size,queued:queue.size,limit:maxWorkers,publishing,updating,updatePhase:updateInfo.phase}),claude:claude?{installed:claude.installed,ok:claude.ok,method:claude.method}:'not-checked'})}
- if(route==='/api/state'&&req.method==='GET')return sendState(req,res,{version:VERSION,tunable:games?Object.keys(s.streams).filter(k=>{const v=R.locate(s.registry,k);return Multi.applies(s,k)&&!!(s.draftPages?.[k]||v.t.savedPreviewPath||R.preview(v.p,v.t).path)}):[],workbench:!!games,astra:vps?!!s.astra:undefined,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{waiting:Object.fromEntries(Object.keys(s.streams).map(k=>[k,implQ.list(k).length])),jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,clientJob(k)])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});
+ if(route==='/api/state'&&req.method==='GET')return sendState(req,res,{version:VERSION,github:shared?.summary(),tunable:games?Object.keys(s.streams).filter(k=>{const v=R.locate(s.registry,k);return Multi.applies(s,k)&&!!(s.draftPages?.[k]||v.t.savedPreviewPath||R.preview(v.p,v.t).path)}):[],workbench:!!games,astra:vps?!!s.astra:undefined,streams:s.streams,registry:s.registry,labels:R.labels(s.registry),remaining:vps?null:M.MAX-used,projectSources:vps,implementation:trial?{job:trial.get()}:null,workers:{active:[...children.keys()],queued:[...queue.keys()],limit:maxWorkers,queueLimit},gameDraft:games?{waiting:Object.fromEntries(Object.keys(s.streams).map(k=>[k,implQ.list(k).length])),jobs:Object.fromEntries(Object.keys(s.streams).map(k=>[k,clientJob(k)])),publishing,draftPages:s.draftPages||{},history:Object.fromEntries(Object.keys(s.streams).filter(k=>Multi.applies(s,k)).map(k=>[k,games.get(k).history(k)])),files:Object.fromEntries(Object.keys(s.streams).map(k=>[k,(Multi.applies(s,k)?['auto',...G.files(s,k)]:[])]))}:null,broken,update:supervised?updateInfo:null,providers:{chatgpt:true,claude:children.size||queue.size?claudeCache.v.ok:claudeLogin().ok}});
  if(req.method==='POST'&&['/api/tune','/api/memory','/api/concept','/api/plan-check'].includes(route)){
   const b=await body(req,60000),k=b.stream,loc=R.locate(s.registry,k);
   if(!games||!loc||loc.t.archivedAt||broken||updating||publishing)return send(res,409,{error:'更新中、保存エラー、または対象外です'});
@@ -478,7 +516,7 @@ const srv=http.createServer(async(req,res)=>{
    }
    if(!Multi.applies(s,k))throw Error('このタブは試遊に対応していません');
    const j=games.get(k).get();
-   if(['part-save','save'].includes(b.op)&&(occupied(k+'|impl')||implQ.list(k).length||['planned','review','running','queued','waiting'].includes(j?.status)))return send(res,409,{error:'実装の完了後に調整を確定してください'});
+   if(['part-save','save'].includes(b.op)&&(syncing||occupied(k+'|impl')||implQ.list(k).length||['planned','review','running','queued','waiting'].includes(j?.status)))return send(res,409,{error:'実装の完了後に調整を確定してください'});
    const target=Projects.target(s,k),source=Projects.latest(dir,s,k),repo=Projects.repo(dir,target);
    const result=require('./tune.cjs').handle({b,s,dir:draftDir(),repo,source,target,tickets:ticketsFor(target),save});
    if(['part-save','save'].includes(b.op)&&!result.same)implNote(k,'画面の調整を非公開で保存しました',{phase:'info',preview:true});
@@ -606,13 +644,14 @@ const srv=http.createServer(async(req,res)=>{
  }catch(e){const known=I.safeError(e);console.error('IMPLEMENTATION FAILURE '+(typeof b.op==='string'&&['plan','run','accept','cancel'].includes(b.op)?b.op:'unknown')+' '+(typeof e.code==='string'&&/^[A-Z0-9_]+$/.test(e.code)?e.code:'validation'));return send(res,400,{error:known});}
  }
  if(route==='/api/registry'&&req.method==='POST'){
- const b=await body(req,1200000);if(broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'処理中または保存停止・更新中です'});
+ const b=await body(req,6100000);if(broken||updating||children.size||queue.size||publishing)return send(res,409,{error:'処理中または保存停止・更新中です'});
  if(b.op==='archive'&&(implQ?.list(b.tab)?.length||['running','queued','waiting'].includes(games?.get(b.tab)?.get()?.status)))return send(res,409,{error:'制作処理が終わってからアーカイブしてください'});
  try{
   const id='item-'+crypto.randomUUID(),next=structuredClone(s);
   const appOp=b.op==='app-add'||b.op==='app-import';
   if(appOp&&!games)throw Error('アプリの追加は本人用の制作AIで行えます');
   if(b.op==='app-import'){
+   if(s.githubLinks?.[b.project])return send(res,409,{error:'接続済みのアプリはGitHubから読み込んでください。'});
    const project=s.registry.projects.find(p=>p.id===b.project);
    if(project?.tabs.some(t=>games.get(t.id).get()||implQ.list(t.id).length||games.get(t.id).history(t.id).length||Multi.activeSnapshots(draftDir(),t.id).length))throw Error('制作済みの変更を保護するため、別のアプリとして追加してください');
   }
@@ -643,20 +682,39 @@ const srv=http.createServer(async(req,res)=>{
  if(route==='/api/send'&&req.method==='POST'){
  const b=await body(req);if(broken||updating)return send(res,503,{error:updating?'更新中です':'保存に失敗したため停止中です'});
  if(!Object.hasOwn(s.streams,b.stream)||R.locate(s.registry,b.stream)?.t.archivedAt)return send(res,400,{error:'制作区分が不明、またはアーカイブ済みです'});
+ if(/(?:github_pat_|gh[pousr]_)[a-zA-Z0-9_]{16,}/.test(b.message))return send(res,400,{error:'GitHubの認証情報はチャットに送れません。専用の接続欄を使ってください。'});
  const old=s.streams[b.stream].turns.find(t=>t.id===b.id);if(old)return send(res,200,{ok:true,duplicate:true});
  if(!vps&&used>=M.MAX)return send(res,429,{error:'今回の検証上限に到達しました'});
  const ai=Core.route(b.ai??'chatgpt',b.message,b.attachments?.length||/画像|写真/.test(b.message),b.ai==='auto'&&claudeLogin().ok,occupied(b.stream+'|impl')?games?.get(b.stream).get()?.ai:null);if(b.kind==='image'&&(!vps||ai!=='chatgpt'))return send(res,400,{error:'画像生成はChatGPTのみ対応です'});if(!['chatgpt','claude','both'].includes(ai))return send(res,400,{error:'AIの種類が不明です'});
  for(const pv of ai==='both'?AI.PROVIDERS:[ai])if(!ready(pv))return send(res,403,{error:readyError(pv)});
  if(occupied(b.stream)||publishing)return send(res,409,{error:'同じタブで処理中、または公開中です'});if(queue.size>=queueLimit)return send(res,429,{error:'待機枠が満員です'});
  let source=null;
- if(vps&&Projects.target(s,b.stream)){try{
+ const target=Projects.target(s,b.stream);
+ if(syncing&&target?.localApp&&!s.githubLinks?.[target.id])return send(res,409,{error:'GitHubの確認後にお試しください。'});
+ if(shared&&target?.localApp&&s.githubLinks?.[target.id]){
+  try{
+   const result=await checkShared(b.stream,true);
+   if(result.kind==='newer')return send(res,409,{error:'GitHubに新しい版があります。作業中の画面を残して送信を止めました。「非公開GitHub」で最新版を取り込んでください。'});
+   if(result.kind==='conflict')return send(res,409,{error:'手元とGitHubの両方に変更があります。非公開GitHubで確認してください。'});
+   if(result.kind==='in')return send(res,409,{error:'GitHubの変更を取り込みました。プレビューを確認してから送信してください。'});
+   if(occupied(b.stream)||broken||updating||publishing||s.streams[b.stream].turns.some(t=>t.id===b.id))
+    return send(res,409,{error:'このタブの状態が変わりました。内容を確認してください。'});
+  }catch(e){return githubError(res,e)}
+ }
+ if(vps&&target){try{
   source=Projects.latest(dir,s,b.stream);
   if(source.localApp){
    const repo=Projects.repo(dir,Projects.target(s,b.stream)),changes=Multi.overlay(draftDir(),b.stream);
    const html=Multi.working(repo,source.revision,['index.html'],changes,'index.html');
-   source.excerpt=html.slice(0,16000);source.truncated=source.excerpt.length<html.length;
+   source.excerpt=require('./private-app.cjs').excerpt(html,b.message);source.truncated=source.excerpt.length<html.length;
   }
- }catch(_){return send(res,400,{error:Projects.target(s,b.stream)?.localApp?'アプリ本体と変更履歴を確認できません。元のデータを保持して停止しました。':'最新の正式資料を取得できませんでした。古い資料で回答せず停止しました。再試行してください'})}}
+ }catch(e){
+  const error=target.localApp?'アプリ本体と変更履歴を確認できません。元のデータを保持して停止しました。':
+   target.id==='bakusoku'?'爆速YouTuberの取得に失敗しました。「その他 → 非公開GitHub」で接続と読み取り権限を確認してください。':
+   e.message==='Source bundle exceeds limit'?'ゲームの正式資料が18万文字を超えました。依頼は送信していません。':
+   '最新の正式資料を取得できませんでした。ゲームの資料とGitHubへの接続を確認してください。';
+  return send(res,400,{error});
+ }}
  let refs;try{refs=attachments.resolve(b.stream,b.attachments);
  if(!refs.length&&b.kind!=='image'&&b.reuse!==false)refs=attachments.resolve(b.stream,Attachments.references(s.streams[b.stream].turns,b.message))
  }catch(e){return send(res,400,{error:Attachments.reason(e)})}if(b.art&&!refs.some(a=>a.id===b.art.id&&['png','jpeg'].includes(a.kind)))return send(res,400,{error:'素材にする画像を添付してください'});

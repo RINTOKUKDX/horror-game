@@ -126,7 +126,9 @@ window.Progress=(()=>{
    applying=true;notice('保存中…');apply.disabled=true;
    try{
     await request(k,'apply',{...b,token:result.token,confirmed:true});
-    applying=false;close();await ctx.restored(k);
+    // Finish loading the restored tab before the owner can switch to another app.
+    await ctx.restored(k);
+    applying=false;close();
    }catch(e){notice(e.message+'。保存結果を履歴で確認してください。');apply.remove()}
    finally{applying=false}
   },'restore-action');

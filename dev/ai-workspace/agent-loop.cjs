@@ -24,11 +24,12 @@ function fixPrompt(problems,shot,provider){return rules(provider)+'\n\n【検査
 function reviewPrompt(request,shot,provider){return rules(provider)+'\n\n【見た目の確認】あなたが作った画面をスマホの大きさで開いて撮影しました：'+shot+'\n依頼：'+String(request).slice(0,2000)+'\n画像を見て、依頼どおりに見えるか確かめてください。崩れ・はみ出し・文字の重なり・何も映っていない等があればファイルを直してください。問題がなければ何も変更せず「確認OK」とだけ答えてください。'}
 
 // Snapshot of the text files the AI may change: path -> content.
-function snapshot(folder){const out=new Map();walk(folder,'',out);return out}
-function walk(root,rel,out){for(const e of fs.readdirSync(path.join(root,rel),{withFileTypes:true})){const p=rel?rel+'/'+e.name:e.name;if(e.name.startsWith('.')||e.isSymbolicLink())continue;if(e.isDirectory())walk(root,p,out);else if(e.isFile()&&/\.(?:js|html|css|json|md)$/.test(e.name)){const st=fs.statSync(path.join(root,p));if(st.size<=720*1024)out.set(p,fs.readFileSync(path.join(root,p),'utf8'))}}}
+function snapshot(folder,local=false){const out=new Map();walk(folder,'',out,local);return out}
+function walk(root,rel,out,local){for(const e of fs.readdirSync(path.join(root,rel),{withFileTypes:true})){const p=rel?rel+'/'+e.name:e.name;if(e.name.startsWith('.')||e.isSymbolicLink())continue;if(e.isDirectory())walk(root,p,out,local);else if(e.isFile()&&/\.(?:js|html|css|json|md)$/.test(e.name)){const st=fs.statSync(path.join(root,p));if(local&&p==='index.html'&&st.size>require('./private-app.cjs').MAX_BYTES)throw Error('単体HTMLの容量上限を超えました');
+ if((local&&p==='index.html')||st.size<=720*1024)out.set(p,fs.readFileSync(path.join(root,p),'utf8'))}}}
 // Compare the work folder with the starting copy. Returns {files (old JSON shape), ignored, removed}.
-function collect(folder,before,allowed,skip=[]){
- const after=snapshot(folder),files=[],ignored=[],removed=[];
+function collect(folder,before,allowed,skip=[],local=false){
+ const after=snapshot(folder,local),files=[],ignored=[],removed=[];
  for(const [p,c] of after){const old=before.get(p);if(old===c)continue;if(!allowed(p)||skip.includes(p)){ignored.push(p);continue}
   if(old===undefined)files.push({path:p,create:c});else files.push({path:p,edits:[{old,new:c}]})}
  for(const p of before.keys())if(!after.has(p))removed.push(p);
@@ -92,7 +93,7 @@ async function loop(o){
  const batches=o.batches?.length?o.batches:[[]];
  let {index=0,phase='make',rounds=0,repairs=0,left=[],last='',summary='',reviewed=false,provider=o.provider,handed=false,timeouts=0,proposal=false}=o.resume||{};
  let check=null,first=true,reviewer='',baseline=null;
- const diff=()=>collect(o.folder,o.before,o.allowed,o.skipped||[]);
+ const diff=()=>collect(o.folder,o.before,o.allowed,o.skipped||[],o.privateApp);
  function result(status,error,extra={}){return {status,error,rounds,repairs,left,summary,check,baseline,provider,reviewer,...extra}}
  function save(){
   const d=diff();
@@ -189,8 +190,8 @@ async function loop(o){
     return result('failed',AI.failureMessage(who,r.tail||r.out,r.timedOut));
    }
    if(proposal&&!other&&!/^確認OK/.test(r.out)){
-    const current=snapshot(o.folder);
-    const proposed=require('./multi-draft.cjs').propose({kind:'multi',status:'running'},r.out,p=>current.get(p)??null);
+    const current=snapshot(o.folder,o.privateApp);
+    const proposed=require('./multi-draft.cjs').propose({kind:'multi',status:'running',privateApp:o.privateApp},r.out,p=>current.get(p)??null);
     for(const row of proposed.changes){
      if(!o.allowed(row.path)||o.skipped?.includes(row.path))throw Error('変更案に対象外のファイルがあります');
      const file=path.join(o.folder,row.path);
@@ -217,7 +218,7 @@ async function loop(o){
  }catch(e){return result('failed',AI.detail(e.message)||'実装検査に失敗しました')}
 }
 function changedSince(o,d){
- const x=collect(o.folder,o.before,o.allowed,o.skipped||[]);
+ const x=collect(o.folder,o.before,o.allowed,o.skipped||[],o.privateApp);
  return x.files.length&&Core.hash(d.files)!==Core.hash(x.files);
 }
 function relatedPages(before,changed,primary){

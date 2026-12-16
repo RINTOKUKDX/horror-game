@@ -47,10 +47,14 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  await page.waitForTimeout(50);assert(await page.locator('#tune-target').isHidden());
  // Use the real private editor and the same iframe for both modes.
  const inside=page.frameLocator('#preview');
- const changeMode=async mode=>page.evaluate(mode=>{
-  const project=data.registry.projects.find(p=>p.id==='horror');
-  project.tabs.find(t=>t.id===stream).viewMode=mode;render();
- },mode);
+ const changeMode=async mode=>{
+  // Reflect a persisted mode in subsequent /api/state polls as well as the first render.
+  R.locate(payload.registry,'evidence').t.viewMode=mode;
+  await page.evaluate(mode=>{
+   const project=data.registry.projects.find(p=>p.id==='horror');
+   project.tabs.find(t=>t.id===stream).viewMode=mode;render();
+  },mode);
+ };
  await inside.locator('#sr-stop').waitFor();
  await inside.locator('#panel input').evaluate(n=>n.value='83');
  await inside.locator('#sr-stop').tap();

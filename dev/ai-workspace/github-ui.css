@@ -1,0 +1,16 @@
+.gh-dialog{box-sizing:border-box;width:min(430px,calc(100vw - 24px));max-height:86dvh;overflow:auto;padding:16px;border:1px solid #454e50;border-radius:18px;background:#1b1e20;color:#f1f5f5;overflow-wrap:anywhere}
+.gh-dialog::backdrop{background:rgba(0,0,0,.66)}
+.gh-dialog .gh-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gh-dialog h2{font-size:19px;margin:0}.gh-dialog h3{font-size:16px;margin:5px 0;color:#9fe4cd}
+.gh-dialog .gh-top button{width:44px;padding:0;font-size:22px}
+.gh-dialog section{display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:10px;margin-top:10px}
+.gh-dialog p{margin:0;font-size:14px;line-height:1.65}
+.gh-dialog p.gh-help{font-size:13px;color:#b5c0c3}
+.gh-dialog button,.gh-dialog input{box-sizing:border-box;display:block;width:100%;min-height:46px;margin:0;padding:10px;border:1px solid #414a4e;border-radius:12px;background:#262a2d;color:#f2f6f6;font-size:15px}
+.gh-dialog input{font-size:16px;min-width:0;background:#121517}
+.gh-dialog button.gh-primary{color:#e2fff6;background:#235444;border-color:#69ba9c;font-weight:600}
+.gh-dialog a{display:inline-block;color:#a4d5ff;font-size:14px;padding:12px 0}
+.gh-dialog section[inert]{opacity:.65}
+.gh-dialog .gh-repo{border-top:1px solid #414a4e;padding:0 0 8px}
+.gh-dialog p.gh-message:not(:empty){color:#a2f1d5;padding:10px 12px;background:#10251f;border-radius:12px;margin-top:12px}
+.gh-dialog p.gh-message.gh-error:not(:empty){color:#ffd0b4;background:#362720}

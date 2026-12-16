@@ -18,7 +18,7 @@ function options({s,j,provider,game,checkpoints,attachments,folder,before,imgs,s
  const prior=tab.baseline;
  const reference=imgs.slice(0,2);
  return {
-  text,images:imgs,reference,batches,resume,project,prior,page,strict:true,smart:j.smart,
+  text,images:imgs,reference,batches,resume,project,prior,page,privateApp:!!loc.p.localApp,strict:true,smart:j.smart,
   deadline:Date.now()+Math.min(155,35+batches.length*15)*60000,
   progress:x=>{const current=game.get();if(current?.id!==j.id)throw Error('作業が切り替わりました');game.set({...current,...x,retry:false})},
   checkpoint:(files,stage)=>checkpoints.write(j,key,files,stage),

@@ -270,6 +270,12 @@ async function appTest(browser){
  await tap('.home-project[data-project="'+project.id+'"]');await draw.waitFor();
  assert(await q('body.simple-tab').count());await tap('#open-chat');
  assert.equal(await q('#message').inputValue(),'作図テスト');await tap('#open-chat');
+ const writesBeforeSwitch=registryPosts.length;
+ await tap('#streams [data-tab-id="cut"]');await q('#streams .active[data-tab-id="cut"]').waitFor();
+ assert.equal(await q('#message').inputValue(),'');
+ await tap('#streams [data-tab-id="'+stream+'"]');await draw.waitFor();
+ assert.equal(await q('#message').inputValue(),'作図テスト');
+ assert.equal(sends.length,0);assert.equal(registryPosts.length,writesBeforeSwitch);
  await manage();await tap('.new-tab');
  await q('.app-form input:not([type=file])').fill('寸法');
  await tap('.app-form [data-view="standard"]');await tap('.app-confirm');
@@ -320,6 +326,80 @@ async function appTest(browser){
  assert.deepEqual(errors,[]);
  await page.close();
  console.log('PASS: private HTML, blank app, mode selection and persistence, chat draft and live preview, disabled release');
+}
+async function privateSyncTest(browser){
+ const fixture=require('./github-sync-test.cjs');
+ // Run the real server with the network replaced only in this disposable test process.
+ await stop();
+ const preload=path.join(home,'fixture.cjs'),remote=path.join(home,'sample.html');
+ fs.writeFileSync(remote,fixture.page('付せんを追加'));
+ fs.writeFileSync(preload,`const fs=require('node:fs'),f=${JSON.stringify(remote)};
+ const source={get text(){return fs.readFileSync(f,'utf8')},set text(v){fs.writeFileSync(f,v)},rev:'1'.repeat(40)};
+ global.fetch=require(${JSON.stringify(require.resolve('./github-sync-test.cjs'))}).mock(source);`);
+ env.NODE_OPTIONS='--require='+preload;
+ await start();delete env.NODE_OPTIONS;
+ await ok('astra',{enabled:true});
+ const page=await browser.newPage({viewport:{width:360,height:740},isMobile:true,hasTouch:true});
+ const errors=[],q=s=>page.locator(s),tap=s=>q(s).tap();
+ page.setDefaultTimeout(12000);
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.context().addCookies([{name:'horror_session',value:cookie.split('=')[1],url:host,httpOnly:true}]);
+ await page.route('**/*',async r=>{
+  const req=r.request();
+  if(!req.url().startsWith(host+'/'))return r.abort();
+  if(req.method()!=='POST')return r.continue();
+  const res=await request(req.url().slice(host.length+5),req.postDataJSON());
+  await r.fulfill({status:res.status,json:res.data});
+ });
+ const action=n=>q('.gh-dialog').getByRole('button',{name:n,exact:true}).tap();
+ const status=s=>q('.gh-message').filter({hasText:s}).waitFor();
+ await page.goto(host);await tap('#home-add');
+ await q('.app-form input').fill('同期ノート');await tap('.app-confirm');
+ await q('#message').fill(fixture.fakeKey());
+ assert.equal(await q('#message').inputValue(),'');
+ assert(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes(fixture.fakeKey()));
+ await tap('#app-github');await q('.gh-dialog input').fill(fixture.fakeKey());
+ await action('接続する');await action('notebook　›');
+ await q('.gh-dialog').getByText(/460,000文字/).waitFor();
+ await action('キャンセル');
+ assert.equal(Object.keys((await ok('state')).github.links).length,0);
+ await action('notebook　›');await action('この保存先に接続する');await status('接続しました');
+ const d=await ok('state'),p=d.registry.projects.find(x=>x.name==='同期ノート'),k=p.tabs[0].id;
+ assert.equal(d.github.links[p.id].name,'notebook');
+ assert(!JSON.stringify(d).includes(fixture.fakeKey()));assert(!JSON.stringify(d).includes('付せんを追加'));
+ await action('閉じる');await tap('#open-chat');
+ const draw=page.frameLocator('#inline-preview').locator('#draw');
+ await draw.waitFor();assert.equal(await draw.textContent(),'付せんを追加');
+ await ok('send',{stream:k,id:crypto.randomUUID(),message:'点のボタン名の変更を実装して',ai:'chatgpt'});
+ await until(async()=>{const j=(await ok('state')).gameDraft.jobs[k];if(j?.status==='failed')throw Error(j.error);return j?.reported&&j.status==='accepted'},75000);
+ assert(fs.readFileSync(remote,'utf8').includes('付せんを追加'));
+ await tap('#tools-menu summary');await tap('#gh-open');
+ await action('保存内容を確認');await q('.gh-dialog').getByText(/変更範囲/).waitFor();await action('非公開GitHubに保存');await status('読み戻して確認');
+ assert(fs.readFileSync(remote,'utf8').includes('付せんを表示'));
+ await action('閉じる');
+ fs.writeFileSync(remote,fixture.page('外部で更新'));
+ const held=await request('send',{stream:k,id:crypto.randomUUID(),message:'新しい版で相談',ai:'chatgpt'});
+ assert.equal(held.status,409);assert.match(held.data.error,/新しい版/);
+ assert((await ok('state')).streams[k].turns.every(t=>t.user!=='新しい版で相談'));
+ await tap('#home-open');
+ await tap('.home-project[data-project="'+p.id+'"]');
+ await page.frameLocator('#inline-preview').getByText('外部で更新').waitFor();
+ await tap('#tools-menu summary');await tap('#gh-open');await action('GitHubの接続を終了');
+ await q('.gh-dialog input').waitFor();
+ assert(!(await ok('state')).github.connected);
+ page.once('dialog',d=>d.dismiss());
+ await action('連携を解除して手元で続ける');assert((await ok('state')).github.links[p.id]);
+ page.once('dialog',d=>d.accept());
+ await action('連携を解除して手元で続ける');await status('連携を解除しました');
+ assert(!(await ok('state')).github.links[p.id]);
+ assert(fs.readFileSync(remote,'utf8').includes('外部で更新'));
+ await action('閉じる');await page.reload();
+ await page.frameLocator('#inline-preview').getByText('外部で更新').waitFor();
+ assert(!fs.readFileSync(path.join(root,'state.json'),'utf8').includes(fixture.fakeKey()));
+ assert(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes(fixture.fakeKey()));
+ assert(!output.includes(fixture.fakeKey()));assert.deepEqual(errors,[]);
+ await page.close();
+ console.log('PASS: mobile private GitHub picker, cancel, connect, 460k preview, mocked implementation, explicit save, external refresh, logout without persisting credentials');
 }
 async function run(){
  const CI=require('./chat-implement.cjs');
@@ -486,6 +566,8 @@ async function run(){
  console.log('PASS: stale save blocked, actual mobile editor save, opaque lab with mock data only');
  await page.close();
  await appTest(browser);
+ await require('./github-sync-test.cjs').unit();
+ await privateSyncTest(browser);
  await launchTest(browser);
 }
 run().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{await browser?.close();await stop()});

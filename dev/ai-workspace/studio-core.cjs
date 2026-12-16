@@ -78,7 +78,7 @@ function store(dir){
   if(hash(data)!==digest||data.base!==base||data.stream!==j.stream||data.revision!==j.revision)throw Error('途中保存と現在の基準が異なるため停止しました');
   for(const row of data.files){
    const value=row.create??row.edits?.[0]?.new;
-   if(!allowed(row.path)||typeof value!=='string'||value.length>180000||before.get(row.path)!==row.edits?.[0]?.old)throw Error('途中保存のファイルが一致しません');
+   if(!allowed(row.path)||typeof value!=='string'||value.length>(j.privateApp&&row.path==='index.html'?require('./private-app.cjs').LIMIT:180000)||before.get(row.path)!==row.edits?.[0]?.old)throw Error('途中保存のファイルが一致しません');
    const p=path.join(folder,row.path);
    fs.mkdirSync(path.dirname(p),{recursive:true,mode:0o700});fs.writeFileSync(p,value,{mode:0o600});
   }
