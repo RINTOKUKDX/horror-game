@@ -21,23 +21,30 @@ window.RegistryUI=(()=>{
   if(q.left<a.left||q.right>a.right)n.scrollLeft+=(q.left+q.right-a.left-a.right)/2;
   edges();
  }
- function group(p,tabs,active,duplicates){
+ function group(p,tabs,active,index){
   const g=el('div','','tab-group'),row=el('div','','tab-row');
   g.setAttribute('role','group');g.setAttribute('aria-label',p.name);g.dataset.project=p.id;
-  const settings=button('⚙',()=>callbacks.manage(p.id),'group-manage');
+  const palette=['#88c2ff','#70dfba','#c5a3ff','#f7ba80','#f4a1bf','#87dce6'];
+  const color=palette[index%palette.length];
+  g.style.setProperty('--tab-color',color);
+  if(tabs.some(t=>t.id===active)){
+   g.classList.add('current');
+   document.getElementById('tabbar').style.setProperty('--selected-color',color);
+  }
+  const settings=button('',()=>callbacks.manage(p.id),'group-manage');
+  settings.append(el('span',p.name,'tab-app'),el('span','⚙'));
   settings.setAttribute('aria-label',p.name+' 管理');
   for(const t of tabs){
-   const state=status(t),current=t.id===active,showApp=duplicates.has(t.name);
+   const state=status(t),current=t.id===active;
    const b=button('',()=>callbacks.select(t.id),[current?'active':'',state].join(' '));
    if(t.main)long(b,()=>callbacks.manage(p.id));
-   if(showApp)b.append(el('small',p.name,'tab-app'));
    b.append(el('span',t.name,'tab-name'));
    b.title=p.name+' / '+t.name+(t.main?'（長押しで管理）':'');
-   b.setAttribute('aria-label',(showApp?p.name+' ':'')+t.name+(state==='attention'?' 要確認':state==='running'?' 処理中':''));
+   b.setAttribute('aria-label',p.name+' '+t.name+(state==='attention'?' 要確認':state==='running'?' 処理中':''));
    if(current)b.setAttribute('aria-current','true');
    b.dataset.tabId=t.id;row.append(b);
   }
-  row.append(settings);g.append(row);return g;
+  g.append(row,settings);return g;
  }
  function render(data,active,cb){
   model=data;selected=active;callbacks=cb;
@@ -47,15 +54,11 @@ window.RegistryUI=(()=>{
   const sig=JSON.stringify([data.registry,active,data.registry.projects.flatMap(p=>p.tabs.map(t=>[t.id,status(t)]))]);
   if(sig!==last){
    last=sig;
-   const old=n.scrollLeft,seen=new Set(),duplicates=new Set();
+   const old=n.scrollLeft;
    const groups=data.registry.projects.map(p=>({p,tabs:p.tabs.filter(t=>!t.archivedAt)})).filter(g=>g.tabs.length);
-   for(const {tabs} of groups)for(const t of tabs){
-    if(seen.has(t.name))duplicates.add(t.name);
-    seen.add(t.name);
-   }
-   n.replaceChildren(...groups.map(({p,tabs})=>group(p,tabs,active,duplicates)));
+   n.replaceChildren(...groups.map(({p,tabs},i)=>group(p,tabs,active,i)));
    n.scrollLeft=old;
-   if(visible)requestAnimationFrame(edges);
+   if(visible)requestAnimationFrame(revealActive);
   }
   if(visible&&changedActive)requestAnimationFrame(revealActive);
  if(manageId!==null&&!editing&&!dragging){const ms=JSON.stringify([manageId,data.registry,data.registry.projects.flatMap(p=>p.tabs.map(t=>[t.id,status(t)]))]);if(ms!==manageSig){manageSig=ms;drawManagement()}}
@@ -138,7 +141,9 @@ window.RegistryUI=(()=>{
  }
  function open(id){manageId=id||'all';archiveView=false;settingsId=null;editing=false;manageSig='';drawManagement()}
  function close(){manageId=null;editing=false;dragging=false;manageSig=''}
- const n=document.getElementById('streams');n.addEventListener('scroll',edges,{passive:true});window.addEventListener('resize',()=>requestAnimationFrame(revealActive));
+ const n=document.getElementById('streams');
+ if(window.ResizeObserver)new ResizeObserver(()=>{if(n.clientWidth)requestAnimationFrame(revealActive)}).observe(n);
+ n.addEventListener('scroll',edges,{passive:true});window.addEventListener('resize',()=>requestAnimationFrame(revealActive));
  document.getElementById('left-tab').onclick=()=>n.scrollBy({left:-n.clientWidth*.8,behavior:'smooth'});document.getElementById('right-tab').onclick=()=>n.scrollBy({left:n.clientWidth*.8,behavior:'smooth'});
  return {render,open,close,modePicker};
 })();

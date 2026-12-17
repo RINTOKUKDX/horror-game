@@ -307,10 +307,10 @@ body:not(.home-context) .home-tools,.home-context .editor-tools,.home-context he
 #codex-panel small{display:block;line-height:1.5;margin-top:10px}
 .check-inline{display:block;margin-top:9px;font-size:14px;color:#b6ebda;border-color:#59867a;background:#223731}
 body[data-mode=chat] #open-chat{min-height:40px;white-space:nowrap;background:#21483f;border-color:#7ad6bb;color:#cdffee}
-body[data-mode=chat] #tabbar{flex:none;order:0}
+body[data-mode=chat] #tabbar{flex:none;order:2}
 body[data-mode=chat] #notice,body[data-mode=chat] #update-status{position:static;margin:3px 10px;max-height:14dvh;pointer-events:auto}
 #preview-tip{padding:5px 12px;color:#a4bab4;font-size:12px;text-align:center}
-@media(max-height:500px){#preview-tip{display:none}body[data-mode=chat]:focus-within:has(#message:focus) #tabbar{display:none}}
+@media(max-height:500px){#preview-tip{display:none}}
 /* No bars, gestures, capture layer, 16:9 constraint or corner buttons over the app. */
 body.preview-only{padding:0}
 body.preview-only :is(header,#status,#tabbar,#notice,#update-status,#preview-tip,#device-line,#preview-caption,#other-notice),
@@ -335,3 +335,50 @@ body.preview-only #preview-slot iframe{width:100%;height:100%;border:0}
 #login-steps .studio-row{padding:10px;margin:6px 0;border:1px solid #455452;border-radius:12px;background:#111615}
 #login-panel button{min-height:44px;flex:none}
 #login-panel #login-link,#login-panel #login-start{display:block;width:100%;background:#235247;color:#effffb;border:1px solid #6abcab;border-radius:12px;text-align:center;text-decoration:none;font-weight:600;font-size:15px;padding:12px 4px;margin:8px 0}
+/* Chat dock: the active project and tab share the edge below the composer. */
+body.keyboard-open #tabbar{display:none}
+#tabbar{
+ --selected-color:#88c2ff;
+ --bridge:color-mix(in srgb,var(--selected-color) 19%,#10171d);
+ background:linear-gradient(var(--selected-color) 2px,#0d1016 2px);
+ padding:0 4px 5px;gap:4px;align-items:flex-end
+}
+#tabbar::before{content:"";position:absolute;bottom:100%;left:0;right:0;height:6px;background:linear-gradient(transparent,var(--bridge));pointer-events:none}
+#tabbar{position:relative}
+#tabbar>button{height:48px;border-radius:10px;padding:2px}
+#streams{gap:9px;align-items:end;overflow-y:hidden}
+#streams .tab-group{
+ --base:color-mix(in srgb,var(--tab-color) 16%,#07101e);
+ background:var(--base);border:1px solid var(--tab-color);border-radius:11px;
+ padding:4px 4px 0;margin-top:9px;gap:0;align-items:flex-start
+}
+#streams .tab-group.current{
+ margin-top:0;padding-top:14px;border-top:0;border-radius:0 0 11px 11px;
+ background:linear-gradient(var(--bridge),var(--base))
+}
+#streams .tab-row{gap:4px;align-items:flex-end}
+#streams .tab-row [data-tab-id]{
+ flex-direction:row;gap:5px;height:42px;min-width:66px;font-size:15px;font-weight:600;
+ padding:0 10px;border:0;border-radius:8px;background:#07101e73;color:#f5f8ff
+}
+#streams .tab-row [data-tab-id].active{
+ height:56px;margin-top:-14px;padding:8px 8px 0;position:relative;
+ border:2px solid var(--tab-color)!important;border-top:0!important;border-radius:0 0 11px 11px;
+ background:linear-gradient(var(--bridge),color-mix(in srgb,var(--tab-color) 32%,#0c1924))!important
+}
+#streams .active:before{content:"";position:absolute;bottom:4px;width:24px;height:3px;background:var(--tab-color);border-radius:4px}
+#streams .group-manage{
+ position:sticky;left:3px;display:flex;align-items:center;gap:6px;min-height:29px;
+ padding:0 6px;border:0;background:none;color:var(--tab-color);font-weight:bold
+}
+#streams .group-manage .tab-app{font-size:13px;line-height:18px;color:inherit;max-width:min(36vw,145px)}
+#streams .tab-row .attention{animation:none;background:#07101e73!important}
+#streams .attention:after,#streams .running:after{content:"";flex:none;border-radius:50%}
+#streams .attention:after{width:8px;height:8px;background:#ffd270;box-shadow:0 0 6px #ffb52f77}
+#streams .running:after{width:11px;height:11px;border:2px solid #cde1ff47;border-right-color:white;border-top-color:white}
+@keyframes tab-pulse{50%{opacity:.45}}
+@keyframes tab-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){
+ #streams .attention:after{animation:tab-pulse 2.4s ease-in-out infinite}
+ #streams .running:after{animation:tab-spin 1.2s linear infinite}
+}

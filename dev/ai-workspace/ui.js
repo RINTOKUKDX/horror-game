@@ -16,7 +16,18 @@ const composerViewport=(()=>{
  const vk=navigator.virtualKeyboard,vv=window.visualViewport;
  let frame=0,settle=[];
  function grow(){const el=$('message');if(!el||el.offsetHeight===0)return;el.style.height='auto';el.style.height=Math.min(el.scrollHeight,parseFloat(getComputedStyle(el).maxHeight)||132)+'px'}
- function update(){frame=0;const box=$('chat'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<80;const g=visibleGeometry(window.innerHeight,vv,vk?.boundingRect);document.body.style.setProperty('--visible-height',g.h+'px');document.body.style.setProperty('--visible-top',g.top+'px');document.body.style.setProperty('--composer-max',g.max+'px');const editing=document.activeElement?.matches('input,textarea')||vk?.boundingRect?.height>0;document.body.classList.toggle('keyboard-tight',!!editing&&g.h<320);grow();if(bottom&&(!reading?.ids.size||box.scrollHeight-box.scrollTop-box.clientHeight<2))box.scrollTop=box.scrollHeight}
+ // Chrome may resize both viewports and keep focus after Android Back.
+ let restingHeight=0,restingWidth=0;
+ function updateKeyboard(g,editing){
+  const width=window.innerWidth;
+  if(!editing||!restingHeight||Math.abs(width-restingWidth)>60){
+   restingHeight=g.h;restingWidth=width;
+  }
+  const open=vk?.boundingRect?.height>0||editing&&(
+   restingHeight-g.h>95||window.innerHeight-g.h>95||g.h<320);
+  document.body.classList.toggle('keyboard-open',!!open);
+ }
+ function update(){frame=0;const box=$('chat'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<80;const g=visibleGeometry(window.innerHeight,vv,vk?.boundingRect);document.body.style.setProperty('--visible-height',g.h+'px');document.body.style.setProperty('--visible-top',g.top+'px');document.body.style.setProperty('--composer-max',g.max+'px');const editing=document.activeElement?.matches('input,textarea')||vk?.boundingRect?.height>0;updateKeyboard(g,editing);document.body.classList.toggle('keyboard-tight',!!editing&&g.h<320);grow();if(bottom&&(!reading?.ids.size||box.scrollHeight-box.scrollTop-box.clientHeight<2))box.scrollTop=box.scrollHeight}
  function schedule(){if(!frame)frame=requestAnimationFrame(update)}
  function stabilize(){schedule();for(const t of settle)clearTimeout(t);settle=[80,180,350,650].map(ms=>setTimeout(schedule,ms))}
  // Chromium can supply explicit keyboard geometry even when fullscreen
