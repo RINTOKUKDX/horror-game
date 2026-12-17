@@ -1,4 +1,4 @@
-*{box-sizing:border-box}html{color-scheme:dark;font:16px system-ui;background:#171717;color:#eee}body{margin:0;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #444}small{color:#b9b9b9}button,input,textarea{font:inherit;border:1px solid #555;color:inherit;border-radius:12px;background:#292929;padding:10px}button{min-height:44px;cursor:pointer}button:disabled{opacity:.45;cursor:default}#pair{padding:24px;max-width:560px;width:100%;margin:auto}#pair input{width:100%;margin:12px 0}#pair button{width:100%}main{flex:1;min-height:0;display:flex;flex-direction:column;animation:appear .2s ease}nav{display:flex;gap:6px;padding:10px;overflow:auto}nav button{flex:1;white-space:nowrap;font-size:14px}nav button.active{background:#464646;border-color:#aaa}#status,footer{padding:6px 12px;font-size:13px;color:#bdbdbd}#chat{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:12px 16px}.message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;max-width:100%;animation:appear .18s ease}.user{align-self:flex-end;background:#303030;padding:10px 14px;border-radius:18px;max-width:88%}.reply{align-self:flex-start}.pending{color:#b6b6b6}.error{color:#e2a5a5}form{margin:8px 12px;padding:8px;border:1px solid #555;border-radius:18px;background:#252525}textarea{width:100%;resize:vertical;border:0;background:transparent;padding:8px;min-height:54px}.actions{display:flex;justify-content:space-between;align-items:center}.actions button{border-radius:50%;width:44px;background:#eee;color:#111;font-size:24px;padding:0}footer:empty{display:none}[hidden]{display:none!important}@keyframes appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+*{box-sizing:border-box}html{color-scheme:dark;font:16px system-ui;background:#171717;color:#eee}body{margin:0;height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #444}small{color:#b9b9b9}button,input,textarea{font:inherit;border:1px solid #555;color:inherit;border-radius:12px;background:#292929;padding:10px}button{min-height:44px;cursor:pointer}button:disabled{opacity:.45;cursor:default}#pair{padding:24px;max-width:560px;width:100%;margin:auto}#pair input{width:100%;margin:12px 0}#pair button{width:100%}main{flex:1;min-height:0;display:flex;flex-direction:column;animation:appear .2s ease}nav{display:flex;gap:6px;padding:10px;overflow:auto}nav button{flex:1;white-space:nowrap;font-size:14px}nav button.active{background:#464646;border-color:#aaa}#status,footer{padding:6px 12px;font-size:13px;color:#bdbdbd}#chat{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:12px;padding:12px 16px}.message{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;max-width:100%;animation:appear .18s ease}.user{align-self:flex-end;background:#303030;padding:10px 14px;border-radius:18px;max-width:88%}.reply{align-self:flex-start}.pending{color:#b6b6b6}.error{color:#e2a5a5}form{margin:8px 12px;padding:8px;border:1px solid #555;border-radius:18px;background:#252525}textarea{width:100%;resize:vertical;border:0;background:transparent;padding:8px;min-height:54px}.actions{display:flex;justify-content:space-between;align-items:center}.actions > #submit{border-radius:50%;width:44px;background:#eee;color:#111;font-size:24px;padding:0}footer:empty{display:none}[hidden]{display:none!important}@keyframes appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}
 /* v0.1.2: keep the composer within the visible mobile viewport. */
 html{height:100%;overflow:hidden}body{position:fixed;top:var(--visible-top,0px);left:0;width:100%;height:var(--visible-height,100dvh);overflow:hidden}header,nav,#status,form,footer{flex-shrink:0}#pair{overflow:auto;min-height:0}#chat{overscroll-behavior:contain}#chat>.message{flex-shrink:0}textarea{display:block;resize:none;min-height:42px;height:42px;max-height:var(--composer-max,132px);overflow-y:auto;line-height:1.4}form{margin:6px 12px;padding:7px}footer{max-height:48px;overflow:auto}body.keyboard-tight header,body.keyboard-tight nav,body.keyboard-tight #status,body.keyboard-tight footer{display:none}body.keyboard-tight form{margin:4px 8px;padding:4px}body.keyboard-tight #chat{padding:4px 12px;gap:6px}
 
@@ -208,7 +208,7 @@ body.simple-tab #preview-frame[hidden],body.simple-tab #adjustment-frame,body.si
 #empty-simple p{color:#c3c5c6;margin-bottom:0}
 
 /* A new app starts in its own chat. The file picker exists only while importing. */
-#attach-menu #app-import-open{min-height:44px;width:100%;border:0;border-bottom:1px solid #444;border-radius:0;padding:10px 12px;text-align:left;font-size:15px;color:#a9ead3;white-space:nowrap;background:none}
+#attach-menu > button{min-height:44px;width:100%;border:0;border-bottom:1px solid #444;border-radius:0;padding:10px 12px;text-align:left;font-size:15px;color:#a9ead3;white-space:nowrap;background:none}
 #chat .app-chat{box-sizing:border-box;flex:none;align-self:center;display:grid;gap:12px;grid-template-columns:minmax(0,1fr);width:min(100%,440px);padding:18px;margin:12px 0;background:#222426;border:1px solid #3d4544;border-radius:16px;overflow-wrap:anywhere}
 #app-start:only-child{margin-block:auto}
 #app-start h2{font-size:18px;line-height:1.5;margin:0;color:#f0f4f3}
@@ -288,3 +288,50 @@ body:not(.home-context) .home-tools,.home-context .editor-tools,.home-context he
 #streams .tab-name,#streams .tab-app{max-width:min(46vw,180px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #streams .tab-app{max-width:min(34vw,110px);padding:0;font-size:10px;line-height:12px;color:#bfcac7}
 #streams .active .tab-app{color:#fff}
+
+/* The send control is circular. Menu entries are full-width rows. */
+#attach-menu{width:min(230px,calc(100vw - 56px));min-width:0;overflow:auto;overscroll-behavior:contain}
+#attach-menu > :is(button,label){flex:none;display:flex;align-items:center;min-height:46px;font-size:15px;line-height:1.4;white-space:nowrap}
+#attach-menu > button[hidden]{display:none}
+#attach-menu > button:active{background:#353b39}
+#attach-plus{width:38px;height:38px;border-radius:50%}
+#attach-status:not(:empty){color:#99d9c5;font-size:13px;padding:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#attach-list:not(:empty){flex-wrap:nowrap;overflow-x:auto;gap:8px;padding:4px 2px;align-items:center}
+#attach-list .att-tile{flex-shrink:0}
+#attach-list .att-file-name{display:flex;flex-direction:row;width:auto;max-width:100%;align-items:center;gap:7px;padding:4px 5px 4px 9px;height:auto;min-height:44px}
+#attach-list .att-file-name span{font-size:13px;max-width:none;overflow-wrap:anywhere;white-space:normal;display:block;line-height:1.35;min-width:0;text-align:left}
+#attach-list .att-file-name .att-x{position:static;flex-shrink:0;width:36px;height:36px;font-size:18px}
+#plan-result{white-space:pre-line;line-height:1.7}
+#codex-panel button:not(#codex-close){width:100%;margin-block:5px}
+#codex-standard{background:#235247;border-color:#569b87;color:#effffb}
+#codex-panel small{display:block;line-height:1.5;margin-top:10px}
+.check-inline{display:block;margin-top:9px;font-size:14px;color:#b6ebda;border-color:#59867a;background:#223731}
+body[data-mode=chat] #open-chat{min-height:40px;white-space:nowrap;background:#21483f;border-color:#7ad6bb;color:#cdffee}
+body[data-mode=chat] #tabbar{flex:none;order:0}
+body[data-mode=chat] #notice,body[data-mode=chat] #update-status{position:static;margin:3px 10px;max-height:14dvh;pointer-events:auto}
+#preview-tip{padding:5px 12px;color:#a4bab4;font-size:12px;text-align:center}
+@media(max-height:500px){#preview-tip{display:none}body[data-mode=chat]:focus-within:has(#message:focus) #tabbar{display:none}}
+/* No bars, gestures, capture layer, 16:9 constraint or corner buttons over the app. */
+body.preview-only{padding:0}
+body.preview-only :is(header,#status,#tabbar,#notice,#update-status,#preview-tip,#device-line,#preview-caption,#other-notice),
+body.preview-only #overview>:not(#preview-frame){display:none!important}
+body.preview-only #workspace{animation:none}
+/* Keep a real viewport while a private app first measures its canvas. */
+body[data-mode=chat] #overview{position:absolute;inset:0;visibility:hidden;pointer-events:none;contain:strict}
+body:is(.preview-only,[data-mode=chat]) #overview{padding:0;gap:0;overflow:hidden}
+body.preview-only.loading-draft #overview::before{content:"プレビューを読み込んでいます…";margin:auto;color:#b2c8be}
+body.preview-only.loading-draft #overview #preview-frame{display:none!important}
+body:is(.preview-only,[data-mode=chat]) #preview-frame:not([hidden]),body:is(.preview-only,[data-mode=chat]) #preview-slot{
+ display:block!important;flex:none!important;min-height:0!important;max-width:none!important;width:100%!important;height:100%!important;
+ aspect-ratio:auto!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important
+}
+body.preview-only #preview-slot iframe{width:100%;height:100%;border:0}
+
+#login-panel{width:min(92vw,400px);padding:18px;line-height:1.65}
+#login-panel p{font-size:15px;margin:14px 0}
+#login-panel small{display:block;color:#b1c5bf;text-align:center}
+#login-panel .studio-row{justify-content:space-between;align-items:center}
+#login-panel #login-code{user-select:all;overflow-wrap:anywhere;min-width:0;font:600 20px monospace;color:#a9efd8}
+#login-steps .studio-row{padding:10px;margin:6px 0;border:1px solid #455452;border-radius:12px;background:#111615}
+#login-panel button{min-height:44px;flex:none}
+#login-panel #login-link,#login-panel #login-start{display:block;width:100%;background:#235247;color:#effffb;border:1px solid #6abcab;border-radius:12px;text-align:center;text-decoration:none;font-weight:600;font-size:15px;padding:12px 4px;margin:8px 0}

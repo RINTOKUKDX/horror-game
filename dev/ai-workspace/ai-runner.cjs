@@ -48,9 +48,16 @@ function checkLogin(provider,env,cwd,run=spawnSync){
  return {ok:planLogin(provider,{code:r.status,text}),installed:true,method};
 }
 // Plan usage limit / rate limit wording from either CLI. Matched on the tail of stdout+stderr.
-function limited(text){return /usage limit|rate.?limit|limit (?:reached|exceeded)|hit your limit|quota|too many requests|429|上限/i.test(String(text||'').slice(-4000))}
+function authExpired(text){
+ return /failed to refresh token|refresh_token_(?:expired|reused|revoked)|\b401\s+unauthorized|please (?:log|sign) in again/i.test(String(text||'').slice(-4000));
+}
+function limited(text){
+ const tail=String(text||'').slice(-4000);
+ return !authExpired(tail)&&/usage limit|rate.?limit|limit (?:reached|exceeded)|hit your limit|quota|too many requests|(?:http(?:\/[\d.]+)?|status(?: code)?|error)[\s=:]+429\b|^429$|上限/im.test(tail);
+}
 function failureMessage(provider,text,timedOut){
  if(timedOut)return LABEL[provider]+'の応答が時間内に終わりませんでした。自動再送はしません。';
+ if(provider==='chatgpt'&&authExpired(text))return 'Codexの認証を更新できませんでした。「Codexに再ログイン」から本人確認してください。自動再送はしません。';
  if(provider==='chatgpt'&&String(text).includes('通常枠待機：'))return 'ChatGPTの通常枠が上限です。その他で回復予定を確認し、回復後に再送するか、Claudeを選んでください。';
  if(provider==='chatgpt'&&String(text).includes('契約確認で停止：'))return 'ChatGPTへの送信を停止しました。'+detail(text);
  if(limited(text))return LABEL[provider]+'の利用上限に達したため停止しました。追加課金には切り替えていません。';

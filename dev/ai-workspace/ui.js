@@ -55,7 +55,7 @@ function clearSendError(k){
 let cachedState=null,stateTag='';
 async function api(path,body){
  const cached=path==='/api/state'&&!body&&stateTag?{state:cachedState,tag:stateTag}:null;
- const r=await fetch(path,{...(cached?{headers:{'If-None-Match':cached.tag}}:{}),...((path==='/api/state'||path==='/api/draft-history'||path==='/api/registry'||path==='/api/draft-preview'||path==='/api/send'||path==='/api/private-github'||path.startsWith('/api/update/'))?{signal:AbortSignal.timeout(path==='/api/private-github'?90000:path==='/api/send'?45000:20000)}:{}),credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});if(r.status===304&&cached)return cached.state;
+ const r=await fetch(path,{...(cached?{headers:{'If-None-Match':cached.tag}}:{}),...((path==='/api/state'||path==='/api/draft-history'||path==='/api/registry'||path==='/api/draft-preview'||path==='/api/send'||path==='/api/codex-login'||path==='/api/plan-check'||path==='/api/attachment'||path==='/api/private-github'||path.startsWith('/api/update/'))?{signal:AbortSignal.timeout(path==='/api/private-github'?90000:['/api/send','/api/plan-check','/api/attachment'].includes(path)?45000:20000)}:{}),credentials:'same-origin',cache:'no-store',...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Horror-Request':'1'},body:JSON.stringify(body)})});if(r.status===304&&cached)return cached.state;
  if(path==='/api/state'&&r.status>=500)throw Object.assign(Error('サーバーの応答を待っています。'),{status:r.status});
  const x=await r.json();
  if(path==='/api/state'){cachedState=r.ok?x:null;stateTag=r.ok?r.headers.get('etag')||'':''}
@@ -74,13 +74,18 @@ function alignReading(session){
  const box=$('chat'),first=box.querySelector('.unread-gold');
  box.scrollTop=first?box.scrollTop+first.getBoundingClientRect().top-box.getBoundingClientRect().top-12:box.scrollHeight;
 }
+// Chat owns navigation. Present the mounted frame without inserting controls
+// in the application's pointer surface or navigating the iframe again.
+function rememberScreen(key,push=false){
+ const state={...history.state,studioHome:key==='home',studioManage:false,studioChat:key==='chat',studioScreen:key,studioPlay:false};
+ try{history[push?'pushState':'replaceState'](state,'');return true}catch{return false}
+}
 function view(m){
- const entering=m==='chat'&&mode!=='chat';
- const home=m==='home';
- if(home||mode==='home'&&m!=='manage'){
-  const state={...history.state,studioHome:home,studioManage:false,studioChat:false};
-  try{if(home)history.replaceState(state,'');else history.pushState(state,'')}catch{}
- }
+ const clean=m==='preview',home=m==='home',entering=m==='chat'&&(mode!=='chat'||reading?.stream!==stream);
+ if(clean)m='overview';
+ if(home)rememberScreen('home');
+ else if(m==='chat'&&history.state?.studioScreen!=='chat')rememberScreen('chat',mode==='home'||history.state?.studioHome===true);
+ document.body.classList.toggle('preview-only',clean);
  $('home-screen').hidden=!home;
  $('home-open').hidden=home;
  document.querySelector('.home-mark').hidden=!home;
@@ -88,7 +93,36 @@ function view(m){
  $('tools-menu').open=false;
  if(entering)openReading();
  if(m!=='chat'&&reading){reading=null;signature=''}
- mode=m;$('overview').hidden=m!=='overview';$('edit-screen').hidden=m!=='edit';document.body.dataset.mode=m;window.StudioLayout.mode(m);$('management').hidden=m!=='manage';$('chat-head').hidden=m!=='chat';$('chat').hidden=m!=='chat';$('compose').hidden=m!=='chat';$('tabbar').hidden=home||m==='chat'||m==='edit'||m==='manage'&&manageReturn==='home';if(m!=='manage')window.RegistryUI.close();render();composerViewport.schedule();if(m==='chat'){if(history.state?.studioChat!==true)try{history.pushState({...history.state,studioChat:true},'')}catch(_){}if(entering){const session=reading;requestAnimationFrame(()=>alignReading(session))}}}
+ mode=m;
+ $('overview').hidden=m!=='overview'&&m!=='chat';
+ $('overview').inert=m==='chat';
+ $('edit-screen').hidden=m!=='edit';
+ document.body.dataset.mode=m;window.StudioLayout.mode(m,clean);
+ $('management').hidden=m!=='manage';
+ for(const id of ['chat-head','chat','compose','tabbar'])$(id).hidden=m!=='chat';
+ if(m!=='manage')window.RegistryUI.close();
+ render();composerViewport.schedule();
+ if(entering){const session=reading;requestAnimationFrame(()=>alignReading(session))}
+}
+function present(clean=true){
+ if(mode!=='chat')return;
+ if(!put(draftKey(stream),$('message').value))return note('下書きを保存できません');
+ if(clean&&!$('inline-retry').hidden)$('inline-retry').click();
+ if(clean&&$('preview-frame').hidden&&!inlineKey)return note('プレビューはまだありません。');
+ const target=clean?'preview':'adjust';
+ if(!rememberScreen(target,true))return note('画面を切り替えられません。下書きを保存しました。');
+ document.activeElement?.blur();
+ if(clean)put('studio-preview-hint','seen');
+ view(clean?'preview':'overview');
+}
+function returnToChat(){
+ if(['preview','adjust'].includes(history.state?.studioScreen))history.back();
+ else view('chat');
+}
+$('open-workbench').onclick=()=>present(false);
+window.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&document.body.classList.contains('preview-only'))returnToChat();
+});
 function openHome(){
  if(!data||busy||registryBusy||window.WorkspaceUpdate.isUpdating())return note('処理中です');
  if(!put(draftKey(stream),$('message').value)||!put('studio-edit-draft:'+stream,$('game-request').value))return note('下書きを保存できません');
@@ -100,41 +134,60 @@ $('home-progress').onclick=$('summary-board').onclick=()=>window.Progress.dashbo
 $('summary-chat').onclick=()=>view('chat');
 function navigate(k,to){
  if(busy||registryBusy||!data?.streams[k])return note('処理中です');
- if(to==='overview'&&history.state?.studioChat)history.replaceState({...history.state,studioChat:false},'');
- if(stream!==k)switchStream(k);
- if(stream!==k)return;
+ if(stream!==k||mode!=='chat')switchStream(k);
+ if(stream!==k||mode!=='chat')return;
  if(to==='edit')$('open-edit').click();
- else view(to);
+ if(to==='overview'&&!$('preview-frame').hidden)present();
 }
-function switchStream(k){if(mode==='manage'){if(registryBusy){note('設定を保存中です');return}if(history.state?.studioManage===true)history.replaceState({...history.state,studioManage:false,studioChat:false,studioHome:false},'');if(k===stream){view('overview');return}}if(data&&k===stream&&mode==='overview'){view('chat');return}if(busy||registryBusy||!data||!Object.hasOwn(data.streams,k))return;if(!put(draftKey(stream),$('message').value)||!put('horror-ai-stream',k)){note('下書きを保存できません');return}if(!put('studio-edit-draft:'+stream,$('game-request').value)){note('編集指示を保存できません');return}stream=k;$('game-request').value=get('studio-edit-draft:'+k);window.Attachments.closeLibrary();$('message').value=get(draftKey(k));signature='';view('overview')}
+function switchStream(k){
+ if(busy||registryBusy||!data||!Object.hasOwn(data.streams,k))return;
+ if(mode==='chat'&&stream===k)return;
+ if(!put(draftKey(stream),$('message').value)||!put('studio-edit-draft:'+stream,$('game-request').value)||!put('horror-ai-stream',k))return note('下書きを保存できません');
+ if(mode==='manage')rememberScreen('chat');
+ stream=k;
+ $('game-request').value=get('studio-edit-draft:'+k);window.Attachments.closeLibrary();
+ $('message').value=get(draftKey(k));signature='';view('chat');
+}
 let manageReturn='overview';function manage(p){if(busy||registryBusy||!data)return;$('tools-menu').open=false;if(mode!=='manage'){manageReturn=mode;if(history.state?.studioManage!==true)try{history.pushState({...history.state,studioManage:true},'')}catch(_){}}view('manage');window.RegistryUI.open(p)}function closeManage(){if(mode!=='manage')return;if(history.state?.studioManage===true){history.back();return}view(manageReturn)}
 async function changeRegistry(b){if(registryBusy||busy||window.WorkspaceUpdate.isUpdating()){note('処理中です');return false}registryBusy=true;try{const result=await api('/api/registry',b);data=await api('/api/state');render();note('保存しました');return result}catch(e){note(e.message);return false}finally{registryBusy=false}}
-$('add-app').onclick=()=>manage('+app');$('manage').onclick=()=>manage();$('open-edit').onclick=()=>{$('tools-menu').open=false;if(!data?.gameDraft?.files?.[stream]?.length)return;const t=$('message').value.trim();if(!data.gameDraft.jobs?.[stream]&&t&&!$('game-request').value)$('game-request').value=t;view('edit')};$('close-edit').onclick=()=>{if(!put('studio-edit-draft:'+stream,$('game-request').value)){note('編集指示を保存できません');return}view('chat')};$('open-chat').onclick=()=>mode==='chat'?closeChat():view('chat');$('draft-tab-open').onclick=()=>{$('tools-menu').open=false;window.DraftPreview.open(api,stream,note)};function closeChat(){if(mode!=='chat')return;if(!put(draftKey(stream),$('message').value)){note('下書きを保存できません');return}if(history.state?.studioChat===true){history.back();return}view('overview')}
-$('close-chat').onclick=closeChat;
-// v0.5.3: chat closes by the phone's back gesture or a swipe from the screen edge (no close button).
+$('add-app').onclick=()=>manage('+app');$('manage').onclick=()=>manage();$('open-edit').onclick=()=>{$('tools-menu').open=false;if(!data?.gameDraft?.files?.[stream]?.length)return;const t=$('message').value.trim();if(!data.gameDraft.jobs?.[stream]&&t&&!$('game-request').value)$('game-request').value=t;view('edit')};$('close-edit').onclick=()=>{if(!put('studio-edit-draft:'+stream,$('game-request').value)){note('編集指示を保存できません');return}view('chat')};$('open-chat').onclick=()=>mode==='chat'?present():returnToChat();$('draft-tab-open').onclick=()=>{$('tools-menu').open=false;window.DraftPreview.open(api,stream,note)};
+$('close-chat').onclick=()=>present();
 (()=>{let start=null;document.addEventListener('touchstart',e=>{start=null;if(mode!=='manage'||e.touches.length!==1||e.target.closest('input,textarea,select,#tabbar'))return;const t=e.touches[0];if(t.clientX<32||t.clientX>innerWidth-32)start={x:t.clientX,y:t.clientY}},{passive:true});document.addEventListener('touchcancel',()=>start=null,{passive:true});document.addEventListener('touchend',e=>{const s=start;start=null;if(!s||mode!=='manage')return;const t=e.changedTouches[0],dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5&&((s.x<32&&dx>0)||(s.x>innerWidth-32&&dx<0)))closeManage()},{passive:true})})();
-window.addEventListener('popstate',()=>{if(mode!=='home'&&history.state?.studioHome===true&&!history.state.studioManage){openHome();return}if(mode==='manage'&&history.state?.studioManage!==true){view(manageReturn);return}if(mode==='chat'&&history.state?.studioChat!==true){put(draftKey(stream),$('message').value);view('overview')}});
-(()=>{let sx=0,sy=0,edge=false;document.addEventListener('touchstart',e=>{if(mode!=='chat'||e.touches.length!==1){edge=false;return}const x=e.touches[0].clientX;sx=x;sy=e.touches[0].clientY;edge=x<32||x>innerWidth-32},{passive:true});document.addEventListener('touchend',e=>{if(!edge)return;edge=false;const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;if(Math.abs(dx)>70&&Math.abs(dx)>Math.abs(dy)*1.5&&((sx<32&&dx>0)||(sx>innerWidth-32&&dx<0)))closeChat()},{passive:true})})();
+window.addEventListener('popstate',()=>{
+ const state=history.state||{};
+ if(mode==='manage'&&!state.studioManage){view(manageReturn);return}
+ if(state.studioHome&&!state.studioManage){if(mode!=='home')openHome();return}
+ if(state.studioManage||state.studioPlay)return;
+ if(mode==='overview'&&state.studioScreen==='adjust')return;
+ if(mode==='chat'&&state.studioScreen==='preview'&&!$('preview-frame').hidden){view('preview');return}
+ if(mode==='chat'&&state.studioScreen==='adjust'){view('overview');return}
+ if(state.studioChat||mode==='overview')view('chat');
+});
 
 $('ack').onclick=async()=>{if(!data?.streams[stream]?.unread)return;try{await api('/api/read',{stream,turnId:data.streams[stream].turns.at(-1)?.id});await refresh()}catch(e){note(e.message)}};
 let inlineKey='',inlineRequest=0;
 function syncInlinePreview(project){
  const t=project?.tabs.find(t=>t.id===stream),privatePage=!!project?.localApp&&!t?.summary;
  const p=data?.gameDraft?.draftPages?.[stream]||(privatePage?'index.html':null),j=data?.gameDraft?.jobs?.[stream];
- const keep=t?.viewMode==='simple'||privatePage;
+ const keep=t?.viewMode==='simple'||privatePage||mode==='chat';
  const show=!window.StudioLayout.integrated()&&(mode==='overview'||keep)&&p&&t&&t.preferredOrientation!=='none';
  const key=show?JSON.stringify([stream,p,project.sourceDigest,data.streams[stream]?.restored,j?.id,j?.status,data.streams[stream]?.adjustment?.at,data.gameDraft.history?.[stream]?.length,t.preferredOrientation]):'';
  const empty=$('empty-simple');
  empty.hidden=t?.viewMode!=='simple'||!$('preview-frame').hidden||!!key;
  if(key===inlineKey)return;
  inlineKey=key;const req=++inlineRequest;$('inline-retry').hidden=true;
+ document.body.classList.toggle('loading-draft',!!key);
  if(!key){window.StudioLayout.inline(null);return}
  api('/api/draft-preview',{stream,op:'inline'}).then(r=>{
   if(req!==inlineRequest)return;
   window.StudioLayout.inline(r.url,t.preferredOrientation||t.preview?.mode||(privatePage?'both':'landscape'));
+  document.body.classList.remove('loading-draft');
+  if($('notice').textContent.startsWith('プレビューを表示できません。'))note('');
  },e=>{
   if(req!==inlineRequest)return;
+  document.body.classList.remove('loading-draft');
   window.StudioLayout.inline(null);note('プレビューを表示できません。'+e.message);
+  if(document.body.classList.contains('preview-only'))returnToChat();
   $('inline-retry').hidden=false;
  });
 }
@@ -160,7 +213,7 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
    $('message').value=message;$('message').dispatchEvent(new Event('input'));note('依頼文をコピーしました。まだ送信していません');
   },restored:async k=>{
   inlineKey='';signature='';cachedState=null;stateTag='';
-  data=await api('/api/state');render();navigate(k,'overview');
+  data=await api('/api/state');render();navigate(k,'chat');
  }});
  window.RegistryUI.render(data,stream,{select:switchStream,manage,closeManage,change:changeRegistry,
   openApp:k=>{setImageMode(false);navigate(k,'chat')}
@@ -175,7 +228,9 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
   }
  };
  if(atHome){
+  $('login-open').hidden=!data.workbench;
   window.StudioHome.remember(null);
+  $('preview-tip').hidden=$('codex-check').hidden=$('open-workbench').hidden=true;
   document.body.classList.remove('simple-tab');
   $('app-title').textContent='制作AI';
   $('other-notice').hidden=true;
@@ -189,11 +244,16 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
  window.StudioHome.remember(project,stream);
  window.StudioTools.sync();window.StudioLayout.show(stream,project,data.gameDraft?.jobs?.[stream],data.streams[stream]?.restored);window.TuneUI.sync();syncInlinePreview(project);
  const embedded=window.StudioLayout.integrated(),draftButton=$('draft-tab-open');
- const holder=embedded?$('tools-menu'):$('studio-actions');
+ const holder=embedded||mode==='chat'?$('tools-menu'):$('studio-actions');
  if(draftButton.parentElement!==holder)holder.append(draftButton);
  draftButton.textContent=embedded?'別の変更ページを確認':'未公開試遊';
- $('draft-tab-open').hidden=simple||project.localApp||mode!=='overview'||!data.gameDraft?.draftPages?.[stream]||(embedded&&['tools/dice-sample.html','tools/evidence-board-lab.html','tools/battle3d-sample.html'].includes(data.gameDraft.draftPages[stream]));$('open-edit').hidden=!data.gameDraft?.files?.[stream]?.length;
- $('chat-title').textContent=data.labels[stream];$('app-title').textContent=data.labels[stream];$('source-status').textContent=data.projectSources&&project.id==='horror'?'送信時にGitHubの最新正式資料を参照（取得失敗時は送信停止）':'正式資料未接続';$('open-chat').hidden=!(simple||appChat)||!['overview','chat'].includes(mode);
+ $('draft-tab-open').hidden=simple||project.localApp||!['overview','chat'].includes(mode)||!data.gameDraft?.draftPages?.[stream]||(embedded&&['tools/dice-sample.html','tools/evidence-board-lab.html','tools/battle3d-sample.html'].includes(data.gameDraft.draftPages[stream]));$('open-edit').hidden=!data.gameDraft?.files?.[stream]?.length;
+ $('chat-title').textContent=data.labels[stream];$('app-title').textContent=data.labels[stream];$('source-status').textContent=data.projectSources&&project.id==='horror'?'送信時にGitHubの最新正式資料を参照（取得失敗時は送信停止）':'正式資料未接続';
+ const hasPreview=!tab.summary&&(!$('preview-frame').hidden||!!inlineKey);
+ $('open-chat').hidden=mode==='chat'?!hasPreview:mode!=='overview';
+ $('open-workbench').hidden=mode!=='chat'||simple||!!tab.summary;
+ $('preview-tip').hidden=mode!=='chat'||!hasPreview||!!get('studio-preview-hint');
+
  $('open-chat').textContent=mode==='chat'?'プレビュー':'チャット';$('ack').hidden=true;if(!active.unread)seenReplies.delete(stream);
  if(mode==='chat'&&active.unread&&!running&&!document.hidden&&!acking){
   const ids=active.unreadIds||[],k=stream;
@@ -205,12 +265,12 @@ function render(){if(!data)return;window.AIChoice?.sync(data,stream);window.Atta
  const other=Object.entries(data.streams).filter(([k,v])=>k!==stream&&v.unread&&!data.registry.projects.some(p=>p.tabs.some(t=>t.id===k&&t.archivedAt))).length;$('other-notice').hidden=mode!=='chat'||!other;$('other-notice').textContent='他の制作で確認待ち '+other+'件';
  $('status').textContent=data.broken?'保存エラー':data.remaining===0?'利用上限':[data.implementation?.job?.status==='running'||['running','queued'].includes(data.gameDraft?.jobs?.[stream]?.status)?(data.gameDraft?.jobs?.[stream]?.status==='queued'?'実装待機中':'実装中'):'',active.turns.some(t=>t.status==='queued')?'回答待機中':running?'回答中':''].filter(Boolean).join('・');
  const flow=data.gameDraft?.jobs?.[stream];if(flow?.flow&&['running','waiting'].includes(flow.status))$('status').textContent=(flow.phase||'実装中')+(flow.steps>1?' '+flow.step+'/'+flow.steps:'')+(running?'・回答中':'');
- const implementing=data.implementation?.job?.status==='running'||['running','queued'].includes(data.gameDraft?.jobs?.[stream]?.status)||!!data.gameDraft?.publishing;window.GameDraft.show(data,stream,busy||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.ImplementationTrial.show(data,stream,busy||anyWorkers||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.WorkspaceUpdate.show(data.update,busy||anyWorkers||implementing||registryBusy);$('chat-stop').hidden=!running;$('submit').disabled=busy||running||data.remaining===0||data.broken||window.WorkspaceUpdate.isUpdating();renderNext();
+ const implementing=data.implementation?.job?.status==='running'||['running','queued'].includes(data.gameDraft?.jobs?.[stream]?.status)||!!data.gameDraft?.publishing;window.GameDraft.show(data,stream,busy||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.ImplementationTrial.show(data,stream,busy||anyWorkers||running||implementing||!!pending||registryBusy||data.broken||window.WorkspaceUpdate.isUpdating());window.WorkspaceUpdate.show(data.update,busy||anyWorkers||implementing||registryBusy);$('chat-stop').hidden=!running;$('submit').disabled=busy||window.Attachments.busy()||running||data.remaining===0||data.broken||window.WorkspaceUpdate.isUpdating();renderNext();
  window.ChatWork.sync(data,stream);const sig=JSON.stringify([stream,active.turns,data.gameDraft?.jobs?.[stream]?.status||'',!!data.gameDraft?.files?.[stream]?.length]);if(sig!==signature){const box=$('chat'),bottom=box.scrollHeight-box.scrollTop-box.clientHeight<80;const y=box.scrollTop;
  box.replaceChildren();for(const t of active.turns){
  const highlight=reading?.stream===stream&&reading.ids.has(t.id);
  if(t.kind==='impl'){const report=window.ChatWork.report(t);if(highlight)report.classList.add('unread-gold');box.append(report);continue}for(const [cls,msg] of [['user',t.user],['reply '+(t.status==='running'?'pending':t.status==='done'?'':'error'),t.status==='queued'?'AIの空き待ち…':t.status==='running'?'回答中…':t.status==='interrupted'?'サーバー停止により中断。自動再送はしていません。':t.reply]]){if(cls!=='user'&&t.workOrder&&t.status==='done')continue;const el=document.createElement('div');el.className='message '+cls;if(highlight&&cls!=='user')el.classList.add('unread-gold');if(cls!=='user'&&t.kind!=='image'&&t.status==='done'&&window.ChatFormat)window.ChatFormat.fill(el,window.ChatWork.plain(msg));else el.textContent=msg;if(cls==='user'&&t.attachments?.length&&window.Attachments.thumbs)el.prepend(window.Attachments.thumbs(stream,t.attachments));if(cls!=='user'&&t.kind==='image'){renderImage(el,t,stream)}else if(cls!=='user'){window.AIChoice?.decorate(el,t,stream,t===active.turns.at(-1))}box.append(el)}}if(bottom||!signature)box.scrollTop=box.scrollHeight;else box.scrollTop=y;signature=sig}
- window.AppChat.sync({data,project,stream,mode,change:changeRegistry,preview:closeChat,writing:()=>setImageMode(false)});
+ window.AppChat.sync({data,project,stream,mode,change:changeRegistry,preview:()=>present(),writing:()=>setImageMode(false)});
  if(pending&&active.turns.some(t=>t.id===pending.id)){
   clearSendError(stream);
   if($('message').value.trim()===pending.message){
@@ -320,7 +380,7 @@ function activeTrial(){return ['planned','running','review'].includes(data?.impl
 $('show-legacy').onclick=()=>{const el=$('legacy-trial');el.hidden=!el.hidden;el.open=!el.hidden;$('tools-menu').open=false;if(!el.hidden)el.scrollIntoView({block:'start'})};
 window.StudioLayout.connect(()=>put(draftKey(stream),$('message').value)&&put('horror-ai-stream',stream),note);
 $('game-request').value=get('studio-edit-draft:'+stream);$('game-request').addEventListener('input',()=>{if(!put('studio-edit-draft:'+stream,$('game-request').value))note('編集指示を保存できません')});
-window.Attachments.connect(api,()=>stream,note);
+window.Attachments.connect(api,()=>stream,note,render);
 let imageMode=false;const imageToggle=$('image-mode');function setImageMode(on){imageMode=on;$('image-options').hidden=!on||!data?.workbench;imageToggle.setAttribute('aria-pressed',String(on));imageToggle.classList.toggle('on',on);$('message').placeholder=on?'生成する画像の指示（ChatGPT）':'メッセージを入力'}imageToggle.onclick=()=>{if(!busy&&!pending)setImageMode(!imageMode)};
 function renderImage(el,t,k){const label=document.createElement('small');label.textContent='ChatGPT・画像生成';el.prepend(label);if(t.status!=='done'||!t.image)return;const img=document.createElement('img');img.className='generated-image';img.alt=t.user;img.loading='lazy';img.src='/api/generated-image?'+new URLSearchParams({stream:k,id:t.image.id});el.append(img);const pick=document.createElement('button');pick.type='button';pick.textContent='資料として添付';pick.onclick=()=>window.Attachments.pick(k,t.image);const again=document.createElement('button');again.type='button';again.textContent='再生成';again.onclick=()=>{if(busy||pending||$('submit').disabled)return;if($('message').value.trim())return note('入力中の文章を先に保存してください');$('message').value=t.user;setImageMode(true);$('message').focus();note('必要なら参考画像を添付し、送信してください')};el.append(pick,again);window.StudioTools.image(el,t,k)}
 
@@ -331,7 +391,7 @@ window.WorkspaceUpdate.connect(api,()=>!busy&&!registryBusy&&put(draftKey(stream
 $('compose').onsubmit=async e=>{e.preventDefault();if(busy||registryBusy||!data||$('submit').disabled||window.WorkspaceUpdate.isUpdating())return;if(protectKey())return;const message=$('message').value.trim();if(!message)return;if(!imageMode&&!pending&&!window.Attachments.busy()&&!window.Attachments.ids(stream).length&&window.AppChat.command(message)){
  $('message').value='';$('message').dispatchEvent(new Event('input'));return;
 }
-if(!imageMode&&!pending&&window.Progress.intercept(message))return;if(window.Attachments.busy()){note('添付処理中です');return}if(pending&&pending.message!==message){
+if(!imageMode&&!pending&&window.Progress.intercept(message))return;if(window.Attachments.busy())return;if(pending&&pending.message!==message){
  if(!confirm('前回の送信を確認できません。前の依頼は再送せず、今の文を送りますか？'))return;
  if(!put('horror-ai-unconfirmed:'+pending.id,JSON.stringify(pending)))return note('前回の依頼を保管できません');
  clearPending(pending);pending=null;
@@ -368,7 +428,7 @@ $('report-copy').onclick=async()=>{
 };
 async function copyReport(){const el=$('report-text');try{await navigator.clipboard.writeText(el.value);$('report-feedback').textContent='コピーしました。このチャットに貼り付けてください。'}catch(_){el.focus();el.select();try{if(document.execCommand('copy')){$('report-feedback').textContent='コピーしました';return}}catch(_){}$('report-feedback').textContent='自動コピー不可。下の文章を選択してコピーしてください。'}}
 let diagnosticBusy=false;
-async function diagnose(){if(diagnosticBusy)return;diagnosticBusy=true;$('diagnostic-run').disabled=true;$('diagnostic-status').textContent='確認中';try{const x=await api('/api/diagnostics',{});$('diagnostic-text').value=['制作AI v'+x.version,'確認日時：'+x.checked,'稼働秒数：'+x.uptimeSeconds,'認証：'+x.authentication,'保存状態：'+x.storage,'更新管理：'+(x.supervised?'接続':'なし')+' / '+x.updatePhase,'AI：実行 '+x.workers.active+' / '+x.workers.limit+'、待機 '+x.workers.queued,'公開処理：'+(x.publishing?'実行中':'なし'),'メモリ：空き概算 '+x.memory.availableEstimateMiB+' / '+x.memory.totalMiB+' MiB、サーバーRSS '+x.memory.serverRssMiB+' MiB',...(x.disk?['ディスク空き：'+(x.disk.freeMiB??'不明')+' MiB','更新バックアップ：成功 '+x.disk.backups.successful+'、その他 '+x.disk.backups.other+'、退避 '+x.disk.quarantines+'（計 '+x.disk.backups.sizeMiB+' MiB）','PDF抽出：'+({present:'あり',missing:'なし（文字PDFは読めません）'}[x.pdf]||'不明')]:[]),'Claude：'+(x.claude==='not-checked'?'作業中のため未確認':!x.claude?'不明':!x.claude.installed?'未導入':x.claude.ok?'月額プランでログイン済み（'+x.claude.method+'）':'ログインなし・APIキーは使いません（'+(x.claude.method||'なし')+'）'),x.recovery].join('\n');$('diagnostic-status').textContent=''}catch(e){$('diagnostic-status').textContent='診断失敗：'+e.message}finally{diagnosticBusy=false;$('diagnostic-run').disabled=false}}
+async function diagnose(){if(diagnosticBusy)return;diagnosticBusy=true;$('diagnostic-run').disabled=true;$('diagnostic-status').textContent='確認中';try{const x=await api('/api/diagnostics',{});$('diagnostic-text').value=['制作AI v'+x.version,'確認日時：'+x.checked,'稼働秒数：'+x.uptimeSeconds,'認証：'+x.authentication+'（端末のログイン記録のみ。実際の接続は未確認）','保存状態：'+x.storage,'更新管理：'+(x.supervised?'接続':'なし')+' / '+x.updatePhase,'AI：実行 '+x.workers.active+' / '+x.workers.limit+'、待機 '+x.workers.queued,'公開処理：'+(x.publishing?'実行中':'なし'),'メモリ：空き概算 '+x.memory.availableEstimateMiB+' / '+x.memory.totalMiB+' MiB、サーバーRSS '+x.memory.serverRssMiB+' MiB',...(x.disk?['ディスク空き：'+(x.disk.freeMiB??'不明')+' MiB','更新バックアップ：成功 '+x.disk.backups.successful+'、その他 '+x.disk.backups.other+'、退避 '+x.disk.quarantines+'（計 '+x.disk.backups.sizeMiB+' MiB）','PDF抽出：'+({present:'あり',missing:'なし（文字PDFは読めません）'}[x.pdf]||'不明')]:[]),'Claude：'+(x.claude==='not-checked'?'作業中のため未確認':!x.claude?'不明':!x.claude.installed?'未導入':x.claude.ok?'月額プランでログイン済み（'+x.claude.method+'）':'ログインなし・APIキーは使いません（'+(x.claude.method||'なし')+'）'),x.recovery].join('\n');$('diagnostic-status').textContent=''}catch(e){$('diagnostic-status').textContent='診断失敗：'+e.message}finally{diagnosticBusy=false;$('diagnostic-run').disabled=false}}
 $('diagnostic-open').onclick=()=>{$('diagnostic-box').hidden=false;diagnose()};$('diagnostic-run').onclick=diagnose;$('diagnostic-close').onclick=()=>{$('diagnostic-box').hidden=true};$('diagnostic-copy').onclick=async()=>{try{await navigator.clipboard.writeText($('diagnostic-text').value);$('diagnostic-status').textContent='コピーしました'}catch(_){$('diagnostic-text').focus();$('diagnostic-text').select();$('diagnostic-status').textContent='選択した文章をコピーしてください'}};
 $('report-again').onclick=copyReport;$('report-close').onclick=()=>{$('report-box').hidden=true;refresh()};
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});

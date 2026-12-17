@@ -6,10 +6,11 @@
  const $=id=>document.getElementById(id);
  // v0.6.8: one toggle button (GPT ⇄ Claude). 両方 is no longer offered (old 両方 turns still display).
  // The AI that is implementing in this tab cannot be picked for the chat; it also implements what the chat AI was when 実装 was pressed.
+ let astra=false;
  let choice=(()=>{try{const v=localStorage.getItem(KEY);return ['claude','auto'].includes(v)?v:'chatgpt'}catch(_){return 'chatgpt'}})(),claudeReady=false,debating=false,busyAI=null;
  const picks={};const other=k=>k==='claude'?'chatgpt':'claude';
  function save(){try{localStorage.setItem(KEY,choice)}catch(_){}}
- function paint(){const b=picks.toggle;if(!b)return;const v=value();b.textContent=v==='auto'?'自動':v==='claude'?'Claude':'GPT';b.dataset.ai=v;b.setAttribute('aria-label','回答するAI：'+LABEL[v]+'（押すと切り替え）');const locked=!claudeReady||!!busyAI;b.disabled=locked;b.title=!claudeReady?'ClaudeはVPSで未ログインです':busyAI?LABEL[busyAI]+'は実装中です':''}
+ function paint(){const b=picks.toggle;if(!b)return;const v=value();b.textContent=v==='auto'?'自動':v==='claude'?'Claude':astra?'Astra':'Codex';b.dataset.ai=v;b.setAttribute('aria-label','回答するAI：'+(v==='chatgpt'?b.textContent:LABEL[v])+'（押すと切り替え）');const locked=!claudeReady||!!busyAI;b.disabled=locked;b.title=!claudeReady?'ClaudeはVPSで未ログインです':busyAI?LABEL[busyAI]+'は実装中です':''}
  function value(){if(!claudeReady)return 'chatgpt';if(busyAI)return other(busyAI);return choice}
  function mount(){
   const bar=document.querySelector('#compose .chat-actions');if(!bar||$('ai-pick'))return;
@@ -20,10 +21,11 @@
  }
  function sync(data,stream){
   const a=$('astra');
+  if(astra!==!!data?.astra){astra=!!data?.astra;paint()}
   if(a&&!a.disabled){
    $('astra-setting').hidden=typeof data?.astra!=='boolean';
    a.checked=!!data?.astra;
-   a.onchange=async()=>{a.disabled=true;try{await api('/api/astra',{enabled:a.checked})}catch(e){a.checked=!a.checked;note(e.message)}finally{a.disabled=false}};
+   a.onchange=async()=>{a.disabled=true;try{await api('/api/astra',{enabled:a.checked});astra=a.checked;paint();await refresh()}catch(e){a.checked=!a.checked;note(e.message)}finally{a.disabled=false}};
   }
   const next=!!data?.providers?.claude;const j=stream?data?.gameDraft?.jobs?.[stream]:null;const busy=j&&['queued','running'].includes(j.status)?(j.ai==='claude'?'claude':'chatgpt'):null;if(next!==claudeReady||busy!==busyAI){claudeReady=next;busyAI=busy;paint()}}
  // The AI chosen for the chat when 実装 is pressed does the implementation.
@@ -58,6 +60,9 @@
    const head=ai==='debate'?'の改めた案':'の回答';
    for(const k of ['chatgpt','claude']){const a=t.answers[k];if(!a)continue;el.append(block(LABEL[k]+head+(a.status==='running'?'（回答中…）':a.status==='failed'?'（失敗）':''),a.reply||'回答中…'))}
   }
+  if(last&&ai==='chatgpt'&&t.status==='failed'&&data?.workbench&&/契約確認で停止|通常枠が上限|契約照会|再ログイン|refresh token|401 Unauthorized/i.test(t.reply)){
+   const b=document.createElement('button');b.type='button';b.className='check-inline';const auth=/再ログイン|refresh token|401 Unauthorized/i.test(t.reply);b.textContent=auth?'Codexに再ログイン':'Codex接続確認';b.onclick=()=>$(auth?'login-open':'codex-check').click();el.append(b);
+  }
   if(t.status==='done'&&t.reply&&window.ChatFormat){const c=window.ChatFormat.copyButton(()=>window.ChatWork.plain(t.reply));c.classList.add('ai-copy');c.textContent='回答をコピー';const reset=c.onclick;c.onclick=e=>{reset(e);setTimeout(()=>{c.textContent='回答をコピー'},1600)};el.append(c)}
   if(false){ // v0.6.8: 話し合わせる is retired with 両方
    const b=document.createElement('button');b.type='button';b.className='ai-debate';b.textContent='話し合わせる';
@@ -67,6 +72,11 @@
    el.append(b,box);
   }
  }
- window.AIChoice={value,implementer,sync,decorate};
+ async function standard(){
+  if(busyAI==='chatgpt')throw Error('Codexは実装中です。完了後に切り替えてください');
+  await api('/api/astra',{enabled:false});
+  astra=false;choice='chatgpt';save();paint();await refresh();
+ }
+ window.AIChoice={value,implementer,sync,decorate,standard};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',mount);else mount();
 })();

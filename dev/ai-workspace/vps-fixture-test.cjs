@@ -19,6 +19,41 @@ async function main(){
  const pair=await request('/api/pair',{code},false);assert.equal(pair.status,200);cookie=pair.headers.get('set-cookie').split(';')[0];assert.match(pair.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict/);
  const state=async()=>{const x=await request('/api/state');assert.equal(x.status,200);return x.data};
  assert.equal((await state()).workers.limit,2);
+ const route='/api/codex-login',start=()=>request(route,{op:'start'});
+ assert.equal((await request(route,{op:'start'},false)).status,401);
+ assert.equal((await request(route,{op:'start'},true,{Origin:'https://example.org'})).status,403);
+ const cli=fs.readFileSync(fake);
+ fs.writeFileSync(fake,`#!/usr/bin/env node
+if(process.argv.includes('login')){console.log('Logged in using ChatGPT');process.exit(0)}
+const emit=x=>console.log(JSON.stringify(x));
+require('node:readline').createInterface({input:process.stdin}).on('line',s=>{
+ const {id,method,params}=JSON.parse(s);
+ if(method==='initialize')emit({id,result:{}});
+ if(method!=='account/login/start'||params.type!=='chatgptDeviceCode')return;
+ emit({id,result:{type:'chatgptDeviceCode',loginId:'secret-session',userCode:'TEST-8989',verificationUrl:'https://auth.openai.com/codex/device'}});
+ const complete=loginId=>emit({method:'account/login/completed',params:{loginId,success:true}});
+ complete('wrong');
+ setTimeout(()=>complete('secret-session'),1300);
+});`);
+ const a1=(await start()).data;
+ assert.equal(a1.state,'starting');
+ const read=async(id,op='status')=>(await request(route,{op,id})).data;
+ assert.equal((await start()).status,409);
+ assert.equal((await read('wrong')).state,'expired');
+ assert.equal((await request('/api/send',{message:'test'})).status,409);
+ await until(async()=>(await read(a1.id)).code==='TEST-8989');
+ assert(!JSON.stringify(await state()).includes('TEST-8989'));
+ assert.equal((await read(a1.id,'cancel')).state,'cancelled');
+ const a2=(await start()).data;
+ await until(async()=>(await read(a2.id)).state==='done');
+ assert.deepEqual(await read(a2.id),{state:'done'});
+ assert(!/TEST-8989|secret-session/.test(output+fs.readFileSync(path.join(dir,'.horror-ai-workspace-v1','state.json'),'utf8')));
+ fs.writeFileSync(fake,cli);
+ const ai=require('./ai-runner.cjs');
+ assert(!ai.limited('time 14:02:01.429000Z'));
+ assert(ai.limited('HTTP 429'));
+ assert.match(ai.failureMessage('chatgpt','14:02:01.429000Z Failed to refresh token status=401 Unauthorized',false),/再ログイン/);
+ console.log('PASS: paired device login, origin guard, wrong session, cancel, completion, no persisted code, 401 vs 429');
  const manage=body=>request('/api/registry',body);
  const created=await manage({op:'project-add',name:'Fixture project'});assert.equal(created.status,200);
  const project=(await state()).registry.projects.at(-1).id,keys=[];

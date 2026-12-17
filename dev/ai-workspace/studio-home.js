@@ -28,7 +28,7 @@ window.StudioHome=(()=>{
   if(origin&&!get(lastKey(origin.id)))put(lastKey(origin.id),previous);
   const query=new URLSearchParams(location.search);
   const recovering=['resume','assets'].includes(query.get('studio'))||query.has('reload')||performance.getEntriesByType('navigation')[0]?.type==='reload';
-  return recovering&&get('studio-last-screen')!=='home'&&previous?'overview':'home';
+  return recovering&&get('studio-last-screen')!=='home'&&previous?'chat':'home';
  }
  function remember(p,k){
   const value=p?p.id+'/'+k:'home';
@@ -57,7 +57,7 @@ window.StudioHome=(()=>{
   const article=el('article','home-card'),open=el('button','home-project');
   const kind=x.id==='horror'?'moon':x.id==='bakusoku'?'video':'app';
   open.type='button';open.dataset.project=x.id;
-  open.onclick=()=>x.key?actions.navigate(x.key,'overview'):actions.manage(x.id);
+  open.onclick=()=>x.key?actions.navigate(x.key,'chat'):actions.manage(x.id);
   const badge=el('span','home-icon '+kind);badge.append(icon(kind));
   const text=el('span','home-name');
   text.append(el('strong','',x.name),el('small','',x.label?(x.last?'前回 · ':'')+x.label:'タブを管理'));

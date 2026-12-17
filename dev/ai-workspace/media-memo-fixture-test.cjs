@@ -72,3 +72,66 @@ let ff=true;try{execFileSync('ffmpeg',['-version'],{stdio:'ignore'})}catch(_){ff
  assert(Astra.check(account,usage,catalog));
  console.log('PASS: isolated image references, provider payloads and Astra plan checks (fixtures)');
 }
+
+// Local JSON-RPC peer. Even in error cases the CLI never sees the user's
+// question until account, spending policy and (when needed) model are verified.
+{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'codex-preflight-'));
+ const {spawnSync}=require('node:child_process');
+ const trace=path.join(dir,'calls');
+ try{
+  fs.writeFileSync(path.join(dir,'codex'),'#!/usr/bin/env node\n'+String.raw`
+const fs=require('node:fs'),test=process.env.CASE;
+const record=s=>fs.appendFileSync(process.env.LOG,s+'\n');
+if(!process.argv.includes('app-server')){
+ record('inference');
+ console.log('ok '+fs.readFileSync(0,'utf8'));process.exit(0);
+}
+let tries=0,refreshed=false;
+require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+ const {id,method,params}=JSON.parse(line);if(!id)return;
+ record(method);
+ const ok=result=>console.log(JSON.stringify({id:String(id),result}));
+ const fail=code=>console.log(JSON.stringify({id,error:{code,message:'do-not-expose'}}));
+ if(method==='initialize'){
+  console.log('unrelated startup message');
+  console.log(JSON.stringify({method:'notice'}));
+  return ok({});
+ }
+ if(method==='account/read'){
+  if(params?.refreshToken){refreshed=true;record('renew')}
+  return ok({account:test==='signed-out'?null:{type:'chatgpt',planType:'plus'}});
+ }
+ if(method==='account/rateLimits/read'){
+  tries++;
+  if(test==='legacy'&&params?.excludeResetCreditDetails)return fail(-32602);
+  if(test==='auth'&&!refreshed||test==='invalid')return fail(401);
+  if(test==='retry'&&tries===1)return fail(503);
+  if(test==='rate')return fail(429);
+  return ok({ordinaryUsageAllowed:test==='unknown'?null:true,rateLimits:{
+   primary:{usedPercent:test==='blocked'?100:20},credits:{hasCredits:test==='paid',unlimited:false}
+  }});
+ }
+ if(method==='model/list'){
+  if(test==='catalog'||test==='plan')return fail(-32601);
+  return ok({data:[{model:'gpt-6.3-astra',supportedReasoningEfforts:[{reasoningEffort:'medium'}]}]});
+ }
+});`,{mode:0o700});
+  for(const test of ['legacy','auth','retry','invalid','rate','signed-out','unknown','paid','blocked','catalog','plan']){
+   fs.writeFileSync(trace,'');
+   const res=spawnSync(process.execPath,[require.resolve('./astra.cjs'),test==='plan'?'plan':'medium','exec','-'],{
+    cwd:dir,encoding:'utf8',input:'only once',timeout:12000,
+    env:{PATH:dir+path.delimiter+path.dirname(process.execPath)+path.delimiter+process.env.PATH,HOME:dir,LOG:trace,CASE:test}
+   });
+   const list=fs.readFileSync(trace,'utf8').trim().split('\n'),times=name=>list.filter(n=>n===name).length;
+   const pass=['auth','legacy','retry','plan'].includes(test);
+   assert.equal(res.status,pass?0:test==='blocked'?75:1,test+' '+res.stderr);
+   assert.equal(times('inference'),pass?1:0,test);assert.equal(res.stdout.trim(),pass?'ok only once':'');
+   assert.equal(times('renew'),['auth','invalid'].includes(test)?1:0);
+   assert.equal(times('account/rateLimits/read'),test==='signed-out'?0:['invalid','auth','legacy','retry'].includes(test)?2:1);
+   assert.equal(times('model/list'),['legacy','auth','retry','catalog'].includes(test)?1:0);
+   assert(!res.stderr.includes('do-not-expose'));
+  }
+  console.log('PASS: Codex sequential verification, compatibility, one renewal, bounded retry, no catalogue for ordinary plan, no inference on uncertain permission or credits');
+ }finally{fs.rmSync(dir,{recursive:true,force:true})}
+}

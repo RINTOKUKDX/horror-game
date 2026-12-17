@@ -28,6 +28,8 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  await page.addInitScript(()=>{try{localStorage.setItem('horror-ai-stream','evidence')}catch{}});
  await page.goto(url);await page.locator('#workspace').waitFor({state:'visible'});
  await page.locator('.home-project[data-project="horror"]').tap();
+ const adjust=async()=>{await page.locator('#tools-menu summary').tap();await page.locator('#open-workbench').tap()};
+ await adjust();
  // v0.4.7/0.4.8/0.4.10: main tab shows a landscape preview, full viewport width, 16:9, no embedded fullscreen permission.
  await page.locator('#preview-frame').waitFor({state:'visible'});await page.waitForTimeout(400);
  const box=await page.locator('#preview-slot').boundingBox();
@@ -61,7 +63,7 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  await inside.locator('#sr-resume').waitFor();
  await page.locator('#home-open').tap();await page.locator('#home-screen').waitFor();
  await page.locator('.home-project[data-project="horror"]').tap();
- await inside.locator('#sr-resume').waitFor();
+ await adjust();await inside.locator('#sr-resume').waitFor();
  assert.equal(await inside.locator('#panel input').inputValue(),'83');assert.equal(opens.length,1);
  await changeMode('simple');
  await inside.locator('html.studio-simple').waitFor({state:'attached'});
@@ -69,7 +71,9 @@ const server=http.createServer((req,res)=>{const p=new URL(req.url,'http://local
  assert((await inside.locator('#stage').boundingBox()).height>400);
  await page.locator('#open-chat').tap();await page.locator('#message').waitFor();
  await page.locator('#open-chat').tap();await page.locator('#overview').waitFor();
- await changeMode('standard');await inside.locator('#sr-stop').waitFor();
+ assert(await page.locator('header').isHidden());assert(await page.locator('#tabbar').isHidden());
+ await page.goBack();await page.locator('#message').waitFor();
+ await changeMode('standard');await adjust();await inside.locator('#sr-stop').waitFor();
  assert(await inside.locator('#panel').isVisible());
  assert.equal(await inside.locator('#panel input').inputValue(),'83');
  assert.equal(opens.length,1);assert.deepEqual(errors,[]);

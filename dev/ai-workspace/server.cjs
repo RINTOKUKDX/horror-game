@@ -16,7 +16,7 @@ const Vision=require('./vision-proof.cjs');
 const Lab=require('./studio-lab.cjs'),labViews=Preview.tickets();
 let labError='';
 const Core=require('./studio-core.cjs'),Art=require('./art.cjs'),Flow=require('./flow.cjs');
-const VERSION='0.24.0',PORT=8765;
+const VERSION='0.25.1',PORT=8765;
 const {origin, vps}=require('./runtime.cjs').runtime(process.env,process.getuid?.());
 process.umask(0o077);
 const dir=path.join(os.homedir(),'.horror-ai-workspace-v1'),file=path.join(dir,'state.json');
@@ -28,8 +28,14 @@ function loggedIn(){const r=spawnSync('codex',[...prefix,'login','status'],{env,
 let claudeCache={at:0,v:{ok:false,installed:false,method:null}};
 function claudeLogin(force){if(force||Date.now()-claudeCache.at>60000){try{claudeCache={at:Date.now(),v:AI.checkLogin('claude',env,work)}}catch(_){claudeCache={at:Date.now(),v:{ok:false,installed:false,method:null}}}}return claudeCache.v}
 function ready(p){return p==='claude'?claudeLogin(true).ok:loggedIn()}
-const readyError=p=>p==='claude'?(claudeLogin().installed?'Claudeの月額プランのログインを確認できません。APIキーには切り替えません':'ClaudeがVPSに未導入です'):'ChatGPT認証を確認できません。APIへの切替は行いません';
-if(!loggedIn()){console.error('ChatGPT sign-in not verified. Run the existing --login test. No request sent.');process.exit(1)}
+const readyError=p=>p==='claude'?(claudeLogin().installed?'Claudeの月額プランのログインを確認できません。APIキーには切り替えません':'ClaudeがVPSに未導入です'):'ChatGPT認証を確認できません。「その他」からCodexに再ログインしてください';
+// A previously paired owner must still be able to repair an expired Codex session.
+function pairedVps(){
+ if(!vps)return false;
+ try{return JSON.parse(fs.readFileSync(path.join(dir,'vps-session.json'),'utf8')).paired===true}catch{return false}
+}
+const login=require('./codex-login.cjs').create({env:AI.cleanEnv(env),cwd:work,verified:loggedIn});
+if(!loggedIn()&&!pairedVps()){console.error('ChatGPT sign-in not verified. Run the existing --login test. No request sent.');process.exit(1)}
 if(fs.existsSync(file)){const prior=JSON.parse(fs.readFileSync(file,'utf8'));if(!prior.registry){const backup=path.join(dir,'state-before-v0.2.0.json');if(!fs.existsSync(backup))fs.copyFileSync(file,backup,fs.constants.COPYFILE_EXCL)}}
 let s=fs.existsSync(file)?M.recover(JSON.parse(fs.readFileSync(file,'utf8'))):M.fresh();
 function save(){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(s),{mode:0o600});fs.renameSync(tmp,file)}
@@ -335,7 +341,7 @@ function implDone(k){
 // Recover only owner-approved jobs from this workflow. An immutable snapshot wins
 // if the process stopped between saving the snapshot and updating job metadata.
 function recoverJobs(){
- if(!games||ending||broken||updating||publishing)return;
+ if(!games||ending||broken||updating||publishing||login.active())return;
  for(const k of Object.keys(s.streams)){
   const game=games.get(k),j=game.get();
   if(!j?.auto||j.reported||occupied(k+'|impl'))continue;
@@ -390,6 +396,21 @@ const srv=http.createServer(async(req,res)=>{
  if(req.method==='POST'&&(!(route==='/api/attachment-video'?validUpload(req.headers):validPost(req.headers))||(vps&&req.headers.origin!==origin)))return send(res,403,{error:'接続元の確認に失敗しました。最新版を再読み込みしてください'});
  if(route==='/api/pair'&&req.method==='POST'){if(session.paired||Date.now()>deadline||session.attempts>=8)return send(res,403,{error:'認証済みか期限切れです。必要ならサーバーを再起動してください'});session.attempts++;saveSession();const b=await body(req);if(session.paired||!equal(String(b.code||'').replace(/\s/g,'').toUpperCase(),pair))return send(res,403,{error:'接続コードが違います'});session.paired=true;saveSession();res.setHeader('Set-Cookie','horror_session='+secret+'; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=2592000');return send(res,200,{ok:true})}
  if(!auth(req))return send(res,401,{error:'接続コードが必要です'});
+ if(req.method==='POST'&&route==='/api/codex-login'){
+  if(!vps||!session.paired)return send(res,403,{error:'本人用VPSでのみ利用できます'});
+  const b=await body(req,512);
+  if(b.op==='start'){
+   if(children.size||queue.size||publishing||updating||ending||broken||syncing)
+    return send(res,409,{error:'作業の完了後にもう一度お試しください'});
+   const job=login.start();
+   if(!job)return send(res,409,{error:'ログインの承認待ちです。先に開いた画面で続けてください'});
+   return send(res,200,job);
+  }
+  if(!['status','cancel'].includes(b.op)||typeof b.id!=='string')return send(res,400,{error:'操作を確認してください'});
+  return send(res,200,login.read(b.id,b.op==='cancel'));
+ }
+ if(login.active()&&req.method==='POST'&&!['/api/read','/api/diagnostics','/api/memory','/api/draft-preview','/api/worker-cancel'].includes(route))
+  return send(res,409,{error:'Codexのログインを完了するか、キャンセルしてください'});
  if(shared&&route==='/api/private-github'&&req.method==='POST'){
   const b=await body(req,1600);
   try{
@@ -501,8 +522,9 @@ const srv=http.createServer(async(req,res)=>{
    if(route==='/api/plan-check'){
     const v=spawnSync('codex',['--version'],{env,cwd:work,encoding:'utf8',timeout:4000});
     const version=v.stdout?.match(/\d+\.\d+\.\d+/)?.[0]||'不明';
-    const response=await Astra.probe(env,work);
-    return send(res,200,{...response,version,enabled:!!s.astra});
+    const enabled=!!s.astra;
+    const response=await Astra.probe(env,work,enabled);
+    return send(res,200,{...response,version,enabled});
    }
    if(route==='/api/concept'){
     const t=s.streams[k].turns.find(x=>x.id===b.turn&&x.concept&&x.status==='done'&&x.image);
@@ -774,5 +796,5 @@ const srv=http.createServer(async(req,res)=>{
 srv.requestTimeout=15000;srv.headersTimeout=10000;
 srv.listen(PORT,'127.0.0.1',()=>{console.log('Horror AI workspace '+VERSION+'\nPRIVATE PORT ONLY: '+PORT+'\n'+origin+(vps?'\nPairing information stored in private session file.':session.paired?'\n接続済み：既存のブラウザで開いてください':'\n接続コード（本人のみ・15分有効）: '+pair)+'\nDo not share the code or auth files. No requests until you press send.');notify('ready')});
 srv.on('error',()=>{console.error('Server could not start. Check port 8765.');process.exit(1)});
-function shutdown(){ending=true;for(const p of children.values())try{process.kill(-p.pid,'SIGKILL')}catch(_){};try{M.recover(s);save();fs.rmSync(work,{recursive:true,force:true})}catch(_){};process.exit(0)}
+function shutdown(){ending=true;login.cancel();for(const p of children.values())try{process.kill(-p.pid,'SIGKILL')}catch(_){};try{M.recover(s);save();fs.rmSync(work,{recursive:true,force:true})}catch(_){};process.exit(0)}
 process.on('SIGINT',shutdown);process.on('SIGTERM',shutdown);

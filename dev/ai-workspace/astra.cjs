@@ -1,6 +1,9 @@
 'use strict';
 // Keep the plan check in the same process group as the tracked request.
 const {spawn}=require('node:child_process');
+const planError='ChatGPTの個人向け対象プランを確認できません';
+const limitReached='契約内の利用枠の上限に達しています';
+const eligible=a=>a?.type==='chatgpt'&&['plus','pro','prolite','promax'].includes(a.planType);
 const model='gpt-6.3-astra';
 // Expose only the numeric windows. Never infer permission from a reset time.
 function windows(r){
@@ -13,11 +16,11 @@ function windows(r){
  });
 }
 function check(account,usage,catalog,planOnly=false){
- if(account?.type!=='chatgpt'||!['plus','pro','prolite','promax'].includes(account.planType))return 'ChatGPTの個人向け対象プランを確認できません';
+ if(!eligible(account))return planError;
  const r=usage?.rateLimits,c=r?.credits;
  if(!r||usage?.ordinaryUsageAllowed==null)return 'Codexから契約内の利用可否を取得できません。ログイン状態とCLIの対応状況を確認してください';
  if(r.spendControlReached===true)return '利用額の制限に達しています。追加課金には切り替えません';
- if(r.rateLimitReachedType||[r.primary,r.secondary].some(x=>x?.usedPercent>=100))return '契約内の利用枠の上限に達しています';
+ if(r.rateLimitReachedType||[r.primary,r.secondary].some(x=>x?.usedPercent>=100))return limitReached;
  if(usage.ordinaryUsageAllowed!==true)return '現在、契約内の通常利用が許可されていません';
  if(!c||c.hasCredits!==false||c.unlimited!==false)return '追加クレジットを使わずに実行できることを確認できません';
  if(planOnly)return '';
@@ -43,44 +46,91 @@ if(require.main===module){
  let wait=false,effort='medium',quota=[];
  const opts=['-c','forced_login_method="chatgpt"'];
  const child=spawn('codex',[...opts,'app-server'],{stdio:['pipe','pipe','ignore'],cwd:require('node:os').tmpdir()});
- let done=false;
- const timer=setTimeout(()=>finish('契約照会が時間切れになりました'),20000);
+ let done=false,stage='init';
+ const timer=setTimeout(()=>failure('時間切れです。接続確認をお試しください'),20000);
  function finish(reason){
-  if(done)return;done=true;clearTimeout(timer);child.kill('SIGKILL');
-  if(probing){console.log(JSON.stringify({ok:!reason,reason,wait,quota}));return}
+  if(done)return;done=true;clearTimeout(timer);clearTimeout(retryTimer);child.kill('SIGKILL');
+  if(probing){console.log(JSON.stringify({ok:!reason,reason,wait,quota,stage}));return}
   if(reason){console.error((wait?'通常枠待機：':'契約確認で停止：')+reason);process.exitCode=wait?75:1;return}
   const run=spawn('codex',[...(planOnly?[]:['-m',model,'-c','model_reasoning_effort='+JSON.stringify(effort)]),...process.argv.slice(3)],{stdio:'inherit'});
   run.on('error',()=>{process.exitCode=1});run.on('exit',code=>{process.exitCode=code===75?1:(code??1)});
  }
- const failed=()=>finish('契約照会に失敗しました。VPSのCodexの更新・ログイン状態を確認してください');
- child.on('error',failed);child.on('exit',failed);child.stdin.on('error',failed);
- const send=(id,method,params)=>child.stdin.write(JSON.stringify({id,method,params})+'\n');
- send(1,'initialize',{clientInfo:{name:'studio',version:'1.0.0'}});
- const replies={},cursors=new Set();let pageId=4;
- require('node:readline').createInterface({input:child.stdout}).on('line',line=>{
-  if(done)return;
-  try{
-   const {id,result,error}=JSON.parse(line);
-   if(!id)return;
-   if(error)return failed();
-   if(id===1){
-    send(undefined,'initialized',undefined);
-    send(2,'account/read',{});send(3,'account/rateLimits/read',{});send(4,'model/list',{});
-   }else if(id===pageId){
-    if(!Array.isArray(result?.data))return failed();
-    const found=result.data.some(x=>x.model===model&&!x.hidden);
-    if(!planOnly&&!found&&result.nextCursor){
-     if(cursors.has(result.nextCursor)||cursors.size>=16)return finish('モデル一覧の続きを確認できません');
-     cursors.add(result.nextCursor);send(++pageId,'model/list',{cursor:result.nextCursor});return;
-    }
-    replies[4]=result;
-   }else if(id===2||id===3)replies[id]=result;
-   if(replies[2]&&replies[3]&&replies[4]){
-    const usage=replies[3],r=usage.rateLimits;
-    if(replies[2].account?.type==='chatgpt')quota=windows(r);
-    wait=check(replies[2].account,usage,replies[4],planOnly)==='契約内の利用枠の上限に達しています';
-    finish(check(replies[2].account,usage,replies[4],planOnly));
+ // Wait for each reply. An unauthenticated usage lookup can fail before
+ // account/read, and an ordinary check does not need the Astra catalogue.
+ const errors={init:'Codexの起動',account:'ChatGPTのログイン',usage:'契約内の利用枠',models:'Astraのモデル一覧'};
+ let active,account,usage,refreshed=false,retried=false,compat=0,nextId=4,retryTimer;
+ const cursors=new Set();
+ function failure(text){finish(errors[stage]+'を確認できません。'+text)}
+ child.on('error',()=>failure('VPSのCodexのインストールを確認してください'));
+ child.on('close',()=>failure('照会中にCodexが終了しました。接続確認をお試しください'));
+ child.stdin.on('error',()=>failure('Codexと通信できません'));
+ function write(msg){if(!done)child.stdin.write(JSON.stringify(msg)+'\n')}
+ function request(key,id,method,params){
+  stage=key;
+  active={id,method,params};
+  write(active);
+ }
+ function login(refreshToken=false){request('account',2,'account/read',refreshToken?{refreshToken:true}:{})}
+ function limits(){request('usage',3,'account/rateLimits/read',[{excludeResetCreditDetails:true},{},null][compat])}
+ function onError(error,req){
+  // Never relay raw provider error text, response bodies, paths or credentials.
+  const code=Number(error.code),msg=String(error.message||'');
+  if(code===-32602&&stage==='usage'&&compat<2){compat++;return limits()}
+  if(code===-32601||code===-32602)return failure('この版のCodexは照会形式に対応していません。VPSのCodexを更新してください');
+  if(code===401||/\b401\b|unauthori[sz]ed|authenticat|log[ -]?in|sign[ -]?in|refresh token/i.test(msg)){
+   if(stage!=='init'&&!refreshed){
+    refreshed=true;cursors.clear();quota=[];
+    return login(true);
    }
-  }catch{failed()}
+   return failure('VPSでChatGPTへの再ログインが必要です');
+  }
+  if(code===429||/\b429\b|too many requests/i.test(msg))return failure('照会が集中しています。時間をおいて接続確認をお試しください');
+  if(code===403||/\b403\b|forbidden/i.test(msg))return failure('アクセスが拒否されました。VPSの接続と契約をご確認ください');
+  if(code===-32001||[500,502,503,504].includes(code)||/timed? ?out|network|connection reset|temporarily unavailable|\b50[0234]\b/i.test(msg)){
+   if(!retried&&stage!=='init'){
+    retried=true;
+    retryTimer=setTimeout(()=>request(stage,req.id,req.method,req.params),450);
+    return;
+   }
+   return failure('通信が不安定です。少し待ってから接続確認をお試しください');
+  }
+  failure('「Codex接続確認」で再確認してください');
+ }
+ require('node:readline').createInterface({input:child.stdout}).on('line',line=>{
+  if(done||!active)return;
+  let frame;
+  try{frame=JSON.parse(line)}catch{return}
+  if(!frame||frame.method||String(frame.id)!==String(active.id))return;
+  const req=active;active=null;
+  try{
+   if(frame.error)return onError(frame.error,req);
+   const r=frame.result;
+   if(!r||typeof r!=='object')return failure('応答形式を確認できません');
+   if(stage==='init'){
+    write({method:'initialized'});
+    return login();
+   }
+   if(stage==='account'){
+    account=r.account;
+    if(!account)return failure('VPSでChatGPTにログインしてください');
+    if(!eligible(account))return finish(planError);
+    return limits();
+   }
+   if(stage==='usage'){
+    usage=r;quota=windows(usage.rateLimits);
+    const reason=check(account,usage,null,true);
+    wait=reason===limitReached;
+    if(reason||planOnly)return finish(reason);
+    return request('models',nextId,'model/list',{});
+   }
+   if(!Array.isArray(r.data))return failure('モデル一覧の形式が異なります');
+   if(!r.data.some(x=>x?.model===model&&!x.hidden)&&r.nextCursor){
+    if(typeof r.nextCursor!=='string'||cursors.has(r.nextCursor)||cursors.size>=16)return failure('モデル一覧の続きを取得できません');
+    cursors.add(r.nextCursor);
+    return request('models',++nextId,'model/list',{cursor:r.nextCursor});
+   }
+   finish(check(account,usage,r));
+  }catch{failure('応答形式を確認できません')}
  });
+ request('init',1,'initialize',{clientInfo:{name:'studio',version:'1.0.0'}});
 }

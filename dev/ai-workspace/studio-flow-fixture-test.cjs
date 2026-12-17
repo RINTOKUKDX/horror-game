@@ -210,11 +210,11 @@ async function appTest(browser){
   await r.fulfill({status:res.status,json:res.data});
  });
  const q=s=>page.locator(s),tap=async s=>q(s).tap();
- const html='<!doctype html><html lang="ja"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><button style="height:50px" id="draw" onclick="this.textContent=123">付せんを追加</button></body></html>';
+ const html='<!doctype html><html lang="ja"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><button style="height:50px" id="draw" onclick="this.textContent=123">付せんを追加</button><script>document.getElementById("draw").dataset.first=innerWidth+"x"+innerHeight</script></body></html>';
  const file={name:'付せん.html',mimeType:'text/html',buffer:Buffer.from(html)};
  const menu=async s=>{await tap('#tools-menu summary');await tap(s)};
  const manage=async()=>{await menu('#manage');await q('.app-list-entry').filter({hasText:/^付せん$/}).tap()};
- const mode=async v=>{await manage();await tap('.compact-gear[aria-label="付せん 設定"]');await tap('.compact-settings [data-view="'+v+'"]');await page.waitForFunction(v=>document.body.classList.contains('simple-tab')===(v==='simple'),v);await tap('.management-close');await q('#overview').waitFor()};
+ const mode=async v=>{await manage();await tap('.compact-gear[aria-label="付せん 設定"]');await tap('.compact-settings [data-view="'+v+'"]');await page.waitForFunction(v=>document.body.classList.contains('simple-tab')===(v==='simple'),v);await tap('.management-close');await q('#chat').waitFor()};
  const go=async()=>{await page.goto(host);await q('#workspace').waitFor()};
  const registryPosts=[],sends=[];
  page.on('request',req=>{
@@ -251,6 +251,7 @@ async function appTest(browser){
  await tap('#app-view');
  const draw=page.frameLocator('#inline-preview').locator('#draw');
  await draw.waitFor();assert.equal(await draw.textContent(),'付せんを追加');
+ assert.equal(await draw.getAttribute('data-first'),'360x740');
  assert(!(JSON.stringify(await ok('state'))).includes('付せんを追加'));
  assert.equal((await request('multi-release',{stream,op:'prepare'})).status,403);
  const url=await q('#inline-preview').getAttribute('src');
@@ -258,22 +259,31 @@ async function appTest(browser){
  assert.equal(res.status,200);assert(!res.headers.get('content-security-policy').includes('https:'));
  assert.match(res.headers.get('content-security-policy'),/sandbox allow-scripts/);
  assert.equal(await q('#adjustment-frame:visible,#tune-menu:visible,#tune-open:visible,#draft-tab-open:visible').count(),0);
- assert((await q('#inline-preview').boundingBox()).height>450);
+ const back=async()=>{await page.goBack();await q('#chat').waitFor();await q('#tabbar').waitFor()};
+ for(const size of [{width:360,height:740},{width:740,height:360},{width:320,height:640},{width:360,height:740}]){
+  await page.setViewportSize(size);
+  await page.waitForFunction(({width,height})=>{
+   const f=document.querySelector('#inline-preview'),r=f.getBoundingClientRect();
+   return r.x===0&&r.y===0&&r.width===width&&r.height===height&&document.elementFromPoint(1,1)===f&&document.elementFromPoint(width-1,height-1)===f;
+  },size);
+  assert(!await q('header:visible,#tabbar:visible,#compose:visible,#notice:visible').count());
+ }
  await draw.tap();
- await tap('#open-chat');
+ await back();
  await q('#message').fill('作図テスト');
  await tap('#open-chat');
  assert.equal(await draw.textContent(),'123');
- await mode('standard');assert(await q('#open-chat').isVisible());assert(await q('#tune-open').isVisible());
- await mode('simple');assert.equal(await draw.textContent(),'123');
+ await back();await mode('standard');assert(await q('#open-chat').isVisible());
+ await menu('#open-workbench');await q('#tune-open').waitFor();await back();
+ await mode('simple');await tap('#open-chat');assert.equal(await draw.textContent(),'123');
  await go();
- await tap('.home-project[data-project="'+project.id+'"]');await draw.waitFor();
- assert(await q('body.simple-tab').count());await tap('#open-chat');
- assert.equal(await q('#message').inputValue(),'作図テスト');await tap('#open-chat');
+ await tap('.home-project[data-project="'+project.id+'"]');await tap('#open-chat');await draw.waitFor();
+ assert(await q('body.simple-tab').count());await back();
+ assert.equal(await q('#message').inputValue(),'作図テスト');
  const writesBeforeSwitch=registryPosts.length;
  await tap('#streams [data-tab-id="cut"]');await q('#streams .active[data-tab-id="cut"]').waitFor();
  assert.equal(await q('#message').inputValue(),'');
- await tap('#streams [data-tab-id="'+stream+'"]');await draw.waitFor();
+ await tap('#streams [data-tab-id="'+stream+'"]');await tap('#open-chat');await draw.waitFor();await back();
  assert.equal(await q('#message').inputValue(),'作図テスト');
  assert.equal(sends.length,0);assert.equal(registryPosts.length,writesBeforeSwitch);
  await manage();await tap('.new-tab');
@@ -282,7 +292,7 @@ async function appTest(browser){
  await page.waitForFunction(()=>document.getElementById('app-title').textContent==='寸法');
  assert(!await q('body.simple-tab').count());
  const second=(await ok('state')).registry.projects.find(x=>x.id===project.id).tabs.at(-1);
- assert.equal(second.viewMode,'standard');
+ assert.equal(second.viewMode,'standard');await tap('#open-chat');
  await draw.waitFor();
  await ok('send',{stream,id:crypto.randomUUID(),message:'図面の作成画面を確認したい',ai:'chatgpt'});
  const chat=await until(async()=>{const t=(await ok('state')).streams[stream].turns.at(-1);if(t.status==='failed')throw Error(t.reply);return t.status==='done'&&t});
@@ -292,12 +302,12 @@ async function appTest(browser){
  assert.deepEqual(job.changes,[{path:'index.html',privateChange:true,created:false}]);
  assert(!JSON.stringify(job).includes('<!doctype html>'));
  assert.equal(await draw.textContent(),'付せんを追加');
- await tap('[data-tab-id="'+stream+'"]');
+ await back();await tap('[data-tab-id="'+stream+'"]');await tap('#open-chat');
  await page.frameLocator('#inline-preview').getByText('付せんを表示').waitFor();
  assert.equal((await request('registry',{op:'app-import',project:project.id,tab:stream,html})).status,400);
  assert.equal(fs.readFileSync(path.join(root,'private-apps',project.id+'.html'),'utf8'),html);
  console.log('PASS: mocked consultation and implementation, private draft isolated from sibling and original');
- await tap('#open-chat');await menu('#add-app');await name.fill('図面');
+ await back();await menu('#add-app');await name.fill('図面');
  await tap('.app-form [data-view="standard"]');await tap('.app-confirm');
  await tap('#app-create');assert(await q('#message').evaluate(n=>n===document.activeElement));
  assert.equal(sends.length,0);await q('#message').fill('製図用のアプリを相談したい');
@@ -311,7 +321,7 @@ async function appTest(browser){
  assert.equal((await request('registry',{op:'app-import',project:blank.id,tab:blank.tabs[0].id,html})).status,400);
  assert.equal((await request('registry',{op:'app-add',name:'直接',html})).status,400);
  console.log('PASS: name and mode only, import explicitly confirmed from the chat, new consultation, later import, blocked cross-tab write');
- await menu('#add-app');await name.fill('計算');await tap('.app-confirm');await tap('#app-create');
+ await back();await menu('#add-app');await name.fill('計算');await tap('.app-confirm');await tap('#app-create');
  await q('#message').fill('新規の計算画面を実装して');await tap('#submit');
  const empty=(await ok('state')).registry.projects.find(x=>x.name==='計算'),key=empty.tabs[0].id;
  const created=await until(async()=>{const j=(await ok('state')).gameDraft.jobs[key];if(j?.status==='failed')throw Error(j.error+' '+JSON.stringify(j.agent));return j?.status==='accepted'&&j},60000);
@@ -373,7 +383,7 @@ async function privateSyncTest(browser){
  await ok('send',{stream:k,id:crypto.randomUUID(),message:'点のボタン名の変更を実装して',ai:'chatgpt'});
  await until(async()=>{const j=(await ok('state')).gameDraft.jobs[k];if(j?.status==='failed')throw Error(j.error);return j?.reported&&j.status==='accepted'},75000);
  assert(fs.readFileSync(remote,'utf8').includes('付せんを追加'));
- await tap('#tools-menu summary');await tap('#gh-open');
+ await page.goBack();await tap('#tools-menu summary');await tap('#gh-open');
  await action('保存内容を確認');await q('.gh-dialog').getByText(/変更範囲/).waitFor();await action('非公開GitHubに保存');await status('読み戻して確認');
  assert(fs.readFileSync(remote,'utf8').includes('付せんを表示'));
  await action('閉じる');
@@ -382,9 +392,9 @@ async function privateSyncTest(browser){
  assert.equal(held.status,409);assert.match(held.data.error,/新しい版/);
  assert((await ok('state')).streams[k].turns.every(t=>t.user!=='新しい版で相談'));
  await tap('#home-open');
- await tap('.home-project[data-project="'+p.id+'"]');
+ await tap('.home-project[data-project="'+p.id+'"]');await tap('#open-chat');
  await page.frameLocator('#inline-preview').getByText('外部で更新').waitFor();
- await tap('#tools-menu summary');await tap('#gh-open');await action('GitHubの接続を終了');
+ await page.goBack();await tap('#tools-menu summary');await tap('#gh-open');await action('GitHubの接続を終了');
  await q('.gh-dialog input').waitFor();
  assert(!(await ok('state')).github.connected);
  page.once('dialog',d=>d.dismiss());
@@ -393,7 +403,7 @@ async function privateSyncTest(browser){
  await action('連携を解除して手元で続ける');await status('連携を解除しました');
  assert(!(await ok('state')).github.links[p.id]);
  assert(fs.readFileSync(remote,'utf8').includes('外部で更新'));
- await action('閉じる');await page.reload();
+ await action('閉じる');await page.reload();await tap('#open-chat');
  await page.frameLocator('#inline-preview').getByText('外部で更新').waitFor();
  assert(!fs.readFileSync(path.join(root,'state.json'),'utf8').includes(fixture.fakeKey()));
  assert(!(await page.evaluate(()=>JSON.stringify(localStorage))).includes(fixture.fakeKey()));
@@ -482,7 +492,7 @@ async function run(){
  await page.locator('#workspace').waitFor({state:'visible'});
  await page.locator('.home-project[data-project="horror"]').tap();
  assert.deepEqual(errors,[]);
- await page.locator('#tune-open').click();
+ await page.locator('#tools-menu summary').tap();await page.locator('#tune-menu').click();
  await page.locator('#tune-save:enabled').waitFor();
  const embedded=page.frameLocator('#tune-screen');
  await page.locator('[data-tool=play]').click();
@@ -507,6 +517,7 @@ async function run(){
  await page.locator('#review-float').click();
  await page.locator('#review-wide').click();
  await page.locator('[data-tool=pick]').click();
+ await page.locator('[data-tool=pick][aria-pressed=true]').waitFor();
  console.log('PASS: pause, screen position, photo readiness and resume');
  const btn=await embedded.locator('#start').boundingBox();assert(btn);
  await page.mouse.move(btn.x+8,btn.y+8);await page.mouse.down();await page.mouse.move(btn.x+28,btn.y+8,{steps:4});await page.mouse.up();
@@ -555,6 +566,7 @@ async function run(){
  await page.locator('#plan-probe').click();
  await page.waitForFunction(()=>document.querySelector('#plan-result').textContent.includes('使用済み 20%'));
  assert.match(await page.locator('#plan-result').textContent(),/7日枠.*31%/);
+ await page.locator('#codex-close').click();
  await page.locator('#studio-tools summary').filter({hasText:'画像の読み取り検査'}).click();
  await page.locator('#vision-claude').click();
  await page.waitForFunction(()=>document.querySelector('#vision-result').textContent.includes('8マスの色と順番が一致'));

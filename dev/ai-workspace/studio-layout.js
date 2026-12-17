@@ -3,7 +3,7 @@ window.StudioLayout=(()=>{
  const $=id=>document.getElementById(id),defaults={"horror-main":{"mode":"landscape","path":"index.html"},"battle":{"mode":"landscape","path":"tools/battle3d-sample.html"},"dice":{"mode":"landscape","path":"tools/dice-sample.html"},"evidence":{"mode":"landscape","path":"tools/evidence-board-lab.html"},"baku-main":{"mode":"portrait","path":"index.html"}},roots={horror:'https://rintokukdx.github.io/horror-game/',bakusoku:'https://rintokukdx.github.io/bakusoku/'};
  let key=null,url=null,kind='none',currentMode='overview',playing=false,save=()=>false,notify=()=>{},auto=false,ownsFullscreen=false,closing=false,seenLandscape=false,closeTimer=0,integrated=false;
  // Public iframe is cross-origin: load events cannot distinguish a browser error page.
- let simple=false,inlineUrl=null,inlineKind='landscape';
+ let clean=false,simple=false,inlineUrl=null,inlineKind='landscape';
  let navigationAt=0,retryPending=false,retried=false,connected=true;
  // Replacing a live iframe's src adds an entry to the phone's Back history.
  function swap(id,src){
@@ -155,12 +155,12 @@ window.StudioLayout=(()=>{
  }
  function retry(){if(!retryPending||retried||!connected||navigator.onLine===false||playing||currentMode!=='overview'||document.hidden||!url)return;retryPending=false;retried=true;navigate()}
  function connection(ok){connected=ok;if(!ok){if(url&&!playing&&!retried&&Date.now()-navigationAt<15000)retryPending=true;return}retry()}
- function manualRetry(){if(!url||playing||currentMode!=='overview')return;$('tools-menu').open=false;retryPending=false;retried=false;navigate()}
+ function manualRetry(){if(!url||playing||!['overview','chat'].includes(currentMode))return;$('tools-menu').open=false;retryPending=false;retried=false;navigate()}
  const integratedPaths=new Set(['tools/evidence-board-lab.html','tools/dice-sample.html','tools/battle3d-sample.html']);
- function sendLayout(){if(integrated)post(partSession,{type:'studio-layout-v1',playing,simple})}
+ function sendLayout(){if(integrated)post(partSession,{type:'studio-layout-v1',playing,simple:simple||clean})}
  const landscape=matchMedia('(orientation: landscape)');
  function isLandscape(){const type=screen.orientation?.type;if(type?.startsWith('landscape'))return true;if(type?.startsWith('portrait'))return false;return landscape.matches}
- function orient(){const wide=isLandscape();if(playing&&['landscape','both'].includes(inlineUrl?inlineKind:kind)){if(wide)seenLandscape=true;else if(seenLandscape||auto){lastWide=false;stop();return}}if(currentMode!=='overview'||document.activeElement?.matches('input,textarea,select')||!$('report-box').hidden||$('tools-menu').open)return;if(wide&&['landscape','both'].includes(inlineUrl?inlineKind:kind)&&!playing&&!closing&&lastWide===false)start(true);lastWide=wide}
+ function orient(){if(clean)return;const wide=isLandscape();if(playing&&['landscape','both'].includes(inlineUrl?inlineKind:kind)){if(wide)seenLandscape=true;else if(seenLandscape||auto){lastWide=false;stop();return}}if(currentMode!=='overview'||document.activeElement?.matches('input,textarea,select')||!$('report-box').hidden||$('tools-menu').open)return;if(wide&&['landscape','both'].includes(inlineUrl?inlineKind:kind)&&!playing&&!closing&&lastWide===false)start(true);lastWide=wide}
  let lastWide=isLandscape();
  function finish(){clearTimeout(closeTimer);closing=false;if(!playing)return;playing=false;document.body.classList.remove('playing');sendLayout();$('return-play').hidden=true;if(ownsFullscreen&&document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});ownsFullscreen=false}
  function stop(){if(!playing||closing)return;const back=history.state?.studioPlay===true;finish();if(back){closing=true;history.back();closeTimer=setTimeout(()=>{closing=false;if(history.state?.studioPlay===true)history.replaceState({...history.state,studioPlay:false},'')},500)}}
@@ -185,8 +185,11 @@ window.StudioLayout=(()=>{
   $('preview-caption').replaceChildren(btn);
  }
  if(!integrated)$('device-line').hidden=true;
- $('preview-retry').hidden=!url||playing||currentMode!=='overview';$('preview-frame').hidden=!url&&!inlineUrl;$('adjustment-frame').hidden=simple||!!inlineUrl||!url||integrated;$('play').hidden=(!url&&!inlineUrl)||currentMode!=='overview'||!['portrait','both'].includes(inlineUrl?inlineKind:kind);$('play').textContent='全画面表示';$('live').hidden=!(url&&currentMode==='overview')}
- function mode(m){currentMode=m;if(m!=='overview')stop()}
+ $('preview-retry').hidden=!url||playing||!['overview','chat'].includes(currentMode);$('preview-frame').hidden=!url&&!inlineUrl;$('adjustment-frame').hidden=simple||!!inlineUrl||!url||integrated;$('play').hidden=(!url&&!inlineUrl)||currentMode!=='overview'||!['portrait','both'].includes(inlineUrl?inlineKind:kind);$('play').textContent='全画面表示';$('live').hidden=!(url&&['overview','chat'].includes(currentMode))}
+ function mode(m,preview=false){
+  currentMode=m;if(m!=='overview')stop();
+  if(clean!==preview){clean=preview;lastWide=isLandscape();sendLayout()}
+ }
  window.addEventListener('message',e=>{
   const d=e.data;
   if(!inlineUrl||e.source!==$('inline-preview').contentWindow||e.origin!=='null'||d?.type!=='studio-draft-health')return;
@@ -204,7 +207,7 @@ window.StudioLayout=(()=>{
    if(!s.noLocalRoom)showRoom(s);
    return;
   }
-  if(simple||currentMode!=='overview')return;
+  if(clean||simple||currentMode!=='overview')return;
   if(d.type==='studio-choose-room')return chooseRoom(s);
   if(d.type==='studio-local-save'&&!s.device){
    const rows=cleanRows(d.rows);if(!rows)return;

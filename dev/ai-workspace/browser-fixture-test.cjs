@@ -14,15 +14,28 @@ async function sharedBarTest(browser,url){
  mock.registry=R.change(mock.registry,{op:'archive',project:'bakusoku',tab:'timeline'},'unused');
  R.init(mock);mock.labels=R.labels(mock.registry);mock.workbench=true;
  mock.github={connected:false,links:{}};
+ mock.astra=true;
+ let completeLogin=false,loginCalls=[];
+ mock.streams[key].turns.push({id:'failed-test',ai:'chatgpt',status:'failed',user:'確認用',reply:'契約確認で停止：照会失敗'});
  const page=await browser.newPage({viewport:{width:320,height:690},isMobile:true,hasTouch:true});
  page.setDefaultTimeout(8000);
  const errors=[],sent=[],q=s=>page.locator(s),tap=s=>q(s).tap();
  const tab=k=>'#streams [data-tab-id="'+k+'"]';
  page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>{
+ await page.route('**/*',async r=>{
   const req=r.request(),p=req.url().slice(url.length);
   if(!req.url().startsWith(url+'/'))return r.abort();
   if(p==='/api/state')return r.fulfill({json:mock});
+  if(p==='/api/codex-login'){
+   const {op}=req.postDataJSON();loginCalls.push(op);
+   return r.fulfill({json:op==='start'?{id:'test-only'}:op==='cancel'?{state:'cancelled'}:completeLogin?{state:'done'}:{state:'waiting',code:'TEST-8989',remaining:420000}});
+  }
+  if(p==='/api/plan-check')return r.fulfill({json:{version:'0.1.2',enabled:mock.astra,ok:false,stage:'models',reason:'Astraのモデル一覧を確認できません'}});
+  if(p==='/api/astra'){mock.astra=req.postDataJSON().enabled;return r.fulfill({json:{ok:true}})}
+  if(p==='/api/attachment'){
+   await new Promise(resolve=>setTimeout(resolve,600));
+   return r.fulfill({json:{id:'test-txt',kind:'text',name:req.postDataJSON().name}});
+  }
   if(p==='/api/draft-preview')return r.fulfill({json:{url:'/draft-view/local'}});
   if(p==='/draft-view/local')return r.fulfill({contentType:'text/html',body:'<html><body>Preview</body></html>'});
   if(p==='/api/send'){
@@ -54,20 +67,59 @@ async function sharedBarTest(browser,url){
  await tap('#home-open');await q('#home-screen').waitFor();assert.equal(await q('#notice').textContent(),'');
  await tap('.home-project[data-project="'+id+'"]');await q(tab(key)+'.active').waitFor();
  assert.equal(await q('#notice').textContent(),'');
- await tap('#open-chat');assert.equal(await q('#message').inputValue(),'');
- await q('#message').fill('このアプリの下書き');await tap('#open-chat');await q('#tabbar').waitFor();
+ assert.equal(await q('#message').inputValue(),'');
+ assert.equal(await q('#ai-pick button').textContent(),'Astra');
+ await tap('#chat .check-inline');
+ await q('#plan-result').filter({hasText:'モデル一覧'}).waitFor();
+ await tap('#codex-standard');
+ await q('#plan-result').filter({hasText:'通常のCodexを選びました'}).waitFor();
+ await tap('#codex-close');
+ await tap('#tools-menu summary');await tap('#login-open');
+ assert.deepEqual(loginCalls,[]);
+ await tap('#login-start');await q('#login-code').filter({hasText:'TEST-8989'}).waitFor();
+ assert.equal(await q('#login-link').getAttribute('href'),'https://auth.openai.com/codex/device');
+ assert(!await page.evaluate(()=>JSON.stringify([localStorage,sessionStorage]).includes('TEST-8989')));
+ const link=await q('#login-link').boundingBox();assert(link.x>=0&&link.x+link.width<=320);
+ await tap('#login-close');await page.waitForTimeout(250);assert(loginCalls.includes('cancel'));
+ assert.equal(await q('#login-code').textContent(),'');
+ await tap('#tools-menu summary');await tap('#login-open');await tap('#login-start');
+ await q('#login-code').filter({hasText:'TEST-8989'}).waitFor();
+ completeLogin=true;
+ await q('#login-info').filter({hasText:'ログインできました'}).waitFor();
+ assert.equal(await q('#login-code').textContent(),'');await tap('#login-close');
+ assert.equal(await q('#ai-pick button').textContent(),'Codex');
+ assert.equal(sent.length,1);
+ await tap('#attach-plus');
+ await q('#attach-menu.open').waitFor();await page.waitForTimeout(200);
+ for(const sel of ['#gh-chat','#app-import-open','#attach-menu label[for="attach-photo"]','#attach-menu label[for="attach-file"]']){
+  const el=q(sel),box=await el.boundingBox();
+  assert(box&&box.width>130&&box.height>=44&&box.height<64&&box.x>0&&box.x+box.width<=320&&box.y>=0,sel+' '+JSON.stringify(box));
+  assert(await el.evaluate(n=>n.scrollWidth<=n.clientWidth));
+ }
+ await tap('#attach-plus');
+ const name='作業用の資料-間違えたファイル.txt';
+ await q('#attach-file').setInputFiles({name,mimeType:'text/plain',buffer:Buffer.from('unused')});
+ await q('#attach-status').filter({hasText:name}).waitFor();
+ assert(await q('#submit').isDisabled());
+ await q('#attach-list .att-file-name').filter({hasText:name}).waitFor();
+ assert.equal(await q('#attach-status').textContent(),'');
+ await tap('#attach-list .att-x');assert.equal(await q('#attach-list').textContent(),'');
+ assert(await q('#submit').isEnabled());
+ await q('#message').fill('このアプリの下書き');await tap('#open-chat');await q('#overview').waitFor();
+ assert(await q('header').isHidden());assert(await q('#tabbar').isHidden());
+ await page.goBack();await q('#tabbar').waitFor();
  await reach('left','baku-main');await tap(tab('baku-main'));await q(tab('baku-main')+'.active').waitFor();
  assert.match(await q('#notice').textContent(),/最新の正式資料/);
  await tap(tab('baku-main'));assert.equal(await q('#message').inputValue(),'資料を確認したい');
  await tap('#submit');await q('#chat .reply').filter({hasText:'成功'}).waitFor();
  assert.equal(await q('#notice').textContent(),'');
- await page.goBack();await q('#tabbar').waitFor();
+ await q('#tabbar').waitFor();
  await reach('right',key);await tap(tab(key));await q(tab(key)+'.active').waitFor();
  assert.equal(await q('#streams [aria-current="true"]').count(),1);
  assert.equal(await q('#notice').textContent(),'');
  await tap('#streams [aria-label="設計ノート 管理"]');
  await q('#management h2').filter({hasText:'設計ノート'}).waitFor();await tap('.management-close');
- await q('#overview').waitFor();await tap('#open-chat');
+ await q('#chat').waitFor();
  assert.equal(await q('#message').inputValue(),'このアプリの下書き');
  assert.deepEqual(sent,['baku-main','baku-main']);assert.deepEqual(errors,[]);
  await page.close();
@@ -153,7 +205,7 @@ await page.locator('#progress-close').click();
 await page.locator('#tools-menu summary').click();
 await page.locator('#progress-open').click();await item(startTab).click();
 assert.deepEqual(errors,[]);
-await page.goBack({timeout:5000});await page.locator('#streams button.active').waitFor({state:'visible'});
+await page.locator('#streams button.active').waitFor({state:'visible'});
 await page.locator('#streams button.active').click();
 console.log('PASS: mobile dashboard, component handoff without sending, restore search');
 await page.locator('#message').fill('fixture chat');await page.locator('#tools-menu summary').click();await page.locator('#open-edit').click();assert(await page.locator('#game-input').isHidden());await page.locator('#close-edit').click();await page.locator('#tools-menu summary').click();await page.locator('#attach-manage').click();await page.locator('#attach-library-panel').waitFor({state:'visible'});await page.locator('#attach-library-close').click();
@@ -176,7 +228,8 @@ assert.equal(await page.locator('#chat .user.unread-gold').count(),0);
 assert.equal(await page.locator('#chat .impl-note.unread-gold').count(),1);
 const top=await page.evaluate(()=>document.querySelector('#chat .unread-gold').getBoundingClientRect().top-document.querySelector('#chat').getBoundingClientRect().top);
 assert(top>=0&&top<30,'unread starts at '+top);
-await page.goBack();
+await page.locator('#home-open').tap();
+await page.locator('.home-project[data-project="horror"]').tap();
 await page.locator('#streams button.active').waitFor({state:'visible'});
 await page.locator('#streams button.active').click();
 await page.locator('#chat').waitFor({state:'visible'});
