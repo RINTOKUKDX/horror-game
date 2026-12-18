@@ -1,0 +1,168 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content,viewport-fit=cover"><meta name="theme-color" content="#192421">
+<title>__TITLE__ ｜ 実装前の画面案</title><style>%%CSS%%
+%%PLACEMENT_CSS%%</style></head>
+<body>
+<header class="top"><div class="wrap row">
+<div class="logo"><svg viewBox="0 0 28 26"><path d="M1 4h6M1 13h8M1 22h6" stroke="currentColor" stroke-width="3"/><path fill="currentColor" d="M12 2 27 13 12 24Z"/></svg>__TITLE__<small>実装前の画面案</small></div>
+<nav><span id="counter"></span><div id="jump">図一覧 ▾<select id="select" aria-label="図を選ぶ"></select></div></nav></div></header>
+<div id="bar"><i></i></div>
+<main id="panel" class="userboard wrap"></main>
+<footer><div class="wrap row"><button id="prev">‹　前へ</button><div class="mid"><small>実装前の確認用です</small><button id="showfb" class="copy">メモをまとめる</button></div><button id="next" class="next">次へ　›</button></div></footer>
+<section id="feedback">
+<h1>確認メモをまとめる</h1>
+
+<p>この比較ページで選んだ案と書いたメモをまとめます。コピーしてチャットに貼ってください。自動で送信・実装されることはありません。</p>
+<textarea id="result" readonly aria-label="確認メモの一覧"></textarea>
+<button id="copy">確認メモをコピー</button>
+<button id="resume" class="secondary">比較図へ戻る</button>
+<h2>ほかのチャットでも同じ形式にする</h2>
+<p>下のボタンで依頼文だけをコピーして、新しいチャットの最初に貼ってください。個人の素材や、ここに書いたメモは含みません。</p>
+<button id="take">別のチャット用の依頼文をコピー</button>
+<textarea hidden readonly id="guide" aria-label="依頼文"></textarea>
+<h2>図の見方</h2>
+<p>画像をタップすると全画面で確認できます。比較元がない場合は案だけを表示します。候補は選ぶボタンを押すまで未選択です。</p>
+<p>メモはこのブラウザに保存します。ブラウザのデータを消す前にコピーしてください。比較画像は説明用です。動画や素材のアップロード、検索、AI生成は行いません。</p>
+</section>
+<script>
+const S=%%SLIDES%%
+const src=%%DATA%%
+const requestText=%%REQUEST%%
+const $=q=>document.querySelector(q),num=i=>S[i].id
+const K="__LOCAL_KEY__"
+let state={pos:0,notes:{},selected:{},shown:{}},saved=true
+try{state={...state,...(JSON.parse(localStorage.getItem(K))||{})}}catch{saved=false}
+function save(){try{localStorage.setItem(K,JSON.stringify(state));saved=true}catch(e){saved=false}}
+const jump=$('#select'),panel=$('#panel')
+let g,mode='pair',pins=true
+for(const [i,s] of S.entries()){
+ if(!g||g.label!=s.group){g=document.createElement('optgroup');g.label=s.group;jump.append(g)}
+ g.append(new Option(num(i)+'　'+s.title,i))
+}
+function pinLayer(o){
+let col=o.kind?'#ffcd75':'#71efc9'
+return '<svg viewBox="0 0 390 820" class="pins" aria-hidden="true">'+o.ann.map(([x,y,a,b],i)=>{
+ const coords='x1="'+x+'" y1="'+y+'" x2="'+a+'" y2="'+b+'"'
+ return '<line '+coords+' stroke="#051c17" stroke-width="6.5"/><line '+coords+' stroke="'+col+'" stroke-width="3"/><circle cx="'+a+'" cy="'+b+'" r="5.3" fill="'+col+'" stroke="#091e18" stroke-width="2.2"/><circle cx="'+x+'" cy="'+y+'" r="21.5" fill="'+col+'" stroke="#102720" stroke-width="3"/><text x="'+x+'" y="'+(y+9)+'">'+(i+1)+'</text>'
+}).join('')+'</svg>'
+}
+function viewIndex(s){return state.shown[s.id]??state.selected[s.id]??0}
+function body(i,print=false,index=viewIndex(S[i])){
+ const o=S[i],v=o.opts[index],choice=o.opts.length>1,l=o.id
+ const brief=choice?v.label:o.kind==='説明のみ'?'仕組みの図':o.old?'修正案':'新しい案'
+ function show(now){
+  const k=(now?'after/'+v.img:'before/'+o.old),label=now?brief:'変更前'
+  return '<figure class="'+(now?'new':'old')+'"><figcaption>'+label+'</figcaption><button class="screen" data-view="'+(now?'new':'old')+'" aria-label="'+label+'を全画面で確認"><img alt="'+o.title+'の'+label+'" src="'+src[k]+'">'+(now?pinLayer({...o,ann:v.ann}):'')+'</button></figure>'
+ }
+ const title='<div class="title"><div><div class="meta"><span class="pg">図 '+l+'</span>'+(o.kind||o.group)+(o.ids?'<span class="ident">質問 '+o.ids+'</span>':'')+'</div><h1>'+o.title+'</h1></div>'
+ const modes='<div class="modes"><button data-view="old">変更前</button><button data-view="pair">並べて</button><button data-view="new">修正案</button></div>'
+ const tabs='<div class="switches" role="group" aria-label="案を表示">'+o.opts.map((x,j)=>'<button class="'+(j===index?'active ':'')+(j===state.selected[l]?'checked':'')+'" aria-pressed="'+(j===index)+'" data-opt="'+j+'">'+x.label+'</button>').join('')+'</div>'
+ const controls=print?'':'<div class="controls">'+(o.old?modes:'')+'<button class="annotToggle">注釈</button></div>'
+ const select=choice?'<div class="decide"><button id="decide"></button><small id="chosen" aria-live="polite"></small></div>':''
+ return title+controls+'</div>'+(!print&&choice?tabs:'')+
+ '<div class="board'+(!o.old?' solo':'')+'"><section class="pair'+(!o.old?' single':'')+'">'+(o.old?show(false):'')+show(true)+'</section><aside class="notes"><div class="kicker">'+(o.old?'ここが変わります':'この図の見方')+'</div>'+
+ v.ann.map((n,j)=>'<section class="textrow"><div class="num">'+(j+1)+'</div><div><h2>'+n[4]+'</h2><p>'+n[5]+'</p></div></section>').join('')+
+ (o.foot?'<div class="foot">'+o.foot+'</div>':'')+
+ (print?'':('')+select+'<div class="fb"><div class="row"><label for="memo">図'+l+' のメモ</label><small id="status"></small></div><textarea placeholder="気になるところだけ記入" id="memo"></textarea><p class="notehint">画像は実装前の見本です。タップで全画面、もう一度タップで移動・スタンプを表示。</p></div>')+'</aside></div>'
+}
+function selectView(sel){
+ mode=sel;panel.dataset.mode=mode;panel.classList.toggle('noMark',!pins)
+ for(const b of panel.querySelectorAll('.modes button')){
+  b.classList.toggle('on',b.dataset.view===mode);b.setAttribute('aria-pressed',b.dataset.view===mode)
+ }
+ const t=$('.annotToggle');t.classList.toggle('on',pins);t.setAttribute('aria-pressed',pins);t.textContent=pins?'注釈あり':'注釈なし'
+}
+function stamp(){
+ $('#status').textContent=saved?'この端末に保存済み':'保存できません。コピー推奨'
+ const n=Object.values(state.marks||{}).flat().length+S.filter(s=>state.notes[s.id]?.trim()||state.selected[s.id]!=null).length
+ $('#showfb').textContent=n?'メモをまとめる ('+n+')':'メモをまとめる'
+ const o=S[state.pos],j=state.selected[o.id],active=viewIndex(o)
+ if($('#decide')){
+  $('#decide').textContent=j===active?'この案の選択を外す':o.opts[active].label[0]+'案を選ぶ'
+  $('#decide').setAttribute('aria-pressed',j===active)
+  $('#chosen').textContent=j==null?'まだ選んでいません':'選択中　'+o.opts[j].label
+  for(const b of panel.querySelectorAll('[data-opt]'))b.classList.toggle('checked',+b.dataset.opt===j)
+ }
+}
+function go(i,rerender=false){
+ if(!S[i])return
+ const same=rerender&&i===state.pos,s=S[i],k=s.id
+ state.pos=i;save()
+ $('#feedback').style.display='none';panel.style.display='block';$('footer').style.display='block'
+ jump.value=i;$('#counter').textContent=(i+1)+' / '+S.length
+ $('#bar i').style.width=(i+1)*100/S.length+'%'
+ $('#prev').disabled=!i;$('#next').textContent=i===S.length-1?'まとめへ':'次へ　›'
+ panel.classList.toggle('warn',!!s.kind)
+ panel.innerHTML=body(i)
+ selectView(s.old?(same&&mode==='new'?'new':'pair'):'single')
+ const note=$('#memo')
+ note.value=state.notes[k]||''
+ note.oninput=()=>{state.notes[k]=note.value;save();stamp()}
+ note.onfocus=()=>setTimeout(()=>{if(document.activeElement===note)note.scrollIntoView({block:'center'})},300)
+ stamp()
+ if(!same)window.scrollTo(0,0)
+ try{if(location.hash!=='#fig'+k)history.replaceState(null,'','#fig'+k)}catch{}
+}
+panel.onclick=e=>{
+ const s=S[state.pos],id=s.id,btn=e.target.closest('[data-opt]')
+ if(btn){state.shown[id]=+btn.dataset.opt;go(state.pos,true);return}
+ if(e.target.closest('#decide')){
+  const j=viewIndex(s)
+  if(state.selected[id]===j)delete state.selected[id];else state.selected[id]=j
+  save();stamp();return
+ }
+ const v=e.target.closest('[data-view]')
+ if(v)selectView(v.dataset.view)
+ if(e.target.closest('.annotToggle')){pins=!pins;selectView(mode)}
+}
+function summary(){
+ $('#feedback').style.display='block';panel.style.display='none';$('footer').style.display='none'
+ const lines=S.map(s=>{
+  const n=state.notes[s.id]?.trim(),picked=s.opts[state.selected[s.id]]
+  if(!n&&!picked)return ''
+  return ['図'+s.id+' '+s.title+(s.ids?'（質問'+s.ids+'）':''),picked?'選択　'+picked.label:'',n].filter(Boolean).join('\n')
+ }).filter(Boolean)
+ const positions=marked()
+ if(positions.length)lines.push('位置は左上基準、390×820',...positions)
+ $('#result').value=lines.length?%%PLAIN_TITLE%%+'　画面案の確認メモ\n\n'+lines.join('\n\n'):''
+ $('#result').placeholder='案を選ぶか、図のメモ欄に書くとここに集まります。'
+ $('#copy').disabled=!lines.length;$('#copy').textContent='確認メモをコピー'
+ $('#guide').value=requestText;$('#take').textContent='別のチャット用の依頼文をコピー';$('#guide').hidden=true
+ window.scrollTo(0,0)
+}
+async function copy(btn,area){
+ const a=$(area),b=$(btn)
+ try{await navigator.clipboard.writeText(a.value);b.textContent='コピーしました'}
+ catch{a.hidden=false;a.focus();a.select();b.textContent=document.execCommand('copy')?'コピーしました':'選択中の文をコピーしてください'}
+}
+$('#copy').onclick=()=>copy('#copy','#result')
+$('#take').onclick=()=>copy('#take','#guide')
+$('#resume').onclick=()=>go(state.pos)
+$('#showfb').onclick=summary
+$('#prev').onclick=()=>go(state.pos-1)
+$('#next').onclick=()=>state.pos===S.length-1?summary():go(state.pos+1)
+jump.onchange=()=>go(+jump.value)
+document.addEventListener('keydown',e=>{if(e.target.closest('select,textarea')||panel.style.display==='none')return;if(e.key==='ArrowRight')go(state.pos+1);if(e.key==='ArrowLeft')go(state.pos-1)})
+function openHash(){
+ const i=S.findIndex(s=>location.hash==='#fig'+s.id)
+ go(i>=0?i:S[state.pos]?state.pos:0)
+}
+openHash();window.addEventListener('hashchange',openHash)
+function printMode(){if($('.print'))return
+ const logo=$('.logo').outerHTML,total=S.reduce((n,s)=>n+s.opts.length,0)
+ let count=0
+ S.forEach((s,i)=>s.opts.forEach((v,j)=>{
+  const page=document.createElement('article');page.className='print'+(s.kind?' warn':'')
+  page.innerHTML='<div class="row">'+logo+'<b class="pg">'+(++count)+' / '+total+'</b></div>'+body(i,true,j)+'<div class="printnote"><span>'+(s.old?'左　変更前　 ／　 右　'+(v.label||'今回の修正案'):s.kind==='説明のみ'?'仕組みの説明図':'新しい画面案')+'</span><b>__TITLE__　・　'+s.group+'</b></div>'
+  document.body.append(page)
+ }))
+}
+window.addEventListener('beforeprint',printMode)
+</script>
+
+<div id="lens" hidden><div id="art"><img alt="配置確認用の見本"><svg viewBox="0 0 390 820"></svg></div>
+<section id="dock"><span id="hint"></span><textarea hidden id="words" aria-label="位置のメモ" placeholder="例　①と②を同じ見た目にして"></textarea>
+<div><button id="mv">移動</button><button id="pin">スタンプ</button><button id="undo">戻す</button><button id="note">メモ</button><button id="end">完了</button></div></section></div>
+<script>
+%%PLACEMENT_JS%%
+</script>
+</body></html>

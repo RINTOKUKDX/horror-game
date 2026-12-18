@@ -1,0 +1,13 @@
+#lens{position:fixed;inset:0;z-index:9999;background:black;color:white;overscroll-behavior:none;touch-action:none}
+#lens[hidden],#lens [hidden]{display:none!important}
+#art{position:absolute;inset:0;margin:auto;aspect-ratio:390/820;width:min(100vw, calc(100dvh * 390 / 820));max-height:100%;touch-action:none}
+#art svg,#art img{width:100%;height:100%;position:absolute;inset:0;max-height:none;border-radius:0;display:block}
+#dock{position:absolute;left:50%;transform:translateX(-50%);width:min(96%,420px);bottom:max(12px,env(safe-area-inset-bottom));padding:8px;background:#132824f7;border:1px solid #527168;border-radius:22px;box-shadow:0 6px 24px #0006;text-align:center}
+#dock.up{bottom:auto;top:max(10px,env(safe-area-inset-top))}
+#dock div{display:flex;gap:4px}
+#dock button{background:#304641;color:white;flex:auto;font-size:14px;padding:0 6px;height:43px;border-radius:14px}
+#dock .active{background:#72edc8;color:#132824}
+#hint{display:block;font-size:13px;color:#c1e8de;padding:1px 0 7px}
+#dock textarea{font-size:16px;width:100%;height:85px;padding:9px;border-radius:10px;background:white;color:#162620;margin-bottom:6px;touch-action:auto}
+#lens:has(textarea:focus) #dock{top:4px;bottom:auto}
+@media print{#lens{display:none!important}}
